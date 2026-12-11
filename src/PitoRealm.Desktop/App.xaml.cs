@@ -23,6 +23,7 @@ public partial class App : Application
     private RegisteredWaitHandle? showWait;
     private GameService? game;
     private SceneWindow? scene;
+    private DesktopSession? desktopSession;
     private TrayIcon? tray;
     private ControlPanel? panel;
     private WorldDock? dock;
@@ -174,6 +175,7 @@ public partial class App : Application
             });
         }
         scene.Start();
+        desktopSession = new DesktopSession(OnPresentationChanged);
         panel?.SetSceneStatus(scene.Status);
         tray = new TrayIcon(ShowPanel, placement, UpdatePlacement, RequestExit, appName, launch.Profile,
             launch.CanSwitchMode ? SwitchMode : null, game.UsesUnified ? ShowStudy : null,
@@ -207,6 +209,13 @@ public partial class App : Application
             ShowTimer(openMini: true);
         else if (!launch.Background && panel is not null)
             ShowPanel();
+    }
+
+    private void OnPresentationChanged(bool available)
+    {
+        scene?.SetPresentationAvailable(available);
+        if (game is { } service)
+            StudyTimerWindow.SetPresentationAvailable(service, available);
     }
 
     private void OnUpdated(CitySnapshot snapshot)
@@ -319,7 +328,7 @@ public partial class App : Application
         if (!stopped && game is { } service)
         {
             dock?.Hide();
-            StudyTimerWindow.ShowFor(service, placement, openMini, task);
+            StudyTimerWindow.ShowFor(service, placement, desktopSession?.CanPresent != false, openMini, task);
         }
     }
 
@@ -440,6 +449,7 @@ public partial class App : Application
         SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         if (game is not null)
             game.Updated -= OnUpdated;
+        desktopSession?.Dispose();
         tray?.Dispose();
         dock?.Dispose();
         scene?.Dispose();

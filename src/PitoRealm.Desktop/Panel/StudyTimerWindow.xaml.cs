@@ -33,6 +33,7 @@ internal sealed partial class StudyTimerWindow : Window
     private bool mini;
     private bool quickLaunch = true;
     private bool loadingCategories;
+    private bool canPresent = true;
     private bool updatingCategories;
     private int flameStage;
     private int flameFrame;
@@ -65,6 +66,7 @@ internal sealed partial class StudyTimerWindow : Window
         OnGuardChanged(this, new RoutedEventArgs());
         UpdateSetup();
         IsVisibleChanged += OnVisibilityChanged;
+        StateChanged += (_, _) => UpdateAnimation();
         Closed += (_, _) =>
         {
             animation.Stop();
@@ -74,10 +76,13 @@ internal sealed partial class StudyTimerWindow : Window
         };
     }
 
-    public static void ShowFor(GameService game, StripPlacement placement, bool openMini = false, StudyTask? task = null)
+    public static void ShowFor(GameService game, StripPlacement placement, bool canPresent, bool openMini = false, StudyTask? task = null)
     {
         StudyTimerWindow window = Windows.GetValue(game, service => new StudyTimerWindow(service));
         window.placement = placement;
+        window.canPresent = canPresent;
+        if (window.WindowState == WindowState.Minimized)
+            window.WindowState = WindowState.Normal;
         window.quickLaunch = openMini;
         if (!openMini && !window.busy && window.session is null && game.Latest?.ActiveFocus is null)
             window.presetTask = task;
@@ -99,6 +104,14 @@ internal sealed partial class StudyTimerWindow : Window
             window.MiniAction.Focus();
         else if (window.session is null)
             window.StartButton.Focus();
+    }
+
+    public static void SetPresentationAvailable(GameService game, bool available)
+    {
+        if (!Windows.TryGetValue(game, out StudyTimerWindow? window))
+            return;
+        window.canPresent = available;
+        window.UpdateAnimation();
     }
 
     public static void UpdateDisplay(GameService game, StripPlacement placement)
@@ -563,7 +576,8 @@ internal sealed partial class StudyTimerWindow : Window
 
     private void UpdateAnimation()
     {
-        if (IsVisible && SystemParameters.ClientAreaAnimation && session?.GuardPaused != true)
+        if (IsVisible && WindowState != WindowState.Minimized && canPresent &&
+            SystemParameters.ClientAreaAnimation && session?.GuardPaused != true)
             animation.Start();
         else
         {

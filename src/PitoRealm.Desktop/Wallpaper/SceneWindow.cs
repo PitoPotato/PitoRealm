@@ -40,6 +40,7 @@ internal sealed class SceneWindow : IDisposable
     private StripPlacement placement = new();
     private StreetSelection? streetSelection;
     private bool dockOpen;
+    private bool canPresent = true;
     private string status = "Preparing city strip";
     private int posted;
     private uint threadId;
@@ -97,6 +98,13 @@ internal sealed class SceneWindow : IDisposable
     {
         lock (sync)
             pending = (snapshot, raid);
+        Post();
+    }
+
+    public void SetPresentationAvailable(bool value)
+    {
+        lock (sync)
+            canPresent = value;
         Post();
     }
 
@@ -183,15 +191,22 @@ internal sealed class SceneWindow : IDisposable
         (CitySnapshot City, DemoRaidCue? Raid)? snapshot;
         StripPlacement wanted;
         bool controlsOpen;
+        bool present;
         lock (sync)
         {
             snapshot = pending;
             wanted = placement;
             controlsOpen = dockOpen;
+            present = canPresent;
         }
 
         try
         {
+            if (!present)
+            {
+                SetAnimation(0);
+                return;
+            }
             if (wanted.Hidden)
             {
                 picker.Hide();
