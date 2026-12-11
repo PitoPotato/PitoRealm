@@ -16,6 +16,7 @@ public sealed class PitoRealmEngine : IDisposable
     private FocusStudyDay? focusStudyDay;
     private GameState? drill;
     private TimeSpan drillOffset;
+    private CitySnapshot? lastScheduledWorld;
     private int backgroundRunning;
     private bool disposed;
 
@@ -83,7 +84,8 @@ public sealed class PitoRealmEngine : IDisposable
                     long runningMs = (changes.State.Focus?.StudyDayTicks ?? 0) / TimeSpan.TicksPerMillisecond;
                     timerProgress = timerDay.Saved with { TodayMilliseconds = timerDay.Saved.TodayMilliseconds + runningMs };
                 }
-                CitySnapshot snapshot = Snapshot(changes.State, now, awake) with
+                CitySnapshot? reusable = scheduled && !changes.Dirty && drill is null ? lastScheduledWorld : null;
+                CitySnapshot snapshot = Snapshot(changes.State, now, awake, reusable) with
                 {
                     StudyRevision = changes.State.Study?.Revision ?? 0,
                     LastStudyAward = changes.State.Study?.LastAward,
@@ -101,6 +103,8 @@ public sealed class PitoRealmEngine : IDisposable
             });
             studyTimerDay = timerDay;
             focusStudyDay = trackedDay;
+            if (scheduled)
+                lastScheduledWorld = drill is null && result.City.World is not null ? result.City : null;
             return result;
         }
     }
@@ -343,11 +347,11 @@ public sealed class PitoRealmEngine : IDisposable
         return false;
     }
 
-    private static CitySnapshot Snapshot(GameState state, DateTimeOffset now, long awake)
+    private static CitySnapshot Snapshot(GameState state, DateTimeOffset now, long awake, CitySnapshot? reusable)
     {
         if (state.World is not null)
         {
-            var (district, world) = WorldCity.View(state, now);
+            var (district, world) = WorldCity.View(state, now, reusable);
             return new(now, state.Wallet, state.CompletedMinutes, state.AutoTopUp, state.Focus?.ToView(awake),
                 state.LastFocus?.ToView(awake), [district], state.Blueprints.Select(Blueprint).ToArray(),
                 state.NextNotice, null, null, null, state.HistoryVersion, world);

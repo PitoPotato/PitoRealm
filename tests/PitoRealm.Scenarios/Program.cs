@@ -224,6 +224,11 @@ static void ScheduledCity()
     world.Ok(new RecruitResidents());
     ScheduledCitySnapshot living = world.Engine.GetScheduledSnapshot();
     Equal<TimeSpan?>(living.City.NextNoticeAt - living.City.Now, living.WakeAfter);
+    world.Clock.Pass(TimeSpan.FromMilliseconds(250));
+    ScheduledCitySnapshot steady = world.Engine.GetScheduledSnapshot();
+    True(ReferenceEquals(living.City.Districts[0].Buildings, steady.City.Districts[0].Buildings));
+    True(ReferenceEquals(living.City.World!.Residents, steady.City.World!.Residents));
+    Equal(living.City.Districts[0].ReserveMilliseconds - 250, steady.City.Districts[0].ReserveMilliseconds);
 
     world.Ok(new StartWorldDrill("era_0_critical"));
     ScheduledCitySnapshot warning = world.Engine.GetScheduledSnapshot();

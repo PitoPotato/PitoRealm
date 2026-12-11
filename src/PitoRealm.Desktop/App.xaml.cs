@@ -229,7 +229,11 @@ public partial class App : Application
         }
     }
 
-    private void OnSystemTimeChanged(object? sender, EventArgs e) => game?.RequestRefresh();
+    private void OnSystemTimeChanged(object? sender, EventArgs e)
+    {
+        TimeZoneInfo.ClearCachedData();
+        game?.RequestRefresh();
+    }
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
