@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using PitoRealm.Core;
 using PitoRealm.Desktop.Panel;
+using System.Media;
 
 namespace PitoRealm.Desktop;
 
@@ -23,6 +24,7 @@ internal sealed class GameService : IDisposable
     private bool stopping;
     private int refreshRequested;
     private bool canPresent = true;
+    private (string Session, long Phase)? warnedBreak;
 
     public GameService(EngineOptions options)
     {
@@ -35,6 +37,7 @@ internal sealed class GameService : IDisposable
     public bool UsesUnified { get; }
     public bool HasTestControls { get; }
     public FocusGuardSettings FocusSettings => focusGuard.Settings;
+    public StudyBreakSettings BreakSettings => Latest?.BreakSettings ?? StudyBreakSettings.Default;
 
     /// <summary>Raised after an engine update. Handlers run on a background thread and must return quickly.</summary>
     public event Action<CitySnapshot>? Updated;
@@ -60,6 +63,7 @@ internal sealed class GameService : IDisposable
                     if (stop.IsCancellationRequested)
                         break;
                     bool guardChanged = latest?.ActiveFocus is { GuardEnabled: true } guarded &&
+                        guarded.StudyBreak?.PausesStudy != true &&
                         focusGuard.IsBlocked() != guarded.GuardPaused;
                     if (Interlocked.Exchange(ref refreshRequested, 0) != 0 || latest is null || guardChanged || EngineDelay() == TimeSpan.Zero)
                         Refresh(interaction: false);
@@ -67,7 +71,8 @@ internal sealed class GameService : IDisposable
                         Publish(scheduled.Project(clock.UtcNow, clock.AwakeTime), ClockUpdated);
 
                     TimeSpan? engineDelay = EngineDelay();
-                    TimeSpan? displayDelay = latest!.ActiveFocus is { GuardEnabled: true }
+                    TimeSpan? displayDelay = latest!.ActiveFocus is { GuardEnabled: true } focus &&
+                        focus.StudyBreak?.PausesStudy != true
                         ? TimeSpan.FromSeconds(1) : DisplayDelay(latest!);
                     delay = engineDelay is null ? displayDelay :
                         displayDelay is null || engineDelay < displayDelay ? engineDelay : displayDelay;
@@ -98,7 +103,7 @@ internal sealed class GameService : IDisposable
     {
         if (!Volatile.Read(ref canPresent))
             return null;
-        if (!UsesUnified || city.ActiveFocus is { GuardPaused: false })
+        if (!UsesUnified || city.ActiveFocus is { GuardPaused: false } focus && focus.StudyBreak?.AwaitingResume != true)
             return TimeSpan.FromSeconds(1);
         if (city.World?.Event is { } episode)
         {
@@ -166,14 +171,16 @@ internal sealed class GameService : IDisposable
     {
         lock (commandGate)
         {
-            if (engine.GetSnapshot().ActiveFocus is not null)
+            CitySnapshot current = engine.GetSnapshot();
+            if (current.ActiveFocus is not null)
                 return new CommandResult(false, "focus_already_running");
             FocusGuardSettings previous = focusGuard.Settings;
             focusGuard.Apply(settings);
             CommandResult result = engine.Execute(new StartStudySession(minutes, settings.Enabled)
             {
                 StudySubjectId = subjectId,
-                StudyTaskId = taskId
+                StudyTaskId = taskId,
+                Breaks = current.BreakSettings ?? StudyBreakSettings.Default
             });
             if (result.Success)
                 focusGuard.Save(settings);
@@ -199,7 +206,24 @@ internal sealed class GameService : IDisposable
     private void Publish(CitySnapshot snapshot, Action<CitySnapshot>? listeners)
     {
         Volatile.Write(ref latest, snapshot);
+        WarnBeforeBreakChange(snapshot);
         listeners?.Invoke(snapshot);
+    }
+
+    private void WarnBeforeBreakChange(CitySnapshot snapshot)
+    {
+        if (snapshot.ActiveFocus is not { StudyBreak: { } rest } focus ||
+            snapshot.BreakSettings is { SoundEnabled: false })
+            return;
+
+        long? time = rest.IsResting ? rest.RemainingMilliseconds :
+            rest.Mode == StudyBreakMode.Fixed && !focus.GuardPaused ? rest.UntilNextMilliseconds : null;
+        var phase = (focus.Id, rest.Phase);
+        if (time is > 0 and <= StudyBreakSettings.WarningLeadSeconds * 1000 && warnedBreak != phase)
+        {
+            warnedBreak = phase;
+            (rest.IsResting ? SystemSounds.Asterisk : SystemSounds.Exclamation).Play();
+        }
     }
 
     public void Dispose()

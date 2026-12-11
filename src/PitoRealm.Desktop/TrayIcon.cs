@@ -137,7 +137,11 @@ internal sealed class TrayIcon : IDisposable
 
     public void Update(CitySnapshot snapshot)
     {
-        string text = snapshot.ActiveFocus is { } focus
+        string text = snapshot.ActiveFocus is { StudyBreak.AwaitingResume: true }
+            ? $"{appName} · break ended, waiting to resume"
+            : snapshot.ActiveFocus is { StudyBreak: { IsResting: true } rest }
+            ? $"{appName} · break {Text.Clock(rest.RemainingMilliseconds)}"
+            : snapshot.ActiveFocus is { } focus
             ? $"{appName} · {(focus.GuardPaused ? "paused" : focus.IsStopwatch ? "studied" : "remaining")} {Text.Clock(focus.ClockMilliseconds)}"
             : $"{appName} · {Text.Wallet(snapshot.Wallet)}";
         if (icon.Text != text)

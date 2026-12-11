@@ -11,6 +11,9 @@ internal sealed class GameState
     public DateTimeOffset SimulatedUntil { get; set; }
     public long HistoryVersion { get; set; }
     public StudyProfile? Study { get; set; }
+    public StudyBreakSettings? BreakSettings { get; set; }
+    public long StudyBreakBankTicks { get; set; }
+    public StudyBreakProgress? StudyBreakProgress { get; set; }
     public long NextBuilding { get; set; } = 1;
     public long NextIncident { get; set; } = 1;
     public DateTimeOffset? NextNotice { get; set; }
@@ -125,6 +128,8 @@ internal sealed class FocusData
     public bool GuardEnabled { get; set; }
     public long? GuardPausedAt { get; set; }
     public long GuardPausedTicks { get; set; }
+    public FocusBreakData? Breaks { get; set; }
+    public StudySessionSummary? TimerSummary { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public long? StudyDayTicks { get; set; }
@@ -136,7 +141,8 @@ internal sealed class FocusData
     public bool IsStopwatch => Minutes == 0;
 
     public long RawElapsedAt(long awakeTicks) =>
-        Math.Max(0, (GuardPausedAt ?? awakeTicks) - StartedAwakeTicks - GuardPausedTicks);
+        Math.Max(0, (Breaks?.PauseStartedAt ?? GuardPausedAt ?? awakeTicks)
+            - StartedAwakeTicks - GuardPausedTicks - (Breaks?.PausedTicks ?? 0) - (Breaks?.WaitedTicks ?? 0));
 
     public long ElapsedAt(long awakeTicks) => Status != FocusStatus.Running ? ElapsedTicks :
         IsStopwatch ? RawElapsedAt(awakeTicks) : Math.Min(RawElapsedAt(awakeTicks), TargetTicks);
@@ -172,7 +178,9 @@ internal sealed class FocusData
             GuardPaused = Status == FocusStatus.Running && GuardPausedAt.HasValue,
             RewardCoins = reward,
             StudySubjectId = StudySubjectId,
-            StudyTaskId = StudyTaskId
+            StudyTaskId = StudyTaskId,
+            StudyBreak = Status == FocusStatus.Running ? Breaks?.View(this, awakeTicks, elapsed) : null,
+            TimerSummary = TimerSummary
         };
     }
 }

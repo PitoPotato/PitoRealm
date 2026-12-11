@@ -15,8 +15,15 @@ public sealed record StudyTask(string Id, string Title, string SubjectId, DateOn
 
 public enum StudySource { Timer, Manual, Imported }
 
+public sealed record StudySessionSummary(int? TargetMinutes, long BreakMilliseconds,
+    long BreakBalanceMilliseconds, Coins RewardCoins);
+
 public sealed record StudyEntry(string Id, DateOnly Day, long ElapsedMilliseconds, string? SubjectId,
-    string? TaskId, string Note, StudySource Source);
+    string? TaskId, string Note, StudySource Source)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public StudySessionSummary? TimerSummary { get; init; }
+}
 public sealed record StudyTaskProgress(StudyTask Task, long Minutes, int? TodayMinutes,
     int? RemainingTodayMinutes, int? TomorrowMinutes);
 public sealed record StudyDay(DateOnly Day, long Minutes);
@@ -129,7 +136,10 @@ internal static class StudyTracking
             return;
         StudyTask? task = profile.Tasks.Find(item => item.Id == focus.StudyTaskId);
         var entry = new StudyEntry(focus.Id, StudyRules.LocalDay(at), focus.ElapsedTicks / TimeSpan.TicksPerMillisecond,
-            focus.StudySubjectId ?? task?.SubjectId, task?.Id, "", StudySource.Timer);
+            focus.StudySubjectId ?? task?.SubjectId, task?.Id, "", StudySource.Timer)
+        {
+            TimerSummary = focus.TimerSummary
+        };
         // History and streak rewards use the whole session. The flame uses the portion after midnight.
         long? dayMilliseconds = focus.StudyDayTicks / TimeSpan.TicksPerMillisecond;
         AddEntry(changes, profile, entry, at, eligible: true,

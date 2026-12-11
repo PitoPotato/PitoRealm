@@ -13,7 +13,8 @@ namespace PitoRealm.Desktop.Panel;
 internal sealed partial class StudyBoardWindow : Window
 {
     private readonly GameService game;
-    private readonly Action<StudyTask?> openTimer;
+    private readonly Action openMini;
+    private readonly StudyTimerPanel timer;
     private StudyDashboard? dashboard;
     private bool refreshing;
     private bool refreshAgain;
@@ -24,13 +25,16 @@ internal sealed partial class StudyBoardWindow : Window
     private StudyHistoryCursor? historyCursor;
     private bool loadingHistory;
 
-    public StudyBoardWindow(GameService game, Action<StudyTask?> openTimer)
+    public StudyBoardWindow(GameService game, Action openMini, Action openSettings)
     {
         this.game = game;
-        this.openTimer = openTimer;
+        this.openMini = openMini;
         InitializeComponent();
         SessionHistory.ItemsSource = historyRows;
+        timer = new StudyTimerPanel(game, openSettings);
+        TimerContent.Content = timer;
         Icon = TrayIcon.WindowIcon();
+        StateChanged += (_, _) => timer.SetWindowMinimized(WindowState == WindowState.Minimized);
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible)
@@ -53,7 +57,9 @@ internal sealed partial class StudyBoardWindow : Window
         };
     }
 
-    public void ShowBoard()
+    public void SetPresentationAvailable(bool available) => timer.SetPresentationAvailable(available);
+
+    public void ShowBoard(bool openTimer = false)
     {
         if (WindowState == WindowState.Minimized)
             WindowState = WindowState.Normal;
@@ -62,6 +68,8 @@ internal sealed partial class StudyBoardWindow : Window
             Pages.SelectedItem = TodayTab;
             Show();
         }
+        if (openTimer)
+            OpenStudyTimer(null);
         Activate();
         _ = Refresh();
     }
@@ -123,7 +131,8 @@ internal sealed partial class StudyBoardWindow : Window
 
     private void UpdateTimerButton(CitySnapshot? snapshot)
     {
-        string label = snapshot?.ActiveFocus is null ? "Start study" : "View running timer";
+        string label = snapshot?.ActiveFocus?.StudyBreak?.PausesStudy == true ? "View break" :
+            snapshot?.ActiveFocus is null ? "Start study" : "View running timer";
         if (!Equals(OpenTimer.Content, label))
             OpenTimer.Content = label;
     }
@@ -299,22 +308,26 @@ internal sealed partial class StudyBoardWindow : Window
 
         var actions = new List<FrameworkElement>();
         if (task.CompletedOn is null)
-            actions.Add(ActionButton("Study", () => openTimer(task)));
+            actions.Add(ActionButton("Study", () => OpenStudyTimer(task)));
         actions.Add(ActionButton("Edit", () => EditTask(task, null)));
         actions.Add(ActionButton(task.CompletedOn is null ? "Done" : "Reopen", () => _ = ToggleDone(task)));
         return Card(Row(details, actions.ToArray()));
     }
 
-    private sealed record StudyHistoryRow(StudyEntry Entry, string Title, string Detail, string Note, StudyTask? Task);
+    private sealed record StudyHistoryRow(StudyEntry Entry, string Title, string Detail, string Summary, string Note, StudyTask? Task);
 
     private static StudyHistoryRow HistoryRow(StudyDashboard data, StudyEntry entry)
     {
         StudyTask? task = data.Tasks.FirstOrDefault(row => row.Task.Id == entry.TaskId)?.Task;
         string source = entry.Source switch { StudySource.Manual => "Manual", StudySource.Imported => "Imported timer", _ => "Timer" };
         string subject = SubjectName(data, entry.SubjectId);
-        string title = $"{Duration(entry.ElapsedMilliseconds / 60_000, entry.ElapsedMilliseconds > 0)} · {subject}";
+        string duration = entry.TimerSummary is { } timer
+            ? StudyTimerDisplay.Progress(entry.ElapsedMilliseconds, timer.TargetMinutes)
+            : Duration(entry.ElapsedMilliseconds / 60_000, entry.ElapsedMilliseconds > 0);
         string dateAndSource = $"{DisplayDate(entry.Day, "MMM d, yyyy")} · {source}";
-        return new(entry, title, task is null ? dateAndSource : $"{task.Title} · {dateAndSource}", entry.Note, task);
+        string summary = entry.TimerSummary is { } details ? StudyTimerDisplay.SummaryDetails(details) : "";
+        return new(entry, $"{duration} · {subject}", task is null ? dateAndSource : $"{task.Title} · {dateAndSource}",
+            summary, entry.Note, task);
     }
 
     private Border SessionCard(StudyDashboard data, StudyEntry entry)
@@ -323,12 +336,14 @@ internal sealed partial class StudyBoardWindow : Window
         var details = new StackPanel();
         details.Children.Add(Body(row.Title));
         details.Children.Add(Muted(row.Detail));
+        if (row.Summary.Length > 0)
+            details.Children.Add(Muted(row.Summary));
         if (entry.Note.Length > 0)
             details.Children.Add(Body(row.Note));
         var actions = new List<FrameworkElement>();
         if (row.Task is { CompletedOn: null } task)
         {
-            actions.Add(ActionButton("Continue", () => openTimer(task)));
+            actions.Add(ActionButton("Continue", () => OpenStudyTimer(task)));
             actions.Add(ActionButton("Mark done", () => _ = ToggleDone(task)));
         }
         actions.Add(ActionButton("Add or edit note", () => EditSession(entry)));
@@ -436,7 +451,14 @@ internal sealed partial class StudyBoardWindow : Window
             _ = Refresh();
     }
 
-    private void OnOpenTimer(object sender, RoutedEventArgs args) => openTimer(null);
+    private void OpenStudyTimer(StudyTask? task)
+    {
+        Pages.SelectedItem = TimerTab;
+        timer.Open(task);
+    }
+
+    private void OnOpenTimer(object sender, RoutedEventArgs args) => OpenStudyTimer(null);
+    private void OnOpenMini(object sender, RoutedEventArgs args) => openMini();
     private void OnLogStudy(object sender, RoutedEventArgs args) => EditSession(null);
     private void OnNewSubject(object sender, RoutedEventArgs args) => EditSubject(null);
     private void OnNewTask(object sender, RoutedEventArgs args) => EditTask(null, null);
@@ -484,7 +506,12 @@ internal sealed partial class StudyBoardWindow : Window
 
     private void OnKeyDown(object sender, KeyEventArgs args)
     {
-        if (args.Key == Key.Escape)
+        if (args.Key == Key.M && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            args.Handled = true;
+            openMini();
+        }
+        else if (args.Key == Key.Escape)
         {
             args.Handled = true;
             Hide();
