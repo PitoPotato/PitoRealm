@@ -20,6 +20,7 @@ internal sealed class ScenePlotPicker(Action<int> select, Action<StreetControl> 
     private WorldView? world;
     private SceneLayout layout;
     private (IntPtr Icons, int X, int Y, int Width, int Height)? bounds;
+    private (int Width, Coins Wallet)? hudLayout;
     private (int? Plot, StreetControl? Control) pressed;
     private (int? Plot, StreetControl? Control) hovered;
 
@@ -58,7 +59,12 @@ internal sealed class ScenePlotPicker(Action<int> select, Action<StreetControl> 
 
         world = city;
         layout = sceneLayout;
-        Hud = new StreetHud(layout.LogicalWidth, wallet);
+        var hudKey = (layout.LogicalWidth, wallet);
+        if (hudLayout != hudKey)
+        {
+            Hud = new StreetHud(hudKey.LogicalWidth, wallet);
+            hudLayout = hudKey;
+        }
         int width = layout.Width;
         var position = new Native.POINT { X = layout.X, Y = layout.Y };
         Native.MapWindowPoints(host.Parent, parent, ref position, 1);
@@ -83,6 +89,7 @@ internal sealed class ScenePlotPicker(Action<int> select, Action<StreetControl> 
         bounds = null;
         hovered = pressed = default;
         Hud = null;
+        hudLayout = null;
         if (window != IntPtr.Zero && Native.IsWindowVisible(window))
             Native.ShowWindow(window, Native.SW_HIDE);
     }

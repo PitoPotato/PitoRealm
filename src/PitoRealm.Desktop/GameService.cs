@@ -58,13 +58,16 @@ internal sealed class GameService : IDisposable
                 {
                     if (stop.IsCancellationRequested)
                         break;
-                    if (Interlocked.Exchange(ref refreshRequested, 0) != 0 || latest is null || EngineDelay() == TimeSpan.Zero)
+                    bool guardChanged = latest?.ActiveFocus is { GuardEnabled: true } guarded &&
+                        focusGuard.IsBlocked() != guarded.GuardPaused;
+                    if (Interlocked.Exchange(ref refreshRequested, 0) != 0 || latest is null || guardChanged || EngineDelay() == TimeSpan.Zero)
                         Refresh(interaction: false);
-                    else if (!signaled)
+                    else if (!signaled && DisplayDelay(latest) is not null)
                         Publish(scheduled.Project(clock.UtcNow, clock.AwakeTime), ClockUpdated);
 
                     TimeSpan? engineDelay = EngineDelay();
-                    TimeSpan? displayDelay = DisplayDelay(latest!);
+                    TimeSpan? displayDelay = latest!.ActiveFocus is { GuardEnabled: true }
+                        ? TimeSpan.FromSeconds(1) : DisplayDelay(latest!);
                     delay = engineDelay is null ? displayDelay :
                         displayDelay is null || engineDelay < displayDelay ? engineDelay : displayDelay;
                 }
@@ -84,8 +87,11 @@ internal sealed class GameService : IDisposable
     }
 
     private TimeSpan? EngineDelay() => scheduled.WakeAfter is { } due
-        ? TimeSpan.FromTicks(Math.Clamp((due - Stopwatch.GetElapsedTime(engineSample)).Ticks, 0, TimeSpan.TicksPerDay))
+        ? SafeDelay(due - Stopwatch.GetElapsedTime(engineSample))
         : null;
+
+    private static TimeSpan SafeDelay(TimeSpan due) => due <= TimeSpan.Zero ? TimeSpan.Zero :
+        TimeSpan.FromTicks(Math.Clamp(due.Ticks, TimeSpan.TicksPerMillisecond, TimeSpan.TicksPerDay));
 
     private TimeSpan? DisplayDelay(CitySnapshot city)
     {

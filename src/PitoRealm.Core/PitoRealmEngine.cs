@@ -57,7 +57,7 @@ public sealed class PitoRealmEngine : IDisposable
 
     public CitySnapshot GetSnapshot(bool interaction = false) => ReadSnapshot(interaction, scheduled: false).City;
 
-    /// <summary>Returns a snapshot and the next time-dependent update, assuming no new command or clock change.</summary>
+    /// <summary>Returns a snapshot and its next deadline. Clients with Focus Guard must also check for activity changes.</summary>
     public ScheduledCitySnapshot GetScheduledSnapshot(bool interaction = false) => ReadSnapshot(interaction, scheduled: true);
 
     private ScheduledCitySnapshot ReadSnapshot(bool interaction, bool scheduled)
@@ -254,8 +254,6 @@ public sealed class PitoRealmEngine : IDisposable
 
         if (state.Focus is { } focus)
         {
-            if (focus.GuardEnabled)
-                Include(TimeSpan.FromSeconds(1));
             if (!focus.GuardPausedAt.HasValue)
             {
                 long elapsed = focus.RawElapsedAt(awake);

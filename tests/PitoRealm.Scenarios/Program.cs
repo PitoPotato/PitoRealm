@@ -86,11 +86,12 @@ static void ScheduledFocus()
     Equal(1, world.Engine.GetHistory().Count(entry => entry.EventType == "focus_completed"));
 
     world.Ok(new StartStudySession(1, GuardEnabled: true));
-    Equal<TimeSpan?>(TimeSpan.FromSeconds(1), world.Engine.GetScheduledSnapshot().WakeAfter);
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(15), world.Engine.GetScheduledSnapshot().WakeAfter);
     blocked = true;
     world.Clock.Pass(TimeSpan.FromSeconds(1));
     ScheduledCitySnapshot paused = world.Engine.GetScheduledSnapshot();
     True(paused.City.ActiveFocus!.GuardPaused);
+    Equal<TimeSpan?>(null, paused.WakeAfter);
     world.Clock.Pass(TimeSpan.FromMinutes(5));
     Equal(paused.City.ActiveFocus, paused.Project(world.Clock.UtcNow, world.Clock.AwakeTime).ActiveFocus);
     blocked = false;
