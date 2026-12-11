@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace PitoRealm.Desktop.Wallpaper;
 
@@ -16,7 +17,9 @@ internal sealed class ForegroundOcclusion : IDisposable
     private IntPtr locationHook;
     private IntPtr foreground;
     private Native.RECT? strip;
+    private (IntPtr Parent, SceneLayout Layout)? placement;
     private bool covered;
+    private bool eligible;
 
     public ForegroundOcclusion(Action changed)
     {
@@ -25,8 +28,11 @@ internal sealed class ForegroundOcclusion : IDisposable
         foregroundHook = SetWinEventHook(ForegroundEvent, ForegroundEvent, IntPtr.Zero, onEvent, 0, 0, 0);
     }
 
-    public bool Track(IntPtr parent, SceneLayout layout)
+    public bool Track(IntPtr parent, SceneLayout layout, bool recheck)
     {
+        if (placement == (parent, layout) && !recheck)
+            return covered;
+        placement = (parent, layout);
         var origin = new Native.POINT { X = layout.X, Y = layout.Y };
         Native.MapWindowPoints(parent, IntPtr.Zero, ref origin, 1);
         strip = new Native.RECT
@@ -45,7 +51,9 @@ internal sealed class ForegroundOcclusion : IDisposable
         }
         foreground = IntPtr.Zero;
         strip = null;
+        placement = null;
         covered = false;
+        eligible = false;
     }
 
     private void OnEvent(IntPtr hook, uint kind, IntPtr window, int objectId, int childId, uint thread, uint time)
@@ -65,12 +73,20 @@ internal sealed class ForegroundOcclusion : IDisposable
             if (locationHook != IntPtr.Zero)
                 UnhookWinEvent(locationHook);
             foreground = active;
-            uint thread = active == IntPtr.Zero ? 0 : GetWindowThreadProcessId(active, out _);
+            eligible = active != IntPtr.Zero && !IsDesktopSurface(active);
+            uint thread = eligible ? GetWindowThreadProcessId(active, out _) : 0;
             locationHook = thread == 0 ? IntPtr.Zero :
                 SetWinEventHook(LocationEvent, LocationEvent, IntPtr.Zero, onEvent, 0, thread, 0);
         }
 
-        return covered = strip is { } bounds && active != IntPtr.Zero && Covers(active, bounds);
+        return covered = eligible && strip is { } bounds && Covers(active, bounds);
+    }
+
+    private static bool IsDesktopSurface(IntPtr window)
+    {
+        var className = new StringBuilder(64);
+        return GetClassName(window, className, className.Capacity) == 0 ||
+            className.ToString() is "Progman" or "WorkerW" or "SHELLDLL_DefView" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
     }
 
     private static bool Covers(IntPtr window, Native.RECT strip)
@@ -80,6 +96,9 @@ internal sealed class ForegroundOcclusion : IDisposable
             GetWindowRgnBox(window, out _) != 0 ||
             DwmGetWindowAttribute(window, Cloaked, out int cloaked, sizeof(int)) != 0 || cloaked != 0 ||
             DwmGetWindowAttribute(window, ExtendedFrameBounds, out Native.RECT bounds, Marshal.SizeOf<Native.RECT>()) != 0)
+            return false;
+
+        if (!Contains(bounds, strip))
             return false;
 
         bool square = IsZoomed(window);
@@ -119,6 +138,9 @@ internal sealed class ForegroundOcclusion : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool UnhookWinEvent(IntPtr hook);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder className, int capacity);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();

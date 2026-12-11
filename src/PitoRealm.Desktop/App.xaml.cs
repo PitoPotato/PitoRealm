@@ -27,6 +27,7 @@ public partial class App : Application
     private TrayIcon? tray;
     private ControlPanel? panel;
     private WorldDock? dock;
+    private Func<WorldDock>? createDock;
     private StudyBoardWindow? studyBoard;
     private StripPlacement placement = new();
     private DemoRaid? demoRaid;
@@ -145,11 +146,13 @@ public partial class App : Application
         });
         if (game.UsesUnified)
         {
-            dock = new WorldDock(game, appName, demoName is not null, scene.SetDockState, UpdatePlacement);
+            GameService cityGame = game;
+            SceneWindow cityScene = scene;
+            createDock = () => new WorldDock(cityGame, appName, demoName is not null, cityScene.SetDockState, UpdatePlacement);
             scene.PlotSelected += plot => Dispatcher.BeginInvoke(() =>
             {
                 if (!stopped && !placement.Hidden)
-                    dock?.Show(placement, game?.Latest, plot);
+                    GetDock()?.Show(placement, game?.Latest, plot);
             });
             scene.ControlSelected += control => Dispatcher.BeginInvoke(() =>
             {
@@ -158,7 +161,7 @@ public partial class App : Application
                 switch (control)
                 {
                     case StreetControl.Wallet:
-                        dock?.Show(placement, service.Latest, wallet: true);
+                        GetDock()?.Show(placement, service.Latest, wallet: true);
                         break;
                     case StreetControl.City:
                         TogglePanel();
@@ -318,9 +321,9 @@ public partial class App : Application
     {
         if (stopped)
             return;
-        if (dock is not null)
+        if (GetDock() is { } cityDock)
         {
-            dock.Show(placement, game?.Latest);
+            cityDock.Show(placement, game?.Latest);
             return;
         }
         if (panel is null)
@@ -332,6 +335,8 @@ public partial class App : Application
             panel.WindowState = WindowState.Normal;
         panel.Activate();
     }
+
+    private WorldDock? GetDock() => dock ??= createDock?.Invoke();
 
     private void TogglePanel()
     {
@@ -364,7 +369,7 @@ public partial class App : Application
     private void ShowSettings()
     {
         if (!stopped)
-            dock?.ShowSettings(placement);
+            GetDock()?.ShowSettings(placement);
     }
 
     private void PlaceSurfaces()
@@ -391,7 +396,19 @@ public partial class App : Application
     private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SystemParameters.WorkArea))
-            Dispatcher.BeginInvoke(PlaceSurfaces);
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (stopped)
+                    return;
+                scene?.SetPlacement(placement);
+                PlaceSurfaces();
+            });
+        else if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!stopped)
+                    scene?.SetPlacement(placement);
+            });
     }
 
     private void RequestExit()
