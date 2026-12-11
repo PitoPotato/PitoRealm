@@ -22,7 +22,10 @@ internal static class StudyJournal
                 if (focus is null || string.IsNullOrWhiteSpace(focus.Id) || focus.ElapsedMilliseconds <= 0)
                     continue;
                 DateTimeOffset at = focus.EndedAt ?? DateTimeOffset.FromUnixTimeMilliseconds(rows.GetInt64(0));
-                entries.Add(new(focus.Id, StudyRules.LocalDay(at), focus.ElapsedMilliseconds, null, null, "", StudySource.Imported));
+                entries.Add(new(focus.Id, StudyRules.LocalDay(at), focus.ElapsedMilliseconds, null, null, "", StudySource.Imported)
+                {
+                    TimerSummary = focus.TimerSummary
+                });
             }
         }
         foreach (StudyEntry entry in entries)
@@ -43,6 +46,17 @@ internal static class StudyJournal
         command.Parameters.AddWithValue("$eligible", streakEligible);
         command.Parameters.AddWithValue("$dayElapsed", (object?)dayMilliseconds ?? DBNull.Value);
         command.ExecuteNonQuery();
+
+        if (entry.TimerSummary is { } summary)
+        {
+            using SqliteCommand save = changes.Command("""
+                INSERT INTO study_timer_summary(session_id, payload) VALUES ($id, $payload)
+                ON CONFLICT(session_id) DO UPDATE SET payload = excluded.payload;
+                """);
+            save.Parameters.AddWithValue("$id", entry.Id);
+            save.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(summary, SqliteStore.Json));
+            save.ExecuteNonQuery();
+        }
     }
 
     public static long DayMilliseconds(ChangeSet changes, DateOnly day)
@@ -68,10 +82,13 @@ internal static class StudyJournal
 
     public static StudyHistoryPage History(ChangeSet changes, int limit, StudyHistoryCursor? before = null)
     {
-        const string select = "SELECT id, day, elapsed_ms, subject_id, task_id, note, source, rowid FROM study_session ";
-        const string order = "ORDER BY day DESC, rowid DESC LIMIT $limit;";
+        const string select = """
+            SELECT s.id, s.day, s.elapsed_ms, s.subject_id, s.task_id, s.note, s.source, s.rowid, summary.payload
+            FROM study_session s LEFT JOIN study_timer_summary summary ON summary.session_id = s.id
+            """;
+        const string order = " ORDER BY s.day DESC, s.rowid DESC LIMIT $limit;";
         using SqliteCommand command = changes.Command(before is null ? select + order :
-            select + "WHERE (day, rowid) < ($day, $rowid) " + order);
+            select + " WHERE (s.day, s.rowid) < ($day, $rowid)" + order);
         if (before is { } cursor)
         {
             command.Parameters.AddWithValue("$day", StoreDay(cursor.Day));
@@ -85,7 +102,10 @@ internal static class StudyJournal
         {
             DateOnly day = ReadDay(rows, 1);
             entries.Add(new(rows.GetString(0), day, rows.GetInt64(2), NullableString(rows, 3),
-                NullableString(rows, 4), rows.GetString(5), (StudySource)rows.GetInt32(6)));
+                NullableString(rows, 4), rows.GetString(5), (StudySource)rows.GetInt32(6))
+            {
+                TimerSummary = rows.IsDBNull(8) ? null : JsonSerializer.Deserialize<StudySessionSummary>(rows.GetString(8), SqliteStore.Json)
+            });
             next = new(day, rows.GetInt64(7));
         }
         return new(changes.State.Study!.Revision, entries, rows.Read() ? next : null);

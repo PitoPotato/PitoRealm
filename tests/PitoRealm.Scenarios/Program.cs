@@ -14,6 +14,12 @@ using PitoRealm.Host;
     ("version-three saves migrate and focus checkpoints preserve progress without rewriting city JSON", CompactFocusCheckpoint),
     ("custom countdowns and stopwatch reward complete blocks exactly once", StudyModes),
     ("foreground distraction pauses qualification while the city clock keeps running", StudyGuard),
+    ("fixed breaks freeze the study clock, can be skipped, and never extend rewards", FixedStudyBreaks),
+    ("accumulated breaks preserve unused time through new sessions and restart", AccumulatedStudyBreaks),
+    ("breaks do not overlap guard pauses or advance study across midnight", BreaksWithGuard),
+    ("saving a countdown early pays once for study and preserves its summary", SaveStudyEarly),
+    ("manual resume freezes study and spending after either kind of break expires", WaitForStudyResume),
+    ("scheduled clocks project break time and wake for warnings and transitions", ScheduledStudyBreaks),
     ("old focus history migrates once and excess work reduces the remaining daily goal", StudyPlanning),
     ("study history uses exclusive cursors for entries on the same day and earlier dates", StudyHistoryPages),
     ("study summary backfill and task reassignment preserve streaks and time totals", StudySummaryMigration),
@@ -412,6 +418,268 @@ static void StudyGuard()
     world.Clock.Pass(TimeSpan.FromMinutes(30));
     world.Ok(new StopFocus(session));
     Equal(new Coins(2), world.Snapshot().Wallet);
+}
+
+static void FixedStudyBreaks()
+{
+    using var world = new World(unified: true);
+    world.ReopenForStudy();
+    var minute = TimeSpan.FromMinutes(1);
+    const long ms = 60_000;
+    var settings = StudyBreakSettings.Default;
+    world.Ok(new ConfigureStudyBreaks(settings));
+    Equal("invalid_study_break_settings", world.Engine.Execute(new ConfigureStudyBreaks(settings with { BreakMinutes = 0 })).Code);
+    Coins initialWallet = world.Snapshot().Wallet;
+    string id = world.Ok(new StartStudySession(180)).EntityId!;
+
+    world.Clock.Pass(44 * minute);
+    Equal(ms, world.Snapshot().ActiveFocus!.StudyBreak!.UntilNextMilliseconds);
+    world.Clock.Pass(2 * minute);
+    CitySnapshot snapshot = world.Snapshot();
+    True(snapshot.ActiveFocus!.StudyBreak!.IsResting);
+    Equal(14 * ms, snapshot.ActiveFocus.StudyBreak.RemainingMilliseconds);
+    Equal(135 * ms, snapshot.ActiveFocus.RemainingMilliseconds);
+    Equal(45 * ms, snapshot.StudyTimer!.TodayMilliseconds);
+    Equal(initialWallet, snapshot.Wallet);
+    world.Clock.Pass(2 * minute, awake: false);
+    Equal(14 * ms, world.Snapshot().ActiveFocus!.StudyBreak!.RemainingMilliseconds);
+
+    world.Ok(new EndStudyBreak(id), "skip-break");
+    world.Ok(new EndStudyBreak(id), "skip-break");
+    Equal(0L, world.Snapshot().StudyBreakBankMilliseconds);
+    world.Clock.Pass(45 * minute);
+    Equal(15 * ms, world.Snapshot().ActiveFocus!.StudyBreak!.RemainingMilliseconds);
+    world.Clock.Pass(15 * minute);
+    Equal(false, world.Snapshot().ActiveFocus!.StudyBreak!.IsResting);
+    world.Clock.Pass(105 * minute);
+    snapshot = world.Snapshot();
+    Equal(null, snapshot.ActiveFocus);
+    Equal(180L, snapshot.CompletedFocusMinutes);
+    Equal(new Coins(Gold: 1), snapshot.LastFocus!.RewardCoins);
+    Equal(180 * ms, world.Engine.GetStudyDashboard().History.Single().ElapsedMilliseconds);
+
+    world.Ok(new StartStudySession(360));
+    world.Clock.Pass(464 * minute);
+    Equal(ms, world.Snapshot().ActiveFocus!.RemainingMilliseconds);
+    world.Clock.Pass(minute);
+    Equal(new Coins(Gold: 2), world.Snapshot().LastFocus!.RewardCoins);
+    Equal(540L, world.Snapshot().CompletedFocusMinutes);
+}
+
+static void AccumulatedStudyBreaks()
+{
+    using var world = new World(unified: true);
+    world.ReopenForStudy();
+    var minute = TimeSpan.FromMinutes(1);
+    const long ms = 60_000;
+    var settings = new StudyBreakSettings(StudyBreakMode.Accumulate, StudyMinutes: 30, BreakMinutes: 10);
+    world.Ok(new ConfigureStudyBreaks(settings));
+    string id = world.Ok(new StartStudySession()).EntityId!;
+    Equal("study_break_unavailable", world.Engine.Execute(new BeginStudyBreak(id)).Code);
+    world.Clock.Pass(60 * minute);
+    CitySnapshot snapshot = world.Snapshot();
+    Equal(20 * ms, snapshot.StudyBreakBankMilliseconds);
+    Equal(false, snapshot.ActiveFocus!.StudyBreak!.IsResting);
+    world.Ok(new BeginStudyBreak(id));
+    world.Clock.Pass(6 * minute);
+    Equal(60 * ms, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
+    Equal(14 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+    world.Ok(new EndStudyBreak(id));
+    world.Clock.Pass(30 * minute);
+    Equal(24 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+
+    world.Ok(new BeginStudyBreak(id));
+    world.Clock.Pass(4 * minute);
+    world.Ok(new StopFocus(id));
+    Equal(20 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+    Equal(90 * ms, world.Snapshot().LastFocus!.ElapsedMilliseconds);
+    Equal(new Coins(Copper: 1, Silver: 1), world.Snapshot().LastFocus!.RewardCoins);
+    world.Reopen();
+    Equal(settings, world.Snapshot().BreakSettings);
+    Equal(20 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+
+    id = world.Ok(new StartStudySession(30)).EntityId!;
+    world.Ok(new BeginStudyBreak(id));
+    world.Clock.Pass(21 * minute);
+    Equal(ms, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
+    Equal(0L, world.Snapshot().StudyBreakBankMilliseconds);
+    world.Clock.Pass(29 * minute);
+    Equal(10 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+
+    id = world.Ok(new StartStudySession()).EntityId!;
+    world.Ok(new BeginStudyBreak(id));
+    world.Clock.Pass(3 * minute);
+    Equal(7 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+    world.Reopen();
+    Equal(FocusStatus.Interrupted, world.Snapshot().LastFocus!.Status);
+    Equal(7 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+
+    world.Ok(new StartStudySession(20));
+    world.Clock.Pass(20 * minute);
+    Equal(7 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+    world.Reopen();
+    world.Ok(new StartStudySession(20));
+    world.Clock.Pass(10 * minute);
+    Equal(17 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+}
+
+static void BreaksWithGuard()
+{
+    bool blocked = false;
+    using var world = new World(focusActivity: () => blocked);
+    world.ReopenForStudy();
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 16, 23, 20));
+    var minute = TimeSpan.FromMinutes(1);
+    const long ms = 60_000;
+    string id = world.Ok(new StartStudySession(GuardEnabled: true)
+    {
+        Breaks = new StudyBreakSettings(StudyMinutes: 30, BreakMinutes: 15)
+    }).EntityId!;
+    world.Clock.Pass(30 * minute);
+    True(world.Snapshot().ActiveFocus!.StudyBreak!.IsResting);
+    blocked = true;
+    world.Clock.Pass(12 * minute);
+    Equal(false, world.Snapshot().ActiveFocus!.GuardPaused);
+    Equal(0L, world.Snapshot().StudyTimer!.TodayMilliseconds);
+    world.Clock.Pass(6 * minute);
+    True(world.Snapshot().ActiveFocus!.GuardPaused);
+    blocked = false;
+    world.Snapshot();
+    world.Clock.Pass(8 * minute);
+    Equal(8 * ms, world.Snapshot().StudyTimer!.TodayMilliseconds);
+    world.Ok(new StopFocus(id));
+    Equal(38 * ms, world.Snapshot().LastFocus!.ElapsedMilliseconds);
+    Equal(8 * ms, world.Snapshot().StudyTimer!.TodayMilliseconds);
+}
+
+static void SaveStudyEarly()
+{
+    using var world = new World(unified: true);
+    world.ReopenForStudy();
+    var minute = TimeSpan.FromMinutes(1);
+    const long ms = 60_000;
+    string subject = world.Ok(new SaveStudySubject("Physics")).EntityId!;
+    string task = world.Ok(new SaveStudyTask("Practice", subject, StudyRules.LocalDay(world.Clock.UtcNow), 180)).EntityId!;
+    world.Ok(new ConfigureStudyBreaks(new(StudyBreakMode.Accumulate)));
+    string id = world.Ok(new StartStudySession(180) { StudyTaskId = task }).EntityId!;
+    world.Clock.Pass(72 * minute);
+    world.Ok(new BeginStudyBreak(id));
+    world.Clock.Pass(6 * minute);
+    world.Ok(new SaveFocus(id), "save-early");
+    world.Ok(new SaveFocus(id), "save-early");
+    world.Ok(new SaveFocus(id), "save-early-retry");
+
+    CitySnapshot result = world.Snapshot();
+    Equal(null, result.ActiveFocus);
+    Equal(true, result.LastFocus!.SavedEarly);
+    Equal(72 * ms, result.LastFocus.ElapsedMilliseconds);
+    Equal(108 * ms, result.LastFocus.RemainingMilliseconds);
+    Equal(72L, result.CompletedFocusMinutes);
+    var expected = new StudySessionSummary(180, 6 * ms, 9 * ms, new Coins(Silver: 1));
+    Equal(expected, result.LastFocus.TimerSummary);
+    Equal(9 * ms, result.StudyBreakBankMilliseconds);
+    Equal(expected.RewardCoins, world.Engine.GetHistory().Single(row => row.EventType == "focus_completed").Delta);
+
+    world.Reopen();
+    StudyEntry entry = world.Engine.GetStudyDashboard().History.Single();
+    Equal(task, entry.TaskId);
+    Equal(72 * ms, entry.ElapsedMilliseconds);
+    Equal(expected, entry.TimerSummary);
+    world.Ok(new UpdateStudyEntry(id, subject, task, "Finished the first exercises"));
+    Equal(expected, world.Engine.GetStudyDashboard().History.Single().TimerSummary);
+
+    id = world.Ok(new StartStudySession(180)).EntityId!;
+    world.Clock.Pass(20 * minute);
+    world.Ok(new SaveFocus(id));
+    Equal(default(Coins), world.Snapshot().LastFocus!.RewardCoins);
+    Equal(92L, world.Snapshot().CompletedFocusMinutes);
+
+    id = world.Ok(new StartStudySession(1)).EntityId!;
+    world.Clock.Pass(minute);
+    world.Ok(new SaveFocus(id));
+    Equal(false, world.Snapshot().LastFocus!.SavedEarly);
+}
+
+static void WaitForStudyResume()
+{
+    var minute = TimeSpan.FromMinutes(1);
+    const long ms = 60_000;
+    foreach (StudyBreakMode mode in Enum.GetValues<StudyBreakMode>())
+    {
+        bool blocked = false;
+        using var world = new World(focusActivity: () => blocked);
+        world.Ok(new ConfigureStudyBreaks(new(mode, StudyMinutes: 1, BreakMinutes: 1, WaitForResume: true)));
+        world.Reopen();
+        Equal(true, world.Snapshot().BreakSettings!.WaitForResume);
+        string id = world.Ok(new StartStudySession(3, GuardEnabled: true)).EntityId!;
+        world.Clock.Pass(minute);
+        if (mode == StudyBreakMode.Accumulate)
+            world.Ok(new BeginStudyBreak(id));
+
+        CitySnapshot rest = world.Snapshot();
+        Equal(true, rest.ActiveFocus!.StudyBreak!.IsResting);
+        world.Clock.Pass(3 * minute);
+        CitySnapshot waiting = world.Snapshot();
+        Equal(false, waiting.ActiveFocus!.StudyBreak!.IsResting);
+        Equal(true, waiting.ActiveFocus.StudyBreak.AwaitingResume);
+        Equal(ms, waiting.ActiveFocus.ElapsedMilliseconds);
+        Equal(2 * ms, waiting.ActiveFocus.RemainingMilliseconds);
+        Equal(0L, waiting.StudyBreakBankMilliseconds);
+        Equal("study_break_unavailable", world.Engine.Execute(new BeginStudyBreak(id)).Code);
+
+        blocked = true;
+        world.Ok(new EndStudyBreak(id));
+        True(world.Snapshot().ActiveFocus!.GuardPaused);
+        world.Clock.Pass(2 * minute);
+        Equal(ms, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
+        blocked = false;
+        world.Snapshot();
+        world.Clock.Pass(TimeSpan.FromSeconds(20));
+        world.Ok(new SaveFocus(id));
+        FocusView finished = world.Snapshot().LastFocus!;
+        Equal(80_000L, finished.ElapsedMilliseconds);
+        Equal(ms, finished.TimerSummary!.BreakMilliseconds);
+        Equal(0L, finished.TimerSummary.BreakBalanceMilliseconds);
+    }
+}
+
+static void ScheduledStudyBreaks()
+{
+    using var world = new World();
+    var settings = new StudyBreakSettings(StudyMinutes: 1, BreakMinutes: 1, WaitForResume: true);
+    world.Ok(new StartStudySession(3) { Breaks = settings });
+    world.Clock.Pass(TimeSpan.FromSeconds(45));
+    ScheduledCitySnapshot before = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(5), before.WakeAfter);
+    CitySnapshot projectedStudy = before.Project(world.Clock.UtcNow.AddSeconds(5), world.Clock.AwakeTime.Add(TimeSpan.FromSeconds(5)));
+    Equal(50_000L, projectedStudy.ActiveFocus!.ElapsedMilliseconds);
+    Equal(10_000L, projectedStudy.ActiveFocus.StudyBreak!.UntilNextMilliseconds);
+
+    world.Clock.Pass(TimeSpan.FromSeconds(15));
+    ScheduledCitySnapshot resting = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(50), resting.WakeAfter);
+    CitySnapshot projectedRest = resting.Project(world.Clock.UtcNow.AddSeconds(30), world.Clock.AwakeTime.Add(TimeSpan.FromSeconds(30)));
+    Equal(60_000L, projectedRest.ActiveFocus!.ElapsedMilliseconds);
+    Equal(30_000L, projectedRest.ActiveFocus.StudyBreak!.RemainingMilliseconds);
+    world.Clock.Pass(TimeSpan.FromMinutes(2));
+    ScheduledCitySnapshot waiting = world.Engine.GetScheduledSnapshot();
+    True(waiting.City.ActiveFocus!.StudyBreak!.AwaitingResume);
+    CitySnapshot projectedWait = waiting.Project(world.Clock.UtcNow.AddMinutes(30), world.Clock.AwakeTime.Add(TimeSpan.FromMinutes(30)));
+    Equal(60_000L, projectedWait.ActiveFocus!.ElapsedMilliseconds);
+
+    world.Ok(new SaveFocus(waiting.City.ActiveFocus.Id));
+    string id = world.Ok(new StartStudySession(5)
+    {
+        Breaks = settings with { Mode = StudyBreakMode.Accumulate, BreakMinutes = 2 }
+    }).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(1));
+    world.Ok(new BeginStudyBreak(id));
+    ScheduledCitySnapshot bankRest = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(15), bankRest.WakeAfter);
+    CitySnapshot projectedBank = bankRest.Project(world.Clock.UtcNow.AddSeconds(10), world.Clock.AwakeTime.Add(TimeSpan.FromSeconds(10)));
+    Equal(110_000L, projectedBank.StudyBreakBankMilliseconds);
+    Equal(110_000L, projectedBank.ActiveFocus!.StudyBreak!.RemainingMilliseconds);
+    Equal(60_000L, projectedBank.ActiveFocus.ElapsedMilliseconds);
 }
 
 static void StudyPlanning()

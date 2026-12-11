@@ -42,14 +42,26 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="Study" FontSize="29" FontWeight="Bold" />
                 <TextBlock x:Name="StudyDate" Style="{StaticResource Muted}" />
             </StackPanel>
-            <Button x:Name="OpenTimer" Grid.Column="1" Click="OnOpenTimer" Content="Start study"
-                    Style="{StaticResource PrimaryButton}" MinHeight="44" Padding="18,5"
-                    Margin="12,0,0,0" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Click="OnOpenMini" Content="Mini" ToolTip="Open mini timer (Ctrl+M)"
+                    MinHeight="44" Padding="14,5" Margin="10,0,0,0" VerticalAlignment="Center" />
+            <Button x:Name="OpenTimer" Grid.Column="2" Click="OnOpenTimer" Content="Start study"
+                    MinHeight="44" Padding="18,5" Margin="12,0,0,0" VerticalAlignment="Center">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ElementName=TimerTab, Path=IsSelected}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
         </Grid>
         <Border x:Name="StatusBanner" DockPanel.Dock="Bottom" Background="{StaticResource StreetNav}"
                 Visibility="Collapsed" Padding="22,9">
@@ -92,6 +104,9 @@
                         <StackPanel x:Name="RecentSession" Margin="0,13,0,0" />
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="TimerTab" Header="Ti_mer">
+                <ScrollViewer x:Name="TimerContent" Style="{StaticResource StudyScroll}" />
             </TabItem>
             <TabItem x:Name="PlanTab" Header="_Plan">
                 <ScrollViewer Style="{StaticResource StudyScroll}">
@@ -165,6 +180,17 @@
                                                        TextWrapping="Wrap" Margin="0,2,8,2" />
                                             <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}"
                                                        TextWrapping="Wrap" Margin="0,0,8,2" />
+                                            <TextBlock Text="{Binding Summary}" Margin="0,0,8,2">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Summary}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <TextBlock Text="{Binding Note}" TextWrapping="Wrap" Foreground="{StaticResource PanelText}">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">

@@ -14,29 +14,79 @@
             <TextBlock Text="Settings" Foreground="{StaticResource PanelAccent}" FontSize="16" FontWeight="SemiBold"
                        VerticalAlignment="Center" Margin="4,0,0,0" />
         </DockPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid Margin="16,4,16,14">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="300" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Margin="0,0,18,0">
-                    <TextBlock Text="Display layout" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" Margin="0,0,0,9" />
-                    <Border Background="{StaticResource StreetNav}" Padding="8">
-                        <Viewbox Height="134" Stretch="Uniform">
-                            <Canvas x:Name="MonitorMap" Width="260" Height="134" />
-                        </Viewbox>
-                    </Border>
-                    <TextBlock x:Name="DisplayStatus" Style="{StaticResource Muted}" AutomationProperties.LiveSetting="Polite"
-                               Margin="0,8,0,0" />
-                </StackPanel>
-                <StackPanel Grid.Column="1">
-                    <TextBlock Text="City display" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" />
-                    <TextBlock Text="Choose which monitor shows the city strip." Style="{StaticResource Muted}" Margin="0,4,0,10" />
-                    <WrapPanel x:Name="MonitorChoices" />
-                    <CheckBox x:Name="ShowStrip" Click="OnShowStrip" Content="Show city strip" Margin="0,4,0,0" />
-                </StackPanel>
-            </Grid>
-        </ScrollViewer>
+        <TabControl x:Name="SettingsTabs" Margin="8,0,8,8">
+            <TabItem x:Name="DisplayTab" Header="_Display">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid Margin="16,4,16,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="300" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,18,0">
+                            <TextBlock Text="Display layout" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" Margin="0,0,0,9" />
+                            <Border Background="{StaticResource StreetNav}" Padding="8">
+                                <Viewbox Height="134" Stretch="Uniform">
+                                    <Canvas x:Name="MonitorMap" Width="260" Height="134" />
+                                </Viewbox>
+                            </Border>
+                            <TextBlock x:Name="DisplayStatus" Style="{StaticResource Muted}" AutomationProperties.LiveSetting="Polite"
+                                       Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="City display" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" />
+                            <TextBlock Text="Choose which monitor shows the city strip." Style="{StaticResource Muted}" Margin="0,4,0,10" />
+                            <WrapPanel x:Name="MonitorChoices" />
+                            <CheckBox x:Name="ShowStrip" Click="OnShowStrip" Content="Show city strip" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="StudyTab" Header="_Study timer">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid Margin="14,10,14,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <Label Content="Break mode" Target="{Binding ElementName=BreakMode}"
+                                   Padding="0,0,0,4" Foreground="{StaticResource PanelText}" />
+                            <ComboBox x:Name="BreakMode" MinHeight="34" SelectionChanged="OnBreakModeChanged">
+                                <ComboBoxItem Content="Automatic breaks" />
+                                <ComboBoxItem Content="Accumulate break time" />
+                            </ComboBox>
+                            <TextBlock x:Name="ModeNote" Style="{StaticResource Muted}" Margin="0,7,0,9" />
+                            <CheckBox x:Name="BreakSound" Content="Play a sound 10 seconds before a timed switch" />
+                            <CheckBox x:Name="WaitForResume" Content="Wait for me to resume when a break ends"
+                                      Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="68" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="8" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Label Content="Study interval (min)" Target="{Binding ElementName=StudyMinutes}"
+                                       Padding="0" VerticalAlignment="Center" Foreground="{StaticResource PanelText}" />
+                                <TextBox x:Name="StudyMinutes" Grid.Column="1" MaxLength="3" HorizontalContentAlignment="Center" />
+                                <Label Grid.Row="2" Content="Break time per interval (min)" Target="{Binding ElementName=BreakMinutes}"
+                                       Padding="0" VerticalAlignment="Center" Foreground="{StaticResource PanelText}" />
+                                <TextBox x:Name="BreakMinutes" Grid.Row="2" Grid.Column="1" MaxLength="3" HorizontalContentAlignment="Center" />
+                            </Grid>
+                            <Button x:Name="SaveStudySettings" Content="Save study settings" Click="OnSaveStudySettings"
+                                    Style="{StaticResource PrimaryButton}" MinHeight="37" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                            <TextBlock x:Name="StudySettingsStatus" Style="{StaticResource Muted}" Margin="0,5,0,0"
+                                       AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
     </DockPanel>
 </UserControl>

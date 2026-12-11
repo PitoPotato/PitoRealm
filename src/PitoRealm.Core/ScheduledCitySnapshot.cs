@@ -9,17 +9,33 @@ public readonly record struct ScheduledCitySnapshot(CitySnapshot City, TimeSpan 
         TimeSpan since = now - City.Now;
         FocusView? focus = City.ActiveFocus;
         StudyTimerProgress? study = City.StudyTimer;
-        if (focus is { GuardPaused: false })
+        long elapsedSinceSample = Math.Max(0, (awake - AwakeAt).Ticks / TimeSpan.TicksPerMillisecond);
+        long breakBank = City.StudyBreakBankMilliseconds;
+        if (focus?.StudyBreak is { IsResting: true } rest)
         {
-            long advanced = Math.Max(0, (awake - AwakeAt).Ticks / TimeSpan.TicksPerMillisecond);
+            focus = focus with { StudyBreak = rest with { RemainingMilliseconds = Math.Max(0, rest.RemainingMilliseconds - elapsedSinceSample) } };
+            if (rest.Mode == StudyBreakMode.Accumulate)
+                breakBank = Math.Max(0, breakBank - elapsedSinceSample);
+        }
+        else if (focus is { GuardPaused: false } && focus.StudyBreak?.AwaitingResume != true)
+        {
+            long advanced = elapsedSinceSample;
             if (!focus.IsStopwatch)
                 advanced = Math.Min(advanced, focus.RemainingMilliseconds);
+            StudyBreakView? nextBreak = focus.StudyBreak;
+            if (nextBreak?.UntilNextMilliseconds is { } untilNext)
+            {
+                if (nextBreak.Mode == StudyBreakMode.Fixed)
+                    advanced = Math.Min(advanced, untilNext);
+                nextBreak = nextBreak with { UntilNextMilliseconds = Math.Max(0, untilNext - advanced) };
+            }
             long elapsed = focus.ElapsedMilliseconds + advanced;
             focus = focus with
             {
                 ElapsedMilliseconds = elapsed,
                 RemainingMilliseconds = focus.IsStopwatch ? 0 : focus.RemainingMilliseconds - advanced,
-                RewardCoins = focus.IsStopwatch ? Rules.FocusEarnings(elapsed / 60_000) : focus.RewardCoins
+                RewardCoins = focus.IsStopwatch ? Rules.FocusEarnings(elapsed / 60_000) : focus.RewardCoins,
+                StudyBreak = nextBreak
             };
             if (study is not null)
                 study = study with { TodayMilliseconds = study.TodayMilliseconds + advanced };
@@ -51,6 +67,10 @@ public readonly record struct ScheduledCitySnapshot(CitySnapshot City, TimeSpan 
             };
         }
 
-        return City with { Now = now, ActiveFocus = focus, StudyTimer = study, Districts = districts, World = world };
+        return City with
+        {
+            Now = now, ActiveFocus = focus, StudyTimer = study, StudyBreakBankMilliseconds = breakBank,
+            Districts = districts, World = world
+        };
     }
 }

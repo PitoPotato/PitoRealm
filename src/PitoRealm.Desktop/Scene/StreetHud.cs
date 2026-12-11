@@ -61,8 +61,8 @@ internal sealed class StreetHud
         StreetControl? pressed = null, bool cityOpen = false)
     {
         FocusView? focus = state.ActiveFocus;
-        var key = (state.World?.Population, state.World?.ResidentCapacity, focus?.ClockMilliseconds / 1000,
-            focus?.GuardPaused == true, hover, pressed, cityOpen);
+        var key = (state.World?.Population, state.World?.ResidentCapacity,
+            focus is null ? (long?)null : DisplayClock(focus) / 1000, Paused(focus), hover, pressed, cityOpen);
         if (painted != key)
         {
             painted = key;
@@ -119,8 +119,9 @@ internal sealed class StreetHud
         FocusView? focus = state.ActiveFocus;
         canvas.Fill(study, 0, StudyWidth, Bottom - ControlTop,
             MenuFill(StreetControl.Study, focus is null ? 0xFF514331 : 0xFF3A4C47));
-        uint ink = focus?.GuardPaused == true ? 0xFFFFAC92 : 0xFFFFD48F;
-        string label = focus is null ? "STUDY" : Clock(focus.ClockMilliseconds, focus.GuardPaused);
+        bool paused = Paused(focus);
+        uint ink = paused ? 0xFFFFAC92 : 0xFFFFD48F;
+        string label = focus is null ? "STUDY" : Clock(DisplayClock(focus), paused);
         int start = study + Math.Max(2, (StudyWidth - PixelCanvas.TextWidth(label) - 7) / 2);
         PaintGlyph(canvas, start, buttonRow, Watch, ink);
         canvas.Text(start + 7, buttonRow, label, ink);
@@ -133,6 +134,11 @@ internal sealed class StreetHud
     }
 
     private static string Count(long value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static long DisplayClock(FocusView focus) => focus.StudyBreak is { IsResting: true } rest
+        ? rest.RemainingMilliseconds : focus.ClockMilliseconds;
+
+    private static bool Paused(FocusView? focus) => focus?.GuardPaused == true || focus?.StudyBreak?.PausesStudy == true;
 
     private static string Clock(long milliseconds, bool paused)
     {

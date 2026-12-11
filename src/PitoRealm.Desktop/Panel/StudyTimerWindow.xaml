@@ -1,199 +1,15 @@
 <Window x:Class="PitoRealm.Desktop.Panel.StudyTimerWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="PitoRealm · Study timer" Width="414" MaxHeight="754" SizeToContent="Height"
+        Title="PitoRealm · Mini timer" Width="248" MaxHeight="754" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize" WindowStyle="None" ShowInTaskbar="False"
         AllowsTransparency="True" Topmost="True"
         UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="{DynamicResource PanelFont}" FontSize="13"
         KeyDown="OnKeyDown" Background="Transparent" Foreground="{DynamicResource PanelText}">
     <Window.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="StreetTheme.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-            <DataTemplate x:Key="CategoryLabel">
-                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
-            </DataTemplate>
-            <Style x:Key="TimerChoice" TargetType="RadioButton">
-                <Setter Property="MinHeight" Value="44" />
-                <Setter Property="Foreground" Value="{StaticResource PanelText}" />
-                <Setter Property="Background" Value="{StaticResource PanelSurface}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Cursor" Value="Hand" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="RadioButton">
-                            <Border x:Name="Choice" Padding="10,6" Background="{TemplateBinding Background}"
-                                    BorderBrush="Transparent" BorderThickness="0,0,0,2">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Choice" Property="Background" Value="{StaticResource PanelHover}" />
-                                </Trigger>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Choice" Property="Background" Value="#3E423A" />
-                                    <Setter TargetName="Choice" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
-                                    <Setter Property="Foreground" Value="{StaticResource PanelAccent}" />
-                                </Trigger>
-                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Choice" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
-                                </Trigger>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="Choice" Property="Opacity" Value="0.55" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-        </ResourceDictionary>
+        <ResourceDictionary Source="StreetTheme.xaml" />
     </Window.Resources>
     <Grid>
-    <Border x:Name="FullTimer" Background="{StaticResource PanelBackground}">
-        <DockPanel>
-            <Grid DockPanel.Dock="Top" Margin="18,14,14,10" MouseLeftButtonDown="OnDragHeader">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="Study timer" VerticalAlignment="Center" FontSize="21" FontWeight="Bold" />
-                <Button x:Name="CompactButton" Grid.Column="1" Content="↘  Compact" Click="OnMini"
-                        MinWidth="100" Height="39" Margin="0,0,6,0" Padding="10,0"
-                        Foreground="{StaticResource PanelAccent}" ToolTip="Switch to compact timer (Ctrl+M)"
-                        AutomationProperties.Name="Switch to compact timer" />
-                <Button Grid.Column="2" Content="×" Click="OnHide" Width="39" Height="39" Margin="0" Padding="0"
-                        FontSize="19" ToolTip="Hide timer (Esc)" AutomationProperties.Name="Hide timer" />
-            </Grid>
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="18,0,18,18">
-                    <TextBlock x:Name="StudyContext" Style="{StaticResource Muted}" Visibility="Collapsed" Margin="0,0,0,8" />
-                    <Border Background="{StaticResource StreetNav}" Padding="14,11">
-                        <StackPanel>
-                            <Image x:Name="FullFlame" Height="64" Width="64" Stretch="Uniform"
-                                   RenderOptions.BitmapScalingMode="NearestNeighbor" Focusable="False" />
-                            <TextBlock x:Name="ClockFace" Text="30:00" FontSize="46" Typography.NumeralAlignment="Tabular" FontWeight="Bold"
-                                       TextAlignment="Center" Foreground="{StaticResource PanelAccent}" />
-                            <TextBlock x:Name="ClockNote" HorizontalAlignment="Center" TextAlignment="Center"
-                                       Foreground="{StaticResource PanelMuted}" TextWrapping="Wrap" />
-                            <ProgressBar x:Name="TimeProgress" Visibility="Collapsed" Height="5" Margin="0,10,0,1" Maximum="1"
-                                         Foreground="{StaticResource PanelAccent}" Background="{StaticResource PanelSurface}" />
-                        </StackPanel>
-                    </Border>
-                    <StackPanel x:Name="Setup" Margin="0,14,0,0">
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="10" />
-                                <ColumnDefinition Width="1.6*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <Label x:Name="SubjectLabel" Content="Subject" Target="{Binding ElementName=SubjectChoice}"
-                                       Foreground="{StaticResource PanelText}" Padding="0,0,0,5" />
-                                <ComboBox x:Name="SubjectChoice" ItemTemplate="{StaticResource CategoryLabel}" IsEnabled="False" MinHeight="34"
-                                          SelectionChanged="OnSubjectChanged"
-                                          ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"
-                                          AutomationProperties.LabeledBy="{Binding ElementName=SubjectLabel}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <Label x:Name="TaskLabel" Content="Task / goal" Target="{Binding ElementName=TaskChoice}"
-                                       Foreground="{StaticResource PanelText}" Padding="0,0,0,5" />
-                                <ComboBox x:Name="TaskChoice" ItemTemplate="{StaticResource CategoryLabel}" IsEnabled="False" MinHeight="34"
-                                          ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"
-                                          AutomationProperties.LabeledBy="{Binding ElementName=TaskLabel}" />
-                            </StackPanel>
-                        </Grid>
-                        <TextBlock x:Name="CategoryNote" Style="{StaticResource Muted}" Margin="0,0,0,10"
-                                   Text="Add subjects and goals in Study → Plan." Visibility="Collapsed" />
-                        <UniformGrid Columns="2">
-                            <RadioButton x:Name="CountdownMode" GroupName="TimerMode" Style="{StaticResource TimerChoice}"
-                                         Content="Countdown" IsChecked="True" Checked="OnModeChanged" Margin="0,0,5,0" />
-                            <RadioButton x:Name="StopwatchMode" GroupName="TimerMode" Style="{StaticResource TimerChoice}"
-                                         Content="Stopwatch" Checked="OnModeChanged" Margin="5,0,0,0" />
-                        </UniformGrid>
-                        <StackPanel x:Name="CountdownSetup" Margin="0,10,0,0">
-                            <UniformGrid Columns="3">
-                                <RadioButton x:Name="Preset30" GroupName="FocusDuration" Style="{StaticResource TimerChoice}"
-                                             IsChecked="True" Checked="OnPreset" Tag="30" Margin="0,0,4,0"
-                                             AutomationProperties.Name="30 minutes, 1 copper">
-                                    <StackPanel>
-                                        <TextBlock Text="30 min" TextAlignment="Center" />
-                                        <TextBlock Text="1 copper" Foreground="#F4B282" FontSize="11" TextAlignment="Center" />
-                                    </StackPanel>
-                                </RadioButton>
-                                <RadioButton x:Name="Preset60" GroupName="FocusDuration" Style="{StaticResource TimerChoice}"
-                                             Checked="OnPreset" Tag="60" Margin="4,0" AutomationProperties.Name="60 minutes, 1 silver">
-                                    <StackPanel>
-                                        <TextBlock Text="60 min" TextAlignment="Center" />
-                                        <TextBlock Text="1 silver" Foreground="#C0DBEA" FontSize="11" TextAlignment="Center" />
-                                    </StackPanel>
-                                </RadioButton>
-                                <RadioButton x:Name="Preset180" GroupName="FocusDuration" Style="{StaticResource TimerChoice}"
-                                             Checked="OnPreset" Tag="180" Margin="4,0,0,0" AutomationProperties.Name="3 hours, 1 gold">
-                                    <StackPanel>
-                                        <TextBlock Text="3 hr" TextAlignment="Center" />
-                                        <TextBlock Text="1 gold" Foreground="#FED58D" FontSize="11" TextAlignment="Center" />
-                                    </StackPanel>
-                                </RadioButton>
-                            </UniformGrid>
-                            <Grid Margin="0,10,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="78" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Label x:Name="DurationLabel" Content="Custom duration" Target="{Binding ElementName=DurationBox}"
-                                       Padding="0" VerticalAlignment="Center" Foreground="{StaticResource PanelText}" />
-                                <TextBox x:Name="DurationBox" Grid.Column="1" Text="30" MaxLength="3" TextChanged="OnDurationChanged"
-                                         HorizontalContentAlignment="Center"
-                                         AutomationProperties.LabeledBy="{Binding ElementName=DurationLabel}" />
-                                <TextBlock Text="min" Grid.Column="2" VerticalAlignment="Center" Margin="7,0,0,0"
-                                           Foreground="{StaticResource PanelMuted}" />
-                            </Grid>
-                        </StackPanel>
-                        <TextBlock x:Name="SessionReward" Style="{StaticResource Muted}" Margin="0,9,0,9" />
-                        <Expander Header="Focus guard" Foreground="{StaticResource PanelText}">
-                            <StackPanel Margin="0,8,0,0">
-                                <CheckBox x:Name="GuardEnabled" Content="Pause while a selected app is active"
-                                          Checked="OnGuardChanged" Unchecked="OnGuardChanged" Padding="1,4" />
-                                <StackPanel x:Name="GuardOptions" Margin="0,6,0,0" Visibility="Collapsed">
-                                    <CheckBox x:Name="GuardBrowsers" Content="Include Chrome, Edge, Firefox and other common browsers" />
-                                    <TextBlock Text="The timer pauses whenever a browser is active, including on study sites."
-                                               Style="{StaticResource Muted}" Margin="0,3,0,7" />
-                                    <Label x:Name="AppListLabel" Content="Watched apps · process names (.exe)"
-                                           Target="{Binding ElementName=AppNamesBox}" Foreground="{StaticResource PanelText}" Padding="0" />
-                                    <TextBox x:Name="AppNamesBox" Margin="0,4,0,6" AcceptsReturn="True" TextWrapping="Wrap"
-                                             Height="70" VerticalScrollBarVisibility="Auto" MaxLength="8192" VerticalContentAlignment="Top"
-                                             AutomationProperties.LabeledBy="{Binding ElementName=AppListLabel}" />
-                                    <Button x:Name="CaptureApp" Content="Capture active app in 5 seconds" Click="OnCaptureApp"
-                                            HorizontalAlignment="Left" Margin="0,0,0,4" />
-                                    <TextBlock x:Name="CaptureNote" Text="Press the button, then switch to the app to add."
-                                               Style="{StaticResource Muted}" />
-                                </StackPanel>
-                                <TextBlock Text="During a guarded session, PitoRealm checks the name of the active app."
-                                           Style="{StaticResource Muted}" Margin="0,5,0,0" />
-                            </StackPanel>
-                        </Expander>
-                        <Button x:Name="StartButton" Content="Start 30 min" Click="OnStart" MinHeight="44"
-                                Style="{StaticResource PrimaryButton}" Margin="0,12,0,0" />
-                    </StackPanel>
-                    <StackPanel x:Name="Running" Visibility="Collapsed" Margin="0,13,0,0">
-                        <TextBlock x:Name="GuardNote" TextWrapping="Wrap" Foreground="{StaticResource PanelAccent}"
-                                   AutomationProperties.LiveSetting="Polite" />
-                        <TextBlock x:Name="RunningReward" Margin="0,4,0,10" Style="{StaticResource Muted}" />
-                        <UniformGrid Columns="2">
-                            <Button Content="Hide timer" Click="OnHide" Margin="0,0,5,0" MinHeight="44" />
-                            <Button x:Name="EndButton" Content="Cancel session" Click="OnEnd" Margin="5,0,0,0" MinHeight="44" />
-                        </UniformGrid>
-                    </StackPanel>
-                    <TextBlock x:Name="StatusNote" Visibility="Collapsed" Margin="0,10,0,0" TextWrapping="Wrap"
-                               Foreground="{StaticResource PanelAccent}" AutomationProperties.LiveSetting="Polite" />
-                </StackPanel>
-            </ScrollViewer>
-        </DockPanel>
-    </Border>
-    <Grid x:Name="MiniTimer" Visibility="Collapsed">
         <Grid.RowDefinitions>
             <RowDefinition Height="68" />
             <RowDefinition Height="Auto" />
@@ -208,18 +24,22 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="50" />
                     <RowDefinition Height="17" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="3" />
                 </Grid.RowDefinitions>
                 <Viewbox StretchDirection="DownOnly">
-                    <TextBlock x:Name="MiniClock" Text="{Binding ElementName=ClockFace, Path=Text}" FontSize="42"
+                    <TextBlock x:Name="MiniClock" FontSize="42"
                                Typography.NumeralAlignment="Tabular" FontWeight="Bold"
                                Foreground="{StaticResource PanelAccent}" />
                 </Viewbox>
                 <TextBlock Grid.Row="1" x:Name="MiniStatus" FontSize="11" HorizontalAlignment="Center"
                            Foreground="{StaticResource PanelMuted}" TextTrimming="CharacterEllipsis"
                            AutomationProperties.LiveSetting="Polite" />
-                <ProgressBar Grid.Row="2" Value="{Binding ElementName=TimeProgress, Path=Value}" Maximum="1"
-                             Visibility="{Binding ElementName=TimeProgress, Path=Visibility}"
+                <TextBlock x:Name="MiniDetail" Grid.Row="2" FontSize="11" HorizontalAlignment="Center"
+                           Foreground="{StaticResource PanelText}" TextTrimming="CharacterEllipsis"
+                           Margin="0,0,0,4" Visibility="Collapsed" />
+                <ProgressBar x:Name="MiniProgress" Grid.Row="3" Maximum="1" Visibility="Collapsed"
+                             AutomationProperties.Name="Study time progress"
                              Foreground="{StaticResource PanelAccent}" Background="{StaticResource PanelSurface}" />
             </Grid>
         </Border>
@@ -231,20 +51,45 @@
                RenderOptions.BitmapScalingMode="NearestNeighbor" MouseLeftButtonDown="OnDragMini" />
         <Border x:Name="MiniActionFrame" Grid.Row="2" Margin="17,0,17,0" Padding="5,4,5,5" Background="{StaticResource PanelBackground}"
                 BorderBrush="{StaticResource PanelBorder}" BorderThickness="1,0,1,1" CornerRadius="0,0,4,4">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="38" />
-                    <ColumnDefinition Width="36" />
-                </Grid.ColumnDefinitions>
-                <Button x:Name="MiniAction" Content="Start" Click="OnMiniAction" Margin="0,0,6,0" Padding="5,2"
-                        MinHeight="36" Style="{StaticResource PrimaryButton}" />
-                <Button Grid.Column="1" Content="↗" Click="OnExpand" Margin="0,0,4,0" Padding="0"
-                        AutomationProperties.Name="Expand study timer" ToolTip="Open full timer" />
-                <Button Grid.Column="2" Content="×" Click="OnHide" Margin="0" Padding="0"
-                        AutomationProperties.Name="Hide mini timer" ToolTip="Hide timer (Esc)" />
-            </Grid>
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="38" />
+                        <ColumnDefinition Width="36" />
+                        <ColumnDefinition Width="34" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="MiniAction" Content="Start" Click="OnMiniAction" Margin="0,0,6,0" Padding="5,2"
+                            MinHeight="36" Style="{StaticResource PrimaryButton}" />
+                    <Button x:Name="OptionsButton" Grid.Column="1" Content="⋯" Click="OnOptions" Margin="0,0,4,0" Padding="0"
+                            AutomationProperties.Name="Timer options" ToolTip="Timer options" />
+                    <Button Grid.Column="2" Content="↗" Click="OnStudy" Margin="0,0,4,0" Padding="0"
+                            AutomationProperties.Name="Open Study timer" ToolTip="Open Study" />
+                    <Button Grid.Column="3" Content="×" Click="OnHide" Margin="0" Padding="0"
+                            AutomationProperties.Name="Hide mini timer" ToolTip="Hide timer (Esc)" />
+                </Grid>
+                <Button x:Name="BreakAction" Click="OnBreakAction" Margin="0,4,0,0" MinHeight="36" Visibility="Collapsed"
+                        Style="{StaticResource PrimaryButton}" />
+            </StackPanel>
         </Border>
-    </Grid>
+        <Popup x:Name="Options" PlacementTarget="{Binding ElementName=OptionsButton}" Placement="Bottom"
+               StaysOpen="False" AllowsTransparency="True" Opened="OnOptionsOpened" Closed="OnOptionsClosed">
+            <Border Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource PanelBorder}"
+                    BorderThickness="1" Padding="8" KeyDown="OnKeyDown" KeyboardNavigation.TabNavigation="Cycle">
+                <StackPanel Width="190">
+                    <TextBlock x:Name="QuickLabel" Text="Quick timer" FontWeight="SemiBold" Margin="4,2,0,5" />
+                    <UniformGrid x:Name="QuickChoices" Columns="2">
+                        <Button Content="30 min" Tag="30" Click="OnQuickDuration" />
+                        <Button Content="60 min" Tag="60" Click="OnQuickDuration" />
+                        <Button Content="3 hr" Tag="180" Click="OnQuickDuration" />
+                        <Button Content="6 hr" Tag="360" Click="OnQuickDuration" />
+                    </UniformGrid>
+                    <Button x:Name="QuickStopwatch" Content="Stopwatch" Click="OnQuickDuration" />
+                    <Button x:Name="DiscardSession" Content="Discard session" Click="OnDiscardSession" Visibility="Collapsed" />
+                    <Separator Background="{StaticResource PanelBorder}" Margin="4,5" />
+                    <Button x:Name="SettingsButton" Content="Study settings" Click="OnSettings" />
+                </StackPanel>
+            </Border>
+        </Popup>
     </Grid>
 </Window>

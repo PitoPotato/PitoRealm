@@ -89,7 +89,10 @@ public sealed class PitoRealmEngine : IDisposable
                 {
                     StudyRevision = changes.State.Study?.Revision ?? 0,
                     LastStudyAward = changes.State.Study?.LastAward,
-                    StudyTimer = timerProgress
+                    StudyTimer = timerProgress,
+                    BreakSettings = changes.State.BreakSettings,
+                    StudyBreakBankMilliseconds = FocusBreakData.ToMilliseconds(
+                        changes.State.Focus?.Breaks?.BankAt(changes.State, awake) ?? changes.State.StudyBreakBankTicks)
                 };
                 if (drill is not null)
                 {
@@ -135,7 +138,8 @@ public sealed class PitoRealmEngine : IDisposable
                     return receipt;
                 }
 
-                bool common = command is StartFocus or StartStudySession or CancelFocus or StopFocus or ConvertCoins or SetAutoTopUp;
+                bool common = command is StartFocus or StartStudySession or CancelFocus or StopFocus or SaveFocus or ConvertCoins or SetAutoTopUp
+                    or ConfigureStudyBreaks or BeginStudyBreak or EndStudyBreak;
                 CommandResult result = command switch
                 {
                     StudyCommand study => StudyTracking.Execute(changes, study, now),
@@ -143,7 +147,7 @@ public sealed class PitoRealmEngine : IDisposable
                     _ when drill is null => WorldCity.Execute(changes, command, now),
                     _ => CommandResult.Error("drill_active")
                 };
-                if (completed || result.Success && command is StartFocus or StartStudySession or StopFocus)
+                if (completed || result.Success && command is StartFocus or StartStudySession or StopFocus or SaveFocus)
                     Simulation.MaybeWarn(changes, now);
                 changes.SaveReceipt(operationId, request, result);
                 return result;
@@ -283,16 +287,34 @@ public sealed class PitoRealmEngine : IDisposable
 
         if (state.Focus is { } focus)
         {
-            if (!focus.GuardPausedAt.HasValue)
+            FocusBreakData? breaks = focus.Breaks;
+            if (breaks is { StartedAtAwakeTicks: not null })
+            {
+                IncludeBreak(TimeSpan.FromTicks(breaks.EndsAtAwakeTicks - awake), breaks, sound: true);
+                if (breaks.IsBankBreak)
+                    Include(FocusCheckpoint - TimeSpan.FromTicks(awake - breaks.BankAccountedAt));
+            }
+            else if (breaks?.WaitingSinceAwakeTicks is null && !focus.GuardPausedAt.HasValue)
             {
                 long elapsed = focus.RawElapsedAt(awake);
                 Include(FocusCheckpoint - TimeSpan.FromTicks(elapsed - focus.ElapsedTicks));
                 if (!focus.IsStopwatch)
                     Include(TimeSpan.FromTicks(focus.TargetTicks - elapsed));
+                if (breaks is not null && snapshot.ActiveFocus?.StudyBreak?.UntilNextMilliseconds is not null)
+                    IncludeBreak(TimeSpan.FromTicks(breaks.NextStudyTicks - elapsed), breaks,
+                        sound: breaks.Settings.Mode == StudyBreakMode.Fixed);
             }
         }
 
         return next;
+
+        void IncludeBreak(TimeSpan remaining, FocusBreakData breaks, bool sound)
+        {
+            Include(remaining);
+            TimeSpan lead = TimeSpan.FromSeconds(StudyBreakSettings.WarningLeadSeconds);
+            if (sound && (state.BreakSettings?.SoundEnabled ?? breaks.Settings.SoundEnabled) && remaining > lead)
+                Include(remaining - lead);
+        }
     }
 
     private DateTimeOffset ReadUtc(GameState state)
@@ -310,26 +332,26 @@ public sealed class PitoRealmEngine : IDisposable
         GameState state = changes.State;
         if (state.Focus is { } session)
         {
-            if (session.GuardEnabled && session.ObserveGuard(focusActivity?.Invoke() == true, awake))
+            bool blocked = session.GuardEnabled && focusActivity?.Invoke() == true;
+            if (session.Breaks?.PauseStartedAt is null && session.ObserveGuard(blocked, awake))
                 changes.FocusDirty = true;
+            if (session.Breaks is { } breaks)
+                AdvanceBreaks(changes, session, breaks, now, awake, blocked, ref trackedDay);
             long elapsed = session.RawElapsedAt(awake);
             bool complete = !session.IsStopwatch && elapsed >= session.TargetTicks;
             DateTimeOffset at = now;
             if (complete)
             {
-                long overshoot = Math.Min(elapsed - session.TargetTicks, (now - state.SimulatedUntil).Ticks);
+                long overshoot = Math.Min((awake - (session.GuardPausedAt ?? awake)) + elapsed - session.TargetTicks,
+                    (now - state.SimulatedUntil).Ticks);
                 at = now.AddTicks(-overshoot);
                 elapsed = session.TargetTicks;
             }
-            if (state.Study is not null)
-            {
-                trackedDay = FocusStudyDay.Observe(session, trackedDay, at, elapsed);
-                session.StudyDayTicks = elapsed - trackedDay.TicksBeforeDay;
-            }
+            ObserveStudyDay(state, session, at, elapsed, ref trackedDay);
             if (complete)
             {
                 Simulation.Advance(changes, at, inclusive: false);
-                CityCommands.FinishFocus(changes, session, FocusStatus.Completed, at, elapsed);
+                CityCommands.FinishFocus(changes, session, FocusStatus.Completed, at, elapsed, awake);
                 trackedDay = null;
                 Simulation.Advance(changes, now);
                 return true;
@@ -345,6 +367,68 @@ public sealed class PitoRealmEngine : IDisposable
             trackedDay = null;
         Simulation.Advance(changes, now);
         return false;
+    }
+
+    private static void AdvanceBreaks(ChangeSet changes, FocusData session, FocusBreakData breaks,
+        DateTimeOffset now, long awake, bool blocked, ref FocusStudyDay? trackedDay)
+    {
+        while (true)
+        {
+            if (breaks.WaitingSinceAwakeTicks.HasValue)
+                return;
+
+            long elapsed = session.ElapsedAt(awake);
+            if (breaks.StartedAtAwakeTicks.HasValue)
+            {
+                long end = breaks.EndsAtAwakeTicks;
+                if (awake < end)
+                {
+                    if (breaks.IsBankBreak && awake - breaks.BankAccountedAt >= FocusCheckpoint.Ticks)
+                        breaks.ChargeBank(changes, awake);
+                    return;
+                }
+
+                ObserveBoundary(end, elapsed, ref trackedDay);
+                breaks.End(changes, end, breaks.Settings.WaitForResume);
+                if (!breaks.Settings.WaitForResume)
+                    session.ObserveGuard(blocked, end);
+                changes.Dirty = true;
+                continue;
+            }
+
+            if (elapsed < breaks.NextStudyTicks)
+                return;
+            if (breaks.Settings.Mode == StudyBreakMode.Accumulate)
+            {
+                breaks.EarnBank(changes, session, elapsed);
+                return;
+            }
+            if (!session.IsStopwatch && breaks.NextStudyTicks >= session.TargetTicks)
+                return;
+
+            long start = (session.GuardPausedAt ?? awake) -
+                (session.RawElapsedAt(awake) - breaks.NextStudyTicks);
+            ObserveBoundary(start, breaks.NextStudyTicks, ref trackedDay);
+            session.ElapsedTicks = breaks.NextStudyTicks;
+            breaks.NextStudyTicks += breaks.IntervalTicks;
+            breaks.Begin(session, start, breaks.DurationTicks);
+            changes.Dirty = true;
+        }
+
+        void ObserveBoundary(long boundary, long elapsed, ref FocusStudyDay? day)
+        {
+            long overshoot = Math.Min(awake - boundary, (now - changes.State.SimulatedUntil).Ticks);
+            ObserveStudyDay(changes.State, session, now.AddTicks(-overshoot), elapsed, ref day);
+        }
+    }
+
+    private static void ObserveStudyDay(GameState state, FocusData session, DateTimeOffset at, long elapsed,
+        ref FocusStudyDay? trackedDay)
+    {
+        if (state.Study is null)
+            return;
+        trackedDay = FocusStudyDay.Observe(session, trackedDay, at, elapsed);
+        session.StudyDayTicks = elapsed - trackedDay.TicksBeforeDay;
     }
 
     private static CitySnapshot Snapshot(GameState state, DateTimeOffset now, long awake, CitySnapshot? reusable)

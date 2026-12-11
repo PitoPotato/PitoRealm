@@ -170,7 +170,7 @@ public partial class App : Application
                         ShowStudy();
                         break;
                     case StreetControl.MiniStudy:
-                        ShowTimer(openMini: true);
+                        ShowMiniTimer();
                         break;
                     case StreetControl.Settings:
                         ShowSettings();
@@ -183,7 +183,7 @@ public partial class App : Application
         panel?.SetSceneStatus(scene.Status);
         tray = new TrayIcon(ShowPanel, placement, UpdatePlacement, RequestExit, appName, launch.Profile,
             launch.CanSwitchMode ? SwitchMode : null, game.UsesUnified ? ShowStudy : null,
-            game.UsesUnified ? () => ShowTimer(openMini: true) : null,
+            game.UsesUnified ? ShowMiniTimer : null,
             game.UsesUnified ? ShowSettings : null);
 
         void UpdatePlacement(StripPlacement next)
@@ -213,7 +213,7 @@ public partial class App : Application
         game.Failed += exception => Dispatcher.BeginInvoke(() => Fail(exception));
         game.Start();
         if (launch.OpenMiniTimer)
-            ShowTimer(openMini: true);
+            ShowMiniTimer();
         else if (!launch.Background && panel is not null)
             ShowPanel();
     }
@@ -224,6 +224,7 @@ public partial class App : Application
         if (game is { } service)
         {
             StudyTimerWindow.SetPresentationAvailable(service, available);
+            studyBoard?.SetPresentationAvailable(available);
             service.SetPresentationAvailable(available);
         }
     }
@@ -313,7 +314,8 @@ public partial class App : Application
         if (last is { Status: FocusStatus.Completed } && last.Id != lastFocusId)
         {
             string earnings = last.RewardCoins == default ? "" : $" Earned {Text.Price(last.RewardCoins)}.";
-            tray?.Notify("Study session completed", $"Studied for {Text.Duration(last.ElapsedMilliseconds)}.{earnings} {bonus}".TrimEnd());
+            tray?.Notify(last.SavedEarly ? "Study session saved early" : "Study session completed",
+                $"Studied for {Text.Duration(last.ElapsedMilliseconds)}.{earnings} {bonus}".TrimEnd());
         }
         else if (bonus.Length > 0)
             tray?.Notify("Study streak milestone", bonus);
@@ -351,21 +353,26 @@ public partial class App : Application
             ShowPanel();
     }
 
-    private void ShowStudy()
+    private void ShowStudy() => OpenStudy();
+
+    private void ShowStudyTimer() => OpenStudy(timer: true);
+
+    private void OpenStudy(bool timer = false)
     {
         if (stopped || game is not { } service)
             return;
         dock?.Hide();
-        studyBoard ??= new StudyBoardWindow(service, task => ShowTimer(openMini: false, task));
-        studyBoard.ShowBoard();
+        studyBoard ??= new StudyBoardWindow(service, ShowMiniTimer, ShowStudySettings);
+        studyBoard.SetPresentationAvailable(desktopSession?.CanPresent != false);
+        studyBoard.ShowBoard(timer);
     }
 
-    private void ShowTimer(bool openMini, StudyTask? task = null)
+    private void ShowMiniTimer()
     {
         if (!stopped && game is { } service)
         {
             dock?.Hide();
-            StudyTimerWindow.ShowFor(service, placement, desktopSession?.CanPresent != false, openMini, task);
+            StudyTimerWindow.ShowFor(service, placement, desktopSession?.CanPresent != false, ShowStudyTimer, ShowStudySettings);
         }
     }
 
@@ -373,6 +380,12 @@ public partial class App : Application
     {
         if (!stopped)
             GetDock()?.ShowSettings(placement);
+    }
+
+    private void ShowStudySettings()
+    {
+        if (!stopped)
+            GetDock()?.ShowSettings(placement, study: true);
     }
 
     private void PlaceSurfaces()

@@ -430,8 +430,10 @@ internal sealed class SceneWindow : IDisposable
             return;
         }
         FocusView? focus = city.ActiveFocus;
+        StudyBreakView? rest = focus?.StudyBreak;
         launcher.Show(desktop, window, picker.InputWindow, next, wanted.Hidden,
-            focus is null ? appName : Text.Clock(focus.ClockMilliseconds), focus?.GuardPaused == true, instance);
+            focus is null ? appName : Text.Clock(rest is { IsResting: true } ? rest.RemainingMilliseconds : focus.ClockMilliseconds),
+            rest?.PausesStudy == true || focus?.GuardPaused == true, instance);
     }
 
     private void OrderStrip(DesktopHost desktop, bool visible)

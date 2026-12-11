@@ -32,7 +32,7 @@ internal sealed class WorldDock : IDisposable
     {
         this.publish = publish;
         cityPanel = new WorldPanel(game, title, allowDrills, Hide);
-        settingsPanel = new DisplaySettingsPanel(changePlacement, BackToCity, Hide);
+        settingsPanel = new DisplaySettingsPanel(game, changePlacement, BackToCity, Hide);
         window = new Window
         {
             Title = "PitoRealm · City panel",
@@ -94,11 +94,12 @@ internal sealed class WorldDock : IDisposable
         Reveal();
     }
 
-    public void ShowSettings(StripPlacement next)
+    public void ShowSettings(StripPlacement next, bool study = false)
     {
         placement = next;
         SetView(true);
         settingsPanel.Refresh(placement);
+        settingsPanel.Open(study);
         Reveal();
     }
 

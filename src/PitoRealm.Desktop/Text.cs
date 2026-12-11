@@ -125,6 +125,8 @@ internal static class Text
         "focus_not_stopwatch" => "Stop & collect is available only for stopwatch sessions.",
         "focus_already_running" => "A study session is already running.",
         "focus_not_found" => "Study session not found.",
+        "invalid_study_break_settings" => "Check the study interval and break duration.",
+        "study_break_unavailable" => "That break is no longer available.",
         "study_subject_name" => "Enter a subject name from 1 to 60 characters.",
         "study_subject_duplicate" => "A subject already has that name.",
         "study_subject_unavailable" => "Choose an existing subject.",

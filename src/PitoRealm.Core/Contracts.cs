@@ -54,6 +54,12 @@ public sealed record FocusView(string Id, int TargetMinutes, FocusStatus Status,
     public string? StudySubjectId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StudyTaskId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StudyBreakView? StudyBreak { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StudySessionSummary? TimerSummary { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SavedEarly => Status == FocusStatus.Completed && !IsStopwatch && RemainingMilliseconds > 0;
     public long ClockMilliseconds => IsStopwatch ? ElapsedMilliseconds : RemainingMilliseconds;
 }
 
@@ -87,6 +93,10 @@ public sealed record CitySnapshot(DateTimeOffset Now, Coins Wallet, long Complet
     public StudyAward? LastStudyAward { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StudyTimerProgress? StudyTimer { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StudyBreakSettings? BreakSettings { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long StudyBreakBankMilliseconds { get; init; }
 }
 
 public sealed record HistoryEntry(long Sequence, string EventType, DateTimeOffset At,
@@ -102,6 +112,9 @@ public sealed record CommandResult(bool Success, string Code, string? EntityId =
 [JsonDerivedType(typeof(StartFocus), "startFocus")]
 [JsonDerivedType(typeof(CancelFocus), "cancelFocus")]
 [JsonDerivedType(typeof(StartStudySession), "startStudySession")]
+[JsonDerivedType(typeof(ConfigureStudyBreaks), "configureStudyBreaks")]
+[JsonDerivedType(typeof(BeginStudyBreak), "beginStudyBreak")]
+[JsonDerivedType(typeof(EndStudyBreak), "endStudyBreak")]
 [JsonDerivedType(typeof(SaveStudySubject), "saveStudySubject")]
 [JsonDerivedType(typeof(SaveStudyTask), "saveStudyTask")]
 [JsonDerivedType(typeof(SetStudyTaskDone), "setStudyTaskDone")]
@@ -109,6 +122,7 @@ public sealed record CommandResult(bool Success, string Code, string? EntityId =
 [JsonDerivedType(typeof(LogStudy), "logStudy")]
 [JsonDerivedType(typeof(UpdateStudyEntry), "updateStudyEntry")]
 [JsonDerivedType(typeof(StopFocus), "stopFocus")]
+[JsonDerivedType(typeof(SaveFocus), "saveFocus")]
 [JsonDerivedType(typeof(ConvertCoins), "convertCoins")]
 [JsonDerivedType(typeof(OpenDistrict), "openDistrict")]
 [JsonDerivedType(typeof(PurchaseBuilding), "purchaseBuilding")]
@@ -135,11 +149,14 @@ public sealed record CancelFocus(string SessionId) : GameCommand;
 public sealed record StartStudySession(int? TargetMinutes = null, bool GuardEnabled = false) : GameCommand
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StudyBreakSettings? Breaks { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StudySubjectId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StudyTaskId { get; init; }
 }
 public sealed record StopFocus(string SessionId) : GameCommand;
+public sealed record SaveFocus(string SessionId) : GameCommand;
 public sealed record ConvertCoins(Currency From, Currency To, long Amount) : GameCommand;
 public sealed record OpenDistrict(int DistrictId) : GameCommand;
 public sealed record PurchaseBuilding(string CatalogId, int DistrictId, int? Lot = null) : GameCommand;

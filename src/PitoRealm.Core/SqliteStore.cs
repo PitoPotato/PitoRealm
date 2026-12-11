@@ -164,6 +164,13 @@ internal sealed class SqliteStore : IDisposable
                     """;
                 command.ExecuteNonQuery();
             }
+            command.CommandText = """
+                CREATE TABLE IF NOT EXISTS study_timer_summary (
+                    session_id TEXT PRIMARY KEY REFERENCES study_session(id) ON DELETE CASCADE,
+                    payload TEXT NOT NULL
+                );
+                """;
+            command.ExecuteNonQuery();
             transaction.Commit();
         }
         catch
