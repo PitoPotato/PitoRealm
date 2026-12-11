@@ -66,7 +66,7 @@ internal sealed partial class StudyTimerWindow : Window
         OnGuardChanged(this, new RoutedEventArgs());
         UpdateSetup();
         IsVisibleChanged += OnVisibilityChanged;
-        StateChanged += (_, _) => UpdateAnimation();
+        StateChanged += (_, _) => RefreshPresentation();
         Closed += (_, _) =>
         {
             animation.Stop();
@@ -112,7 +112,7 @@ internal sealed partial class StudyTimerWindow : Window
         if (!Windows.TryGetValue(game, out StudyTimerWindow? window))
             return;
         window.canPresent = available;
-        window.UpdateAnimation();
+        window.RefreshPresentation();
     }
 
     public static void UpdateDisplay(GameService game, StripPlacement placement)
@@ -158,7 +158,7 @@ internal sealed partial class StudyTimerWindow : Window
     {
         _ = Dispatcher.BeginInvoke(() =>
         {
-            if (IsVisible)
+            if (IsVisible && WindowState != WindowState.Minimized && canPresent)
                 Render(game.Latest ?? snapshot);
         });
     }
@@ -574,6 +574,14 @@ internal sealed partial class StudyTimerWindow : Window
     }
 
     private void DrawFlame() => FullFlame.Source = MiniFlame.Source = StudyFlame.Image(flameStage, flameFrame);
+
+    private void RefreshPresentation()
+    {
+        if (IsVisible && WindowState != WindowState.Minimized && canPresent && game.Latest is { } current)
+            Render(current);
+        else
+            UpdateAnimation();
+    }
 
     private void UpdateAnimation()
     {

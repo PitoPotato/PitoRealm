@@ -224,8 +224,7 @@ public partial class App : Application
         if (game is { } service)
         {
             StudyTimerWindow.SetPresentationAvailable(service, available);
-            if (available)
-                service.RequestRefresh();
+            service.SetPresentationAvailable(available);
         }
     }
 

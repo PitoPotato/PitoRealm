@@ -22,6 +22,7 @@ internal sealed class GameService : IDisposable
     private long engineSample;
     private bool stopping;
     private int refreshRequested;
+    private bool canPresent = true;
 
     public GameService(EngineOptions options)
     {
@@ -95,6 +96,8 @@ internal sealed class GameService : IDisposable
 
     private TimeSpan? DisplayDelay(CitySnapshot city)
     {
+        if (!Volatile.Read(ref canPresent))
+            return null;
         if (!UsesUnified || city.ActiveFocus is { GuardPaused: false })
             return TimeSpan.FromSeconds(1);
         if (city.World?.Event is { } episode)
@@ -113,6 +116,15 @@ internal sealed class GameService : IDisposable
         scheduled = engine.GetScheduledSnapshot(interaction);
         Publish(scheduled.City, Updated);
         return scheduled.City;
+    }
+
+    public void SetPresentationAvailable(bool available)
+    {
+        Volatile.Write(ref canPresent, available);
+        if (available)
+            RequestRefresh();
+        else
+            Signal();
     }
 
     public void RequestRefresh()

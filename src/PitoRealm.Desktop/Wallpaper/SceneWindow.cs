@@ -102,9 +102,14 @@ internal sealed class SceneWindow : IDisposable
 
     public void Show(CitySnapshot snapshot, DemoRaidCue? raid = null)
     {
+        bool present;
         lock (sync)
+        {
             pending = (snapshot, raid);
-        Post();
+            present = canPresent;
+        }
+        if (present)
+            Post();
     }
 
     public void SetPresentationAvailable(bool value)
