@@ -176,6 +176,11 @@ internal sealed class GameService : IDisposable
     public Task<IReadOnlyList<HistoryEntry>> HistoryAsync(long? beforeSequence, int limit) =>
         Task.Run(() => engine.GetHistory(beforeSequence, limit));
 
+    public Task<StudyCategories> StudyCategoriesAsync() => Task.Run(engine.GetStudyCategories);
+
+    public Task<StudyHistoryPage> StudyHistoryAsync(StudyHistoryCursor before, int limit) =>
+        Task.Run(() => engine.GetStudyHistory(before, limit));
+
     public Task<StudyDashboard> StudyDashboardAsync(int historyLimit) =>
         Task.Run(() => engine.GetStudyDashboard(historyLimit));
 

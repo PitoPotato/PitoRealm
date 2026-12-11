@@ -204,6 +204,31 @@ public sealed class PitoRealmEngine : IDisposable
         }
     }
 
+    public StudyCategories GetStudyCategories()
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return store.Transaction(changes => StudyTracking.Categories(changes.State));
+        }
+    }
+
+    public StudyHistoryPage GetStudyHistory(StudyHistoryCursor? before = null, int limit = 40)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 500);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return store.Transaction(changes =>
+            {
+                if (changes.State.Study is null)
+                    throw new InvalidOperationException("Study tracking is disabled for this save.");
+                return StudyJournal.History(changes, limit, before);
+            });
+        }
+    }
+
     public StudyDashboard GetStudyDashboard(int historyLimit = 40)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(historyLimit, 1);

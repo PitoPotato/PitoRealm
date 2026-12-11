@@ -67,19 +67,29 @@ internal static class StudyJournal
         return command.ExecuteNonQuery() == 1;
     }
 
-    public static (IReadOnlyList<StudyEntry> Entries, bool More) History(ChangeSet changes, int limit)
+    public static StudyHistoryPage History(ChangeSet changes, int limit, StudyHistoryCursor? before = null)
     {
-        using SqliteCommand command = changes.Command("""
-            SELECT id, day, elapsed_ms, subject_id, task_id, note, source
-            FROM study_session ORDER BY day DESC, rowid DESC LIMIT $limit;
-            """);
+        const string select = "SELECT id, day, elapsed_ms, subject_id, task_id, note, source, rowid FROM study_session ";
+        const string order = "ORDER BY day DESC, rowid DESC LIMIT $limit;";
+        using SqliteCommand command = changes.Command(before is null ? select + order :
+            select + "WHERE (day, rowid) < ($day, $rowid) " + order);
+        if (before is { } cursor)
+        {
+            command.Parameters.AddWithValue("$day", StoreDay(cursor.Day));
+            command.Parameters.AddWithValue("$rowid", cursor.RowId);
+        }
         command.Parameters.AddWithValue("$limit", (long)limit + 1);
         using SqliteDataReader rows = command.ExecuteReader();
         var entries = new List<StudyEntry>();
+        StudyHistoryCursor next = default;
         while (entries.Count < limit && rows.Read())
-            entries.Add(new(rows.GetString(0), ReadDay(rows, 1), rows.GetInt64(2), NullableString(rows, 3),
+        {
+            DateOnly day = ReadDay(rows, 1);
+            entries.Add(new(rows.GetString(0), day, rows.GetInt64(2), NullableString(rows, 3),
                 NullableString(rows, 4), rows.GetString(5), (StudySource)rows.GetInt32(6)));
-        return (entries, rows.Read());
+            next = new(day, rows.GetInt64(7));
+        }
+        return new(changes.State.Study!.Revision, entries, rows.Read() ? next : null);
     }
 
     public static (long Minutes, StudyDay[] Days, StudySubjectTime[] Subjects) WeekTotals(

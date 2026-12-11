@@ -15,6 +15,7 @@ using PitoRealm.Host;
     ("custom countdowns and stopwatch reward complete blocks exactly once", StudyModes),
     ("foreground distraction pauses qualification while the city clock keeps running", StudyGuard),
     ("old focus history migrates once and excess work reduces the remaining daily goal", StudyPlanning),
+    ("study history uses exclusive cursors for entries on the same day and earlier dates", StudyHistoryPages),
     ("timer sessions track a subject with or without a goal", StudyTimerCategories),
     ("one-hour local streaks combine sessions, reset on missed dates, and award coins once", StudyStreakRewards),
     ("timer colors accumulate daily study and reset during a session at midnight", StudyTimerDailyProgress),
@@ -61,6 +62,37 @@ foreach (var scenario in scenarios)
 }
 Console.WriteLine($"{scenarios.Length - failures}/{scenarios.Length} scenarios passed.");
 return failures == 0 ? 0 : 1;
+
+static void StudyHistoryPages()
+{
+    using var world = new World(unified: true);
+    world.ReopenForStudy();
+    DateOnly today = StudyRules.LocalDay(world.Clock.UtcNow);
+    string subject = world.Ok(new SaveStudySubject("Physics")).EntityId!;
+    string task = world.Ok(new SaveStudyTask("Practice", subject, today, 100)).EntityId!;
+    foreach (int day in new[] { -1, 0, -2, 0, -1, 0, -2, -2 })
+        world.Ok(new LogStudy(today.AddDays(day), 10, subject, task, day.ToString()));
+
+    StudyDashboard all = world.Engine.GetStudyDashboard(20);
+    StudyDashboard first = world.Engine.GetStudyDashboard(2);
+    True(first.HasMoreHistory);
+    var result = new List<string>(first.History.Select(entry => entry.Id));
+    StudyHistoryCursor? next = first.HistoryCursor;
+    int pages = 0;
+    while (next is { } cursor && pages++ < 5)
+    {
+        StudyHistoryPage page = world.Engine.GetStudyHistory(cursor, 2);
+        Equal(first.Revision, page.Revision);
+        result.AddRange(page.Entries.Select(entry => entry.Id));
+        next = page.Next;
+    }
+    True(next is null);
+    True(all.History.Select(entry => entry.Id).SequenceEqual(result));
+    StudyCategories categories = world.Engine.GetStudyCategories();
+    Equal(all.Revision, categories.Revision);
+    Equal(task, categories.Tasks.Single().Id);
+    Equal(subject, categories.Subjects.Single().Id);
+}
 
 static void CompactFocusCheckpoint()
 {

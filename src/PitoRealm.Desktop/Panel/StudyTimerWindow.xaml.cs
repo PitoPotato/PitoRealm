@@ -24,7 +24,7 @@ internal sealed partial class StudyTimerWindow : Window
     private Native.POINT? miniPosition;
     private DispatcherOperation? pendingPosition;
     private FocusView? session;
-    private StudyDashboard? categoryCatalog;
+    private StudyCategories? categoryCatalog;
     private StudyTask? presetTask;
     private string? resultId;
     private bool built;
@@ -339,7 +339,7 @@ internal sealed partial class StudyTimerWindow : Window
         loadingCategories = true;
         try
         {
-            categoryCatalog = await game.StudyDashboardAsync(historyLimit: 1);
+            categoryCatalog = await game.StudyCategoriesAsync();
             ApplyCategories(categoryCatalog);
             UpdateStudyContext();
         }
@@ -358,12 +358,11 @@ internal sealed partial class StudyTimerWindow : Window
         }
     }
 
-    private void ApplyCategories(StudyDashboard data)
+    private void ApplyCategories(StudyCategories data)
     {
         string? requestedId = presetTask?.Id;
         string? taskId = requestedId ?? ChoiceId(TaskChoice);
-        StudyTask? requested = requestedId is null ? null : data.Tasks
-            .Select(row => row.Task).FirstOrDefault(item => item.Id == requestedId && item.CompletedOn is null);
+        StudyTask? requested = requestedId is null ? null : data.Tasks.FirstOrDefault(item => item.Id == requestedId && item.CompletedOn is null);
         string? subjectId = requested?.SubjectId ?? presetTask?.SubjectId ?? ChoiceId(SubjectChoice);
         presetTask = null;
 
@@ -387,13 +386,12 @@ internal sealed partial class StudyTimerWindow : Window
             ApplyTasks(data, taskId: null);
     }
 
-    private void ApplyTasks(StudyDashboard data, string? taskId)
+    private void ApplyTasks(StudyCategories data, string? taskId)
     {
         string? subjectId = ChoiceId(SubjectChoice);
         string emptyChoice = subjectId is null && data.Subjects.Count > 0 ? "Choose a subject first" : "No task or goal";
         var tasks = new List<TimerChoice> { new(null, emptyChoice) };
-        tasks.AddRange(data.Tasks.Select(row => row.Task)
-            .Where(task => task.SubjectId == subjectId && task.CompletedOn is null)
+        tasks.AddRange(data.Tasks.Where(task => task.SubjectId == subjectId && task.CompletedOn is null)
             .Select(task => new TimerChoice(task.Id, task.Title)));
         TaskChoice.ItemsSource = tasks;
         TaskChoice.SelectedItem = tasks.Find(item => item.Id == taskId) ?? tasks[0];
@@ -406,7 +404,7 @@ internal sealed partial class StudyTimerWindow : Window
         if (session is { } active && categoryCatalog is { } data)
         {
             string? subject = data.Subjects.FirstOrDefault(item => item.Id == active.StudySubjectId)?.Name;
-            string? task = data.Tasks.FirstOrDefault(row => row.Task.Id == active.StudyTaskId)?.Task.Title;
+            string? task = data.Tasks.FirstOrDefault(item => item.Id == active.StudyTaskId)?.Title;
             label = subject is not null && task is not null ? $"{subject} · {task}" : subject ?? task;
         }
         StudyContext.Text = label ?? "";
