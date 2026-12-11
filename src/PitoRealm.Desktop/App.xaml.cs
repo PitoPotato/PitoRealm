@@ -36,6 +36,7 @@ public partial class App : Application
     private int lastStudyAwardDays;
     private DateTimeOffset? lastWorldWarning;
     private bool stopped;
+    private int presentationPosted;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -200,9 +201,12 @@ public partial class App : Application
 
         PlaceSurfaces();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemEvents.TimeChanged += OnSystemTimeChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
 
         game.Updated += OnUpdated;
+        game.ClockUpdated += QueuePresentation;
         game.Failed += exception => Dispatcher.BeginInvoke(() => Fail(exception));
         game.Start();
         if (launch.OpenMiniTimer)
@@ -215,22 +219,47 @@ public partial class App : Application
     {
         scene?.SetPresentationAvailable(available);
         if (game is { } service)
+        {
             StudyTimerWindow.SetPresentationAvailable(service, available);
+            if (available)
+                service.RequestRefresh();
+        }
+    }
+
+    private void OnSystemTimeChanged(object? sender, EventArgs e) => game?.RequestRefresh();
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+            game?.RequestRefresh();
+    }
+
+    private void QueuePresentation(CitySnapshot snapshot)
+    {
+        if (!demoEnabled)
+            scene?.Show(snapshot);
+        if (Interlocked.Exchange(ref presentationPosted, 1) != 0)
+            return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            Interlocked.Exchange(ref presentationPosted, 0);
+            if (stopped || game?.Latest is not { } current)
+                return;
+            if (demoEnabled)
+                UpdateDemoRaid(current);
+            tray?.Update(current);
+            panel?.Apply(current);
+            dock?.Apply(current, placement);
+        });
     }
 
     private void OnUpdated(CitySnapshot snapshot)
     {
-        if (!demoEnabled)
-            scene?.Show(snapshot);
+        QueuePresentation(snapshot);
         Dispatcher.BeginInvoke(() =>
         {
             if (stopped)
                 return;
-            if (demoEnabled)
-                UpdateDemoRaid(snapshot);
-            tray?.Update(snapshot);
-            panel?.Apply(snapshot);
-            dock?.Apply(snapshot, placement);
             AnnounceCompletion(snapshot);
             if (snapshot.World?.Event is { Stage: WorldEventStage.Warning, Drill: false } warning &&
                 lastWorldWarning != warning.WarnedAt)
@@ -446,9 +475,14 @@ public partial class App : Application
             return;
         stopped = true;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.TimeChanged -= OnSystemTimeChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         if (game is not null)
+        {
             game.Updated -= OnUpdated;
+            game.ClockUpdated -= QueuePresentation;
+        }
         desktopSession?.Dispose();
         tray?.Dispose();
         dock?.Dispose();

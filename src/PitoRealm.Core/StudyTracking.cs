@@ -58,7 +58,11 @@ public static class StudyRules
 
     public static DateOnly LocalDay(DateTimeOffset at) => DateOnly.FromDateTime(at.LocalDateTime);
 
-    internal static TimeSpan TimeSinceMidnight(DateTimeOffset at, DateOnly day)
+    internal static TimeSpan TimeSinceMidnight(DateTimeOffset at, DateOnly day) => at - LocalMidnight(day);
+
+    internal static DateTimeOffset NextLocalDay(DateTimeOffset at) => LocalMidnight(LocalDay(at).AddDays(1));
+
+    private static DateTimeOffset LocalMidnight(DateOnly day)
     {
         DateTime midnight = day.ToDateTime(TimeOnly.MinValue);
         TimeZoneInfo zone = TimeZoneInfo.Local;
@@ -67,7 +71,7 @@ public static class StudyRules
             midnight = midnight.AddMinutes(1);
         TimeSpan offset = zone.IsAmbiguousTime(midnight)
             ? zone.GetAmbiguousTimeOffsets(midnight).Max() : zone.GetUtcOffset(midnight);
-        return at - new DateTimeOffset(midnight, offset);
+        return new DateTimeOffset(midnight, offset);
     }
 }
 

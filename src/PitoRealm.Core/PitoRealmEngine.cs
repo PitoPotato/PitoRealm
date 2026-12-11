@@ -4,6 +4,7 @@ namespace PitoRealm.Core;
 
 public sealed class PitoRealmEngine : IDisposable
 {
+    private static readonly TimeSpan FocusCheckpoint = TimeSpan.FromSeconds(15);
     private readonly object gate = new();
     private readonly IGameClock clock;
     private readonly Func<bool>? focusActivity;
@@ -54,14 +55,19 @@ public sealed class PitoRealmEngine : IDisposable
         }
     }
 
-    public CitySnapshot GetSnapshot(bool interaction = false)
+    public CitySnapshot GetSnapshot(bool interaction = false) => ReadSnapshot(interaction, scheduled: false).City;
+
+    /// <summary>Returns a snapshot and the next time-dependent update, assuming no new command or clock change.</summary>
+    public ScheduledCitySnapshot GetScheduledSnapshot(bool interaction = false) => ReadSnapshot(interaction, scheduled: true);
+
+    private ScheduledCitySnapshot ReadSnapshot(bool interaction, bool scheduled)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             StudyTimerDay? timerDay = studyTimerDay;
             FocusStudyDay? trackedDay = focusStudyDay;
-            CitySnapshot result = store.Transaction(changes =>
+            ScheduledCitySnapshot result = store.Transaction(changes =>
             {
                 DateTimeOffset now = ReadUtc(changes.State);
                 long awake = clock.AwakeTime.Ticks;
@@ -83,12 +89,15 @@ public sealed class PitoRealmEngine : IDisposable
                     LastStudyAward = changes.State.Study?.LastAward,
                     StudyTimer = timerProgress
                 };
-                if (drill is null)
-                    return snapshot;
-                DateTimeOffset drillNow = now + drillOffset;
-                WorldSimulation.Advance(drill, drillNow, inclusive: true, drill: true);
-                var (district, world) = WorldCity.View(drill, drillNow);
-                return snapshot with { Districts = [district], World = world };
+                if (drill is not null)
+                {
+                    DateTimeOffset drillNow = now + drillOffset;
+                    WorldSimulation.Advance(drill, drillNow, inclusive: true, drill: true);
+                    var (district, world) = WorldCity.View(drill, drillNow);
+                    snapshot = snapshot with { Districts = [district], World = world };
+                }
+                return new ScheduledCitySnapshot(snapshot, TimeSpan.FromTicks(awake),
+                    scheduled ? NextUpdate(changes.State, now, awake, snapshot) : null);
             });
             studyTimerDay = timerDay;
             focusStudyDay = trackedDay;
@@ -224,6 +233,41 @@ public sealed class PitoRealmEngine : IDisposable
         }
     }
 
+    private TimeSpan? NextUpdate(GameState state, DateTimeOffset now, long awake, CitySnapshot snapshot)
+    {
+        TimeSpan? next = null;
+        void Include(TimeSpan delay)
+        {
+            if (next is null || delay < next)
+                next = delay < TimeSpan.Zero ? TimeSpan.Zero : delay;
+        }
+
+        if (Simulation.NextBoundary(state, now) is { } boundary)
+            Include(boundary - now);
+        if (drill is not null && WorldSimulation.NextBoundary(drill, now + drillOffset, drill: true) is { } drillBoundary)
+            Include(drillBoundary - (now + drillOffset));
+        if (state.Study is not null)
+            Include(StudyRules.NextLocalDay(now) - now);
+        foreach (DistrictView district in snapshot.Districts)
+            if (district.ReserveMilliseconds > 0 && district.ReserveUntil is not null)
+                Include(TimeSpan.FromMilliseconds(district.ReserveMilliseconds + 1));
+
+        if (state.Focus is { } focus)
+        {
+            if (focus.GuardEnabled)
+                Include(TimeSpan.FromSeconds(1));
+            if (!focus.GuardPausedAt.HasValue)
+            {
+                long elapsed = focus.RawElapsedAt(awake);
+                Include(FocusCheckpoint - TimeSpan.FromTicks(elapsed - focus.ElapsedTicks));
+                if (!focus.IsStopwatch)
+                    Include(TimeSpan.FromTicks(focus.TargetTicks - elapsed));
+            }
+        }
+
+        return next;
+    }
+
     private DateTimeOffset ReadUtc(GameState state)
     {
         DateTimeOffset sampled = clock.UtcNow.ToUniversalTime();
@@ -264,7 +308,7 @@ public sealed class PitoRealmEngine : IDisposable
                 return true;
             }
 
-            if (elapsed - session.ElapsedTicks >= TimeSpan.FromSeconds(15).Ticks)
+            if (elapsed - session.ElapsedTicks >= FocusCheckpoint.Ticks)
             {
                 session.ElapsedTicks = elapsed;
                 changes.Dirty = true;

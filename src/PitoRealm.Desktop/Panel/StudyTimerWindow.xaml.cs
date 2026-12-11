@@ -72,6 +72,7 @@ internal sealed partial class StudyTimerWindow : Window
             animation.Stop();
             SystemParameters.StaticPropertyChanged -= OnMotionPreference;
             game.Updated -= OnUpdate;
+            game.ClockUpdated -= OnUpdate;
             Windows.Remove(game);
         };
     }
@@ -134,6 +135,7 @@ internal sealed partial class StudyTimerWindow : Window
         if (IsVisible)
         {
             game.Updated += OnUpdate;
+            game.ClockUpdated += OnUpdate;
             SystemParameters.StaticPropertyChanged += OnMotionPreference;
             if (game.Latest is { } snapshot)
                 Render(snapshot);
@@ -143,6 +145,7 @@ internal sealed partial class StudyTimerWindow : Window
         else
         {
             game.Updated -= OnUpdate;
+            game.ClockUpdated -= OnUpdate;
             SystemParameters.StaticPropertyChanged -= OnMotionPreference;
             animation.Stop();
             if (confirmCancel)

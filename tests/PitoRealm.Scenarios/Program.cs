@@ -7,6 +7,8 @@ using PitoRealm.Host;
 (string Name, Action Run)[] scenarios =
 [
     ("focus boundaries, exact denominations and receipt replay", FocusBoundaries),
+    ("deadline-driven updates idle without polling and keep focus rewards authoritative", ScheduledFocus),
+    ("deadline-driven city events and accelerated drills use their own time boundaries", ScheduledCity),
     ("60 and 180 minute boundaries and a forward UTC jump", FocusPresets),
     ("sleep, UTC rollback, interrupted session and exclusive ownership", FocusPersistence),
     ("custom countdowns and stopwatch reward complete blocks exactly once", StudyModes),
@@ -58,6 +60,66 @@ foreach (var scenario in scenarios)
 }
 Console.WriteLine($"{scenarios.Length - failures}/{scenarios.Length} scenarios passed.");
 return failures == 0 ? 0 : 1;
+
+static void ScheduledFocus()
+{
+    bool blocked = false;
+    using var world = new World(unified: true, focusActivity: () => blocked);
+    Equal<TimeSpan?>(null, world.Engine.GetScheduledSnapshot().WakeAfter);
+
+    world.Ok(new StartStudySession(1));
+    ScheduledCitySnapshot start = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(15), start.WakeAfter);
+    world.Clock.Pass(TimeSpan.FromSeconds(4));
+    CitySnapshot display = start.Project(world.Clock.UtcNow, world.Clock.AwakeTime);
+    Equal(56_000L, display.ActiveFocus!.RemainingMilliseconds);
+    True(ReferenceEquals(start.City.Districts, display.Districts));
+    world.Clock.Pass(TimeSpan.FromMinutes(30), awake: false);
+    Equal(56_000L, start.Project(world.Clock.UtcNow, world.Clock.AwakeTime).ActiveFocus!.RemainingMilliseconds);
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(11), world.Engine.GetScheduledSnapshot().WakeAfter);
+
+    world.Clock.Pass(TimeSpan.FromSeconds(59) - world.Clock.AwakeTime);
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(1), world.Engine.GetScheduledSnapshot().WakeAfter);
+    world.Clock.Pass(TimeSpan.FromSeconds(1));
+    Equal(FocusStatus.Completed, world.Engine.GetScheduledSnapshot().City.LastFocus!.Status);
+    Equal<TimeSpan?>(null, world.Engine.GetScheduledSnapshot().WakeAfter);
+    Equal(1, world.Engine.GetHistory().Count(entry => entry.EventType == "focus_completed"));
+
+    world.Ok(new StartStudySession(1, GuardEnabled: true));
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(1), world.Engine.GetScheduledSnapshot().WakeAfter);
+    blocked = true;
+    world.Clock.Pass(TimeSpan.FromSeconds(1));
+    ScheduledCitySnapshot paused = world.Engine.GetScheduledSnapshot();
+    True(paused.City.ActiveFocus!.GuardPaused);
+    world.Clock.Pass(TimeSpan.FromMinutes(5));
+    Equal(paused.City.ActiveFocus, paused.Project(world.Clock.UtcNow, world.Clock.AwakeTime).ActiveFocus);
+    blocked = false;
+    True(!world.Engine.GetScheduledSnapshot().City.ActiveFocus!.GuardPaused);
+}
+
+static void ScheduledCity()
+{
+    using var world = new World(unified: true, drills: true, controls: true);
+    for (int i = 0; i < 3; i++)
+        world.Earn(30);
+    world.Ok(new BuyLand(0));
+    world.Ok(new PurchaseBuilding("camp_shelter", 1, 0));
+    world.Ok(new RecruitResidents());
+    ScheduledCitySnapshot living = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(living.City.NextNoticeAt - living.City.Now, living.WakeAfter);
+
+    world.Ok(new StartWorldDrill("era_0_critical"));
+    ScheduledCitySnapshot warning = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(6), warning.WakeAfter);
+    world.Ok(new AdvanceWorldDrill(DrillCheckpoint.Combat));
+    ScheduledCitySnapshot fight = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(1), fight.WakeAfter);
+    world.Clock.Pass(TimeSpan.FromSeconds(1));
+    Equal(fight.City.World!.Event!.Tick + 1, world.Engine.GetScheduledSnapshot().City.World!.Event!.Tick);
+    world.Ok(new EndWorldDrill());
+    world.Clock.GoTo(living.City.NextNoticeAt!.Value);
+    Equal(WorldEventStage.Warning, world.Engine.GetScheduledSnapshot().City.World!.Event!.Stage);
+}
 
 static void FocusBoundaries()
 {

@@ -76,6 +76,9 @@ internal static class WorldSimulation
         return changed;
     }
 
+    internal static DateTimeOffset? NextBoundary(GameState state, DateTimeOffset after, bool drill = false) =>
+        NextBoundary(state, WorldCity.City(state), state.World!, after, drill);
+
     private static DateTimeOffset? NextBoundary(GameState state, DistrictData city, WorldData world, DateTimeOffset after, bool drill)
     {
         DateTimeOffset? next = null;
