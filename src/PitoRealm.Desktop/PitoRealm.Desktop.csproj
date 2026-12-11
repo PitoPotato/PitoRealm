@@ -11,7 +11,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/PitoRealm.ico</ApplicationIcon>
     <AssemblyTitle>PitoRealm</AssemblyTitle>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <!-- WPF0001: the Fluent theme is still marked experimental in WPF. WFO0003: the DPI mode stays in app.manifest, because WPF owns startup here. -->
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
   </PropertyGroup>
