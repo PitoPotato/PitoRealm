@@ -1,0 +1,263 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Data.Sqlite;
+
+namespace PitoRealm.Core;
+
+internal sealed class SqliteStore : IDisposable
+{
+    private readonly FileStream ownerLock;
+    private readonly SqliteConnection connection;
+    private readonly string fullPath;
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+    };
+
+    public SqliteStore(string path)
+    {
+        fullPath = Path.GetFullPath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        try
+        {
+            ownerLock = new FileStream(fullPath + ".lock", FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException exception)
+        {
+            throw new IOException($"PitoRealm could not acquire ownership of '{fullPath}'.", exception);
+        }
+
+        connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = fullPath,
+            Pooling = false,
+            DefaultTimeout = 5
+        }.ToString());
+        try
+        {
+            connection.Open();
+            using (SqliteCommand settings = connection.CreateCommand())
+            {
+                settings.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;";
+                settings.ExecuteNonQuery();
+            }
+            using SqliteTransaction transaction = connection.BeginTransaction();
+            using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "PRAGMA user_version;";
+            long version = (long)command.ExecuteScalar()!;
+            if (version is not (0 or 1 or 2 or 3))
+                throw new InvalidDataException($"Unsupported PitoRealm database schema version {version}.");
+
+            if (version == 0)
+            {
+                command.CommandText = """
+                    CREATE TABLE city_state (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        payload TEXT NOT NULL
+                    );
+                    CREATE TABLE command_receipt (
+                        id TEXT PRIMARY KEY,
+                        request TEXT NOT NULL,
+                        outcome TEXT NOT NULL
+                    );
+                    CREATE TABLE history (
+                        sequence INTEGER PRIMARY KEY,
+                        event_type TEXT NOT NULL,
+                        at_ms INTEGER NOT NULL,
+                        copper INTEGER NOT NULL,
+                        silver INTEGER NOT NULL,
+                        gold INTEGER NOT NULL,
+                        payload TEXT NOT NULL
+                    );
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 2)
+            {
+                command.CommandText = """
+                    CREATE TABLE study_session (
+                        id TEXT PRIMARY KEY,
+                        day TEXT NOT NULL,
+                        elapsed_ms INTEGER NOT NULL,
+                        subject_id TEXT,
+                        task_id TEXT,
+                        note TEXT NOT NULL,
+                        source INTEGER NOT NULL,
+                        streak_eligible INTEGER NOT NULL
+                    );
+                    CREATE INDEX study_session_day ON study_session(day);
+                    CREATE INDEX study_session_task ON study_session(task_id) WHERE task_id IS NOT NULL;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 3)
+            {
+                command.CommandText = """
+                    ALTER TABLE study_session ADD COLUMN day_elapsed_ms INTEGER;
+                    PRAGMA user_version = 3;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            transaction.Commit();
+        }
+        catch
+        {
+            connection.Dispose();
+            ownerLock.Dispose();
+            throw;
+        }
+    }
+
+    public void ArchiveClassic()
+    {
+        using SqliteCommand read = connection.CreateCommand();
+        read.CommandText = "SELECT payload FROM city_state WHERE id = 1";
+        if (read.ExecuteScalar() is not string payload ||
+            JsonSerializer.Deserialize<GameState>(payload, Json)?.RulesVersion != Rules.Version)
+            return;
+        string archive = fullPath + ".classic";
+        if (File.Exists(archive))
+            return;
+        string temporary = archive + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var backup = new SqliteConnection(new SqliteConnectionStringBuilder
+                   { DataSource = temporary, Pooling = false }.ToString()))
+            {
+                backup.Open();
+                connection.BackupDatabase(backup);
+                using SqliteCommand mode = backup.CreateCommand();
+                mode.CommandText = "PRAGMA journal_mode=DELETE;";
+                mode.ExecuteNonQuery();
+            }
+            File.Move(temporary, archive);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+                File.Delete(temporary);
+        }
+    }
+
+    public T Transaction<T>(Func<ChangeSet, T> operation, Func<GameState>? create = null)
+    {
+        using SqliteTransaction transaction = connection.BeginTransaction();
+        using SqliteCommand read = connection.CreateCommand();
+        read.Transaction = transaction;
+        read.CommandText = "SELECT payload FROM city_state WHERE id = 1";
+        string? payload = (string?)read.ExecuteScalar();
+        GameState state = payload is not null
+            ? JsonSerializer.Deserialize<GameState>(payload, Json)!
+            : create?.Invoke() ?? throw new InvalidDataException("City state was not initialized.");
+        bool supported = state.World is null ? state.RulesVersion == Rules.Version
+            : state.RulesVersion is WorldRules.PopulationlessVersion or WorldRules.PopulationCountVersion or WorldRules.Version;
+        if (!supported)
+            throw new InvalidDataException($"Unsupported PitoRealm rules version {state.RulesVersion}.");
+
+        var changes = new ChangeSet(connection, transaction, state);
+        T result = operation(changes);
+        if (changes.Dirty || payload is null)
+        {
+            using SqliteCommand save = connection.CreateCommand();
+            save.Transaction = transaction;
+            save.CommandText = """
+                INSERT INTO city_state(id, payload) VALUES (1, $payload)
+                ON CONFLICT(id) DO UPDATE SET payload = excluded.payload;
+                """;
+            save.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(state, Json));
+            save.ExecuteNonQuery();
+        }
+        transaction.Commit();
+        return result;
+    }
+
+    public IReadOnlyList<HistoryEntry> ReadHistory(long? before, int limit)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT sequence, event_type, at_ms, copper, silver, gold, payload
+            FROM history WHERE ($before IS NULL OR sequence < $before)
+            ORDER BY sequence DESC LIMIT $limit;
+            """;
+        command.Parameters.AddWithValue("$before", before is null ? DBNull.Value : before.Value);
+        command.Parameters.AddWithValue("$limit", limit);
+        using SqliteDataReader rows = command.ExecuteReader();
+        var entries = new List<HistoryEntry>();
+        while (rows.Read())
+        {
+            entries.Add(new(rows.GetInt64(0), rows.GetString(1), DateTimeOffset.FromUnixTimeMilliseconds(rows.GetInt64(2)),
+                new(rows.GetInt64(3), rows.GetInt64(4), rows.GetInt64(5)),
+                JsonSerializer.Deserialize<JsonElement>(rows.GetString(6), Json)));
+        }
+        return entries;
+    }
+
+    public void Dispose()
+    {
+        connection.Dispose();
+        ownerLock.Dispose();
+    }
+}
+
+internal sealed class ChangeSet(SqliteConnection connection, SqliteTransaction transaction, GameState state)
+{
+    public GameState State { get; } = state;
+    public bool Dirty { get; set; }
+
+    public void Record(string type, DateTimeOffset at, object data, Coins delta = default)
+    {
+        Coins balance = State.Wallet + delta;
+        if (!balance.Covers(default))
+            throw new InvalidOperationException("A transaction would leave a negative balance.");
+
+        State.Wallet = balance;
+        State.HistoryVersion = checked(State.HistoryVersion + 1);
+        Dirty = true;
+        using SqliteCommand command = Command("""
+            INSERT INTO history(sequence, event_type, at_ms, copper, silver, gold, payload)
+            VALUES ($seq, $type, $at, $c, $s, $g, $payload);
+            """);
+        command.Parameters.AddWithValue("$seq", State.HistoryVersion);
+        command.Parameters.AddWithValue("$type", type);
+        command.Parameters.AddWithValue("$at", at.ToUnixTimeMilliseconds());
+        command.Parameters.AddWithValue("$c", delta.Copper);
+        command.Parameters.AddWithValue("$s", delta.Silver);
+        command.Parameters.AddWithValue("$g", delta.Gold);
+        command.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(data, SqliteStore.Json));
+        command.ExecuteNonQuery();
+    }
+
+    public CommandResult? Receipt(string id, string request)
+    {
+        using SqliteCommand command = Command("SELECT request, outcome FROM command_receipt WHERE id = $id");
+        command.Parameters.AddWithValue("$id", id);
+        using SqliteDataReader row = command.ExecuteReader();
+        if (!row.Read())
+            return null;
+
+        return row.GetString(0) == request
+            ? JsonSerializer.Deserialize<CommandResult>(row.GetString(1), SqliteStore.Json)
+            : CommandResult.Error("operation_conflict");
+    }
+
+    public void SaveReceipt(string id, string request, CommandResult result)
+    {
+        using SqliteCommand command = Command("""
+            INSERT INTO command_receipt(id, request, outcome) VALUES ($id, $request, $outcome);
+            """);
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$request", request);
+        command.Parameters.AddWithValue("$outcome", JsonSerializer.Serialize(result, SqliteStore.Json));
+        command.ExecuteNonQuery();
+    }
+
+    internal SqliteCommand Command(string sql)
+    {
+        SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        return command;
+    }
+}

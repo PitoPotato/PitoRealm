@@ -1,0 +1,280 @@
+<Window x:Class="PitoRealm.Desktop.Panel.ControlPanel"
+        x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:panel="clr-namespace:PitoRealm.Desktop.Panel"
+        Title="PitoRealm · City"
+        Width="414" Height="728" WindowStartupLocation="Manual"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="True"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="{DynamicResource PanelFont}" FontSize="13"
+        Background="{DynamicResource PanelBackground}" Foreground="{DynamicResource PanelText}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="SidebarTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="Visible" />
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border BorderThickness="1" BorderBrush="{StaticResource PanelBorder}" Padding="14">
+        <DockPanel>
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Image Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}"
+                       Width="32" Height="32" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="AppHeading" Text="PitoRealm" FontSize="20" FontWeight="Bold" />
+                    <TextBlock Text="{Binding MinutesText}" Style="{StaticResource Muted}" />
+                </StackPanel>
+                <Button Grid.Column="2" Content="×" Click="OnHide" MinWidth="38" VerticalAlignment="Center"
+                        FontSize="21" Margin="0" Padding="0" ToolTip="Hide panel (Esc)"
+                        AutomationProperties.Name="Hide panel" />
+            </Grid>
+
+            <Border DockPanel.Dock="Top" BorderThickness="1" BorderBrush="{StaticResource PanelBorder}"
+                    Background="{StaticResource PanelSurface}" Margin="0,0,0,8" ClipToBounds="True">
+                <Image x:Name="Neighborhood" Height="103" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"
+                       AutomationProperties.Name="Selected district's pixel street" />
+            </Border>
+
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="SelectedDistrictLabel" Text="{Binding SelectedDistrict.Title}" Style="{StaticResource Muted}" />
+                <TextBlock x:Name="DemoDistrictLabel" Visibility="Collapsed" Style="{StaticResource Muted}" />
+                <TextBlock Grid.Column="1" Text="{Binding WalletText}" TextAlignment="Right"
+                           FontWeight="SemiBold" Foreground="{StaticResource PanelAccent}" TextWrapping="Wrap"
+                           AutomationProperties.Name="{Binding WalletText, StringFormat='Wallet: {0}'}" />
+            </Grid>
+
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" BorderBrush="{StaticResource PanelAccent}"
+                    Visibility="{Binding HasIncident, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding IncidentText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </Border>
+
+            <Border x:Name="DemoRaidCard" DockPanel.Dock="Top" Style="{StaticResource Card}" Visibility="Collapsed">
+                <StackPanel>
+                    <Button x:Name="DemoRaidButton" Click="OnDemoRaid" Content="Simulate robot raid"
+                            Style="{StaticResource PrimaryButton}" Margin="0,0,0,4" IsEnabled="False"
+                            ToolTip="Run a temporary drill in the demo city." />
+                    <TextBlock x:Name="DemoRaidMessage" Text="Loading demo city" Style="{StaticResource Muted}"
+                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Foreground="{StaticResource PanelAccent}"
+                           AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding SceneStatus}" Style="{StaticResource Muted}" FontSize="12" Margin="0,3,0,0" />
+            </StackPanel>
+
+            <TabControl x:Name="Tabs" SelectionChanged="OnTabChanged" BorderThickness="0"
+                        Background="Transparent" Padding="0">
+                <TabItem Header="Study">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,12,0,0">
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <StackPanel Visibility="{Binding FocusIdle, Converter={StaticResource Visible}}">
+                                        <TextBlock Text="Start study session" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                        <WrapPanel>
+                                            <Button Content="30 min" Tag="30" Click="OnStartFocus" Style="{StaticResource PrimaryButton}"
+                                                    AutomationProperties.Name="Study 30 minutes for 1 copper" ToolTip="Earn 1 copper after 30 minutes" />
+                                            <Button Content="60 min" Tag="60" Click="OnStartFocus"
+                                                    AutomationProperties.Name="Study 60 minutes for 1 silver" ToolTip="Earn 1 silver after 60 minutes" />
+                                            <Button Content="180 min" Tag="180" Click="OnStartFocus"
+                                                    AutomationProperties.Name="Study 180 minutes for 1 gold" ToolTip="Earn 1 gold after 180 minutes" />
+                                        </WrapPanel>
+                                        <TextBlock Text="30 min earns 1 copper · 60 min earns 1 silver · 180 min earns 1 gold"
+                                                   Style="{StaticResource Muted}" />
+                                    </StackPanel>
+                                    <StackPanel Visibility="{Binding FocusRunning, Converter={StaticResource Visible}}">
+                                        <TextBlock Text="{Binding TimerText}" FontSize="40" Typography.NumeralAlignment="Tabular"
+                                                   Foreground="{StaticResource PanelAccent}"
+                                                   AutomationProperties.Name="{Binding TimerText, StringFormat='Time remaining {0}'}" />
+                                        <TextBlock Text="{Binding FocusCaption}" Style="{StaticResource Muted}" />
+                                        <ProgressBar Value="{Binding FocusProgress, Mode=OneWay}" Maximum="1" Height="6" Margin="0,10,0,12"
+                                                     Foreground="{StaticResource PanelAccent}" AutomationProperties.Name="Study session progress" />
+                                        <Button Content="Cancel session" Click="OnCancelFocus" HorizontalAlignment="Left" Margin="0" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding LastFocusText}" Style="{StaticResource Muted}" Margin="0,10,0,0"
+                                               Visibility="{Binding HasLastFocus, Converter={StaticResource Visible}}" />
+                                </StackPanel>
+                            </Border>
+                            <CheckBox MinHeight="34" Content="Auto-refill utilities after studying"
+                                      IsChecked="{Binding AutoTopUp, Mode=OneWay}" Click="OnAutoTopUp"
+                                      ToolTip="Spend up to one copper on the district with the lowest reserve when it has 24 hours or less left." />
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <TabItem Header="City">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,12,0,0">
+                            <TextBlock Text="District" Style="{StaticResource Label}" />
+                            <ComboBox ItemsSource="{Binding Districts}" SelectedItem="{Binding SelectedDistrict}"
+                                      DisplayMemberPath="Title" SelectionChanged="OnDistrictChanged" Margin="0,0,0,10"
+                                      AutomationProperties.Name="District" />
+                            <Border Style="{StaticResource Card}" DataContext="{Binding SelectedDistrict}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding DetailText}" Style="{StaticResource Muted}" Margin="0,5,0,8" />
+                                    <WrapPanel>
+                                        <Button Content="{Binding OpenText}" Click="OnOpenDistrict"
+                                                Visibility="{Binding CanOpen, Converter={StaticResource Visible}}" />
+                                        <Button Content="Refill utilities · 1 copper" Click="OnBuyPack"
+                                                Visibility="{Binding CanPack, Converter={StaticResource Visible}}" />
+                                        <Button Content="Use saved reserve" Click="OnResume"
+                                                Visibility="{Binding CanResume, Converter={StaticResource Visible}}" />
+                                        <Button Content="Buy supplies · 1 copper" Click="OnBuySupply"
+                                                Visibility="{Binding CanSupply, Converter={StaticResource Visible}}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel DataContext="{Binding SelectedDistrict}"
+                                        Visibility="{Binding Opened, Converter={StaticResource Visible}}">
+                                <TextBlock Text="District buildings" Style="{StaticResource Label}" />
+                                <ListBox ItemsSource="{Binding Buildings}" SelectedItem="{Binding SelectedBuilding}"
+                                         MaxHeight="165" AutomationProperties.Name="District buildings">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Style="{StaticResource Muted}">
+                                                    <Run Text="{Binding PlaceText, Mode=OneWay}" /><Run Text=" · " />
+                                                    <Run Text="{Binding ConditionText, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="{Binding SelectedBuilding.RepairText, FallbackValue=Repair}"
+                                            IsEnabled="{Binding SelectedBuilding.CanRepair, FallbackValue=False}" Click="OnRepair" />
+                                    <Button Content="Demolish" IsEnabled="{Binding SelectedBuilding.CanDemolish, FallbackValue=False}"
+                                            Click="OnDemolish" />
+                                    <ComboBox ItemsSource="{Binding MoveTargets}" SelectedItem="{Binding SelectedMoveLot}"
+                                              Width="55" Height="34" Margin="0,0,6,8" AutomationProperties.Name="Destination lot"
+                                              IsEnabled="{Binding SelectedBuilding.CanMove, FallbackValue=False}" />
+                                    <Button Content="Move · 1 copper" Click="OnMove"
+                                            IsEnabled="{Binding SelectedBuilding.CanMove, FallbackValue=False}" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <TabItem Header="Build">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,12,0,0">
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,8,0">
+                                    <TextBlock Text="Khu" Style="{StaticResource Label}" />
+                                    <ComboBox ItemsSource="{Binding OpenDistricts}" SelectedItem="{Binding BuildDistrict}"
+                                              DisplayMemberPath="Title" AutomationProperties.Name="Building district" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="Starting lot" Style="{StaticResource Label}" />
+                                    <ComboBox ItemsSource="{Binding BuildDistrict.LotOptions}" SelectedItem="{Binding BuildLot}"
+                                              DisplayMemberPath="Label" AutomationProperties.Name="Starting lot" />
+                                </StackPanel>
+                            </Grid>
+                            <ListBox ItemsSource="{Binding Catalog}" SelectedItem="{Binding SelectedItem}" MinHeight="110" MaxHeight="215"
+                                     AutomationProperties.Name="Building catalog">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Grid.Column="1" Text="{Binding PriceText}" Margin="8,0,0,0"
+                                                           Foreground="{StaticResource PanelAccent}" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding SizeText}" Style="{StaticResource Muted}" FontSize="12" />
+                                            <TextBlock Text="{Binding StatusText}" Style="{StaticResource Muted}" FontSize="12" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="{Binding SelectedItem.RequirementText}" Style="{StaticResource Muted}" Margin="0,8,0,0" />
+                            <Button IsEnabled="{Binding CanBuy}" Click="OnBuy" Margin="0,8,0,8" Style="{StaticResource PrimaryButton}">
+                                <TextBlock Text="{Binding BuyText}" TextWrapping="Wrap" />
+                            </Button>
+                            <TextBlock Text="{Binding BuyIssue}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Foreground="{StaticResource PanelAccent}" AutomationProperties.LiveSetting="Polite">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <Trigger Property="Text" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Expander Header="Gold blueprints">
+                                <StackPanel Margin="0,8,0,0">
+                                    <ListBox ItemsSource="{Binding Blueprints}" SelectedItem="{Binding SelectedBlueprint}"
+                                             MaxHeight="110" AutomationProperties.Name="Gold blueprints">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding StateText}" Style="{StaticResource Muted}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <Button IsEnabled="{Binding CanPlace}" Click="OnPlace" Margin="0,8,0,0">
+                                        <TextBlock Text="{Binding PlaceText}" TextWrapping="Wrap" />
+                                    </Button>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <TabItem Header="Wallet">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,12,0,0">
+                            <panel:WalletExchange x:Name="Exchange" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <TabItem x:Name="HistoryTab" Header="Log">
+                    <DockPanel Margin="0,12,0,0">
+                        <Button DockPanel.Dock="Bottom" Content="Load more" Click="OnMoreHistory" Margin="0,8,0,0"
+                                IsEnabled="{Binding HasMoreHistory}" />
+                        <ListBox ItemsSource="{Binding History}" AutomationProperties.Name="City log">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Time}" Style="{StaticResource Muted}" FontSize="12" />
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" />
+                                        <TextBlock Text="{Binding Delta}" Foreground="{StaticResource PanelAccent}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
+        </DockPanel>
+    </Border>
+</Window>

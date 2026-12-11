@@ -1,0 +1,1517 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
+using PitoRealm.Core;
+using PitoRealm.Host;
+
+(string Name, Action Run)[] scenarios =
+[
+    ("focus boundaries, exact denominations and receipt replay", FocusBoundaries),
+    ("60 and 180 minute boundaries and a forward UTC jump", FocusPresets),
+    ("sleep, UTC rollback, interrupted session and exclusive ownership", FocusPersistence),
+    ("custom countdowns and stopwatch reward complete blocks exactly once", StudyModes),
+    ("foreground distraction pauses qualification while the city clock keeps running", StudyGuard),
+    ("old focus history migrates once and excess work reduces the remaining daily goal", StudyPlanning),
+    ("timer sessions track a subject with or without a goal", StudyTimerCategories),
+    ("one-hour local streaks combine sessions, reset on missed dates, and award coins once", StudyStreakRewards),
+    ("timer colors accumulate daily study and reset during a session at midnight", StudyTimerDailyProgress),
+    ("first home, concurrent lot purchase and reserve cap", Placement),
+    ("landmark capacity, movement and single blueprint ownership", Landmarks),
+    ("automatic top-up at the same instant as expiration", AutomaticTopUp),
+    ("automatic top-up picks the nearest deadline across districts", AutomaticTopUpPriority),
+    ("offline decay, dormant district and recovery", DecayAndRecovery),
+    ("recovery window lapses to dormant and resumes the held reserve", RecoveryWindow),
+    ("seeded police warning and exactly-once offline damage", PoliceIncident),
+    ("an outage weakens the police before settlement", OutageWeakensDefense),
+    ("army supply is consumed only when it prevents damage", ArmyIncident),
+    ("barracks block alone and keep their supplies", BarracksKeepSupplies),
+    ("wave damage to a utility and restoration while offline", ServiceIncident),
+    ("a damaged substation disconnects the newest buildings", CapacityDamage),
+    ("five 28-day budgets", Budgets),
+    ("JSON bridge keeps request ids and ignores a byte order mark", BridgeProtocol),
+    ("unified city buys each plot and advances through all seven eras", EraProgression),
+    ("residents cost copper, use building slots and persist independently", ResidentRecruitment),
+    ("existing unified saves keep their population through the migration", ResidentMigration),
+    ("purchased resident types persist and two walkers meet, greet, talk and run", ResidentTypesAndSocialLife),
+    ("upgrading in place checks footprint, keeps identity and charges once", UpgradeInPlace),
+    ("raid warning and live actors survive reopening until one persisted outcome", UnifiedRaid),
+    ("a three-hour study session and reinforcements fit before any collapse", ResponseTime),
+    ("an old ongoing raid gets a fresh warning and keeps prior damage", UpgradeOldRaidTiming),
+    ("all five structure stages and test-only time controls are reversible", DrillControls),
+    ("armed robberies dispatch a police car, officers on foot and a helicopter", ModernResponse),
+    ("an outage leaves time to study and a riot takes four hours to ruin a home", RiotWarning),
+    ("classic migration preserves holdings and reversible outage drills damage vehicles", MigrationAndRiot)
+];
+int failures = 0;
+foreach (var scenario in scenarios)
+{
+    try
+    {
+        scenario.Run();
+        Console.WriteLine($"PASS {scenario.Name}");
+    }
+    catch (Exception exception)
+    {
+        failures++;
+        Console.Error.WriteLine($"FAIL {scenario.Name}{Environment.NewLine}{exception}");
+    }
+}
+Console.WriteLine($"{scenarios.Length - failures}/{scenarios.Length} scenarios passed.");
+return failures == 0 ? 0 : 1;
+
+static void FocusBoundaries()
+{
+    using var world = new World();
+    Equal(default(Coins), world.Snapshot().Wallet);
+    Equal("invalid_focus_preset", world.Engine.Execute(new StartFocus(90)).Code);
+    string session = world.Ok(new StartFocus(30), "start-one").EntityId!;
+    Equal(session, world.Ok(new StartFocus(30), "start-one").EntityId);
+    Equal("operation_conflict", world.Engine.Execute(new StartFocus(60), "start-one").Code);
+    Equal("focus_already_running", world.Engine.Execute(new StartFocus(60)).Code);
+    world.Clock.Pass(TimeSpan.FromMinutes(30) - TimeSpan.FromSeconds(1));
+    Equal(1_000L, world.Snapshot().ActiveFocus!.RemainingMilliseconds);
+    world.Ok(new CancelFocus(session));
+    Equal(FocusStatus.Cancelled, world.Snapshot().LastFocus!.Status);
+    Equal(0L, world.Snapshot().CompletedFocusMinutes);
+
+    session = world.Ok(new StartFocus(30)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(30));
+    world.Ok(new CancelFocus(session), "end-at-boundary");
+    world.Ok(new CancelFocus(session), "end-at-boundary");
+    world.Earn(60);
+    world.Earn(180);
+    Equal(new Coins(1, 1, 1), world.Snapshot().Wallet);
+    Equal(270L, world.Snapshot().CompletedFocusMinutes);
+    Equal("invalid_conversion", world.Engine.Execute(new ConvertCoins(Currency.Copper, Currency.Silver, 1)).Code);
+    Equal("invalid_conversion", world.Engine.Execute(new ConvertCoins(Currency.Gold, Currency.Copper, 1)).Code);
+    world.Ok(new ConvertCoins(Currency.Gold, Currency.Silver, 1), "exchange");
+    world.Ok(new ConvertCoins(Currency.Gold, Currency.Silver, 1), "exchange");
+    world.Ok(new ConvertCoins(Currency.Silver, Currency.Copper, 1));
+    Equal(new Coins(3, 3), world.Snapshot().Wallet);
+    Equal(3, world.Engine.GetHistory().Count(entry => entry.EventType == "focus_completed"));
+    HistoryEntry newest = world.Engine.GetHistory(limit: 1).Single();
+    True(world.Engine.GetHistory(newest.Sequence, 1).Single().Sequence < newest.Sequence);
+}
+
+static void FocusPresets()
+{
+    using var world = new World();
+    Coins expected = default;
+    foreach ((int minutes, Coins reward) in new[] { (60, new Coins(Silver: 1)), (180, new Coins(Gold: 1)) })
+    {
+        string early = world.Ok(new StartFocus(minutes)).EntityId!;
+        world.Clock.Pass(TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(1));
+        world.Ok(new CancelFocus(early));
+        Equal(FocusStatus.Cancelled, world.Snapshot().LastFocus!.Status);
+        Equal(expected, world.Snapshot().Wallet);
+
+        string onTime = world.Ok(new StartFocus(minutes)).EntityId!;
+        world.Clock.Pass(TimeSpan.FromMinutes(minutes));
+        world.Ok(new CancelFocus(onTime));
+        expected += reward;
+        Equal(FocusStatus.Completed, world.Snapshot().LastFocus!.Status);
+        Equal(expected, world.Snapshot().Wallet);
+    }
+    Equal(240L, world.Snapshot().CompletedFocusMinutes);
+
+    world.Ok(new StartFocus(30));
+    world.Clock.Pass(TimeSpan.FromMinutes(15));
+    world.Clock.Pass(TimeSpan.FromHours(24), awake: false);
+    Equal(900_000L, world.Snapshot().ActiveFocus!.RemainingMilliseconds);
+    world.Clock.Pass(TimeSpan.FromMinutes(15));
+    Equal(FocusStatus.Completed, world.Snapshot().LastFocus!.Status);
+    Equal(expected + new Coins(1), world.Snapshot().Wallet);
+}
+
+static void FocusPersistence()
+{
+    using var world = new World();
+    world.Ok(new StartFocus(30));
+    world.Clock.Pass(TimeSpan.FromMinutes(15));
+    world.Clock.Pass(TimeSpan.FromHours(3), awake: false);
+    Equal(900_000L, world.Snapshot().ActiveFocus!.RemainingMilliseconds);
+    DateTimeOffset lastSeen = world.Snapshot().Now;
+    world.Clock.UtcNow -= TimeSpan.FromDays(1);
+    Equal(lastSeen, world.Snapshot().Now);
+    try
+    {
+        using var duplicate = new PitoRealmEngine(world.Options, world.Clock);
+        throw new Exception("A second engine acquired the same profile.");
+    }
+    catch (IOException)
+    {
+    }
+    world.Reopen();
+    Equal(FocusStatus.Interrupted, world.Snapshot().LastFocus!.Status);
+    Equal(default(Coins), world.Snapshot().Wallet);
+    world.Earn(30);
+    world.Reopen();
+    Equal(FocusStatus.Completed, world.Snapshot().LastFocus!.Status);
+    Equal(new Coins(1), world.Snapshot().Wallet);
+}
+
+static void StudyModes()
+{
+    using var world = new World(unified: true);
+    Equal("invalid_focus_duration", world.Engine.Execute(new StartStudySession(0)).Code);
+    Equal("invalid_focus_duration", world.Engine.Execute(new StartStudySession(721)).Code);
+    Equal("focus_guard_unavailable", world.Engine.Execute(new StartStudySession(30, GuardEnabled: true)).Code);
+    string early = world.Ok(new StartStudySession(90)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(89));
+    Equal("focus_not_stopwatch", world.Engine.Execute(new StopFocus(early)).Code);
+    world.Ok(new CancelFocus(early));
+    Equal(default(Coins), world.Snapshot().Wallet);
+
+    world.Ok(new StartStudySession(25));
+    world.Clock.Pass(TimeSpan.FromMinutes(25));
+    Equal(default(Coins), world.Snapshot().Wallet);
+    Equal(25L, world.Snapshot().CompletedFocusMinutes);
+
+    world.Ok(new StartStudySession(270));
+    Equal(new Coins(1, 1, 1), world.Snapshot().ActiveFocus!.RewardCoins);
+    world.Clock.Pass(TimeSpan.FromMinutes(270));
+    Equal(new Coins(1, 1, 1), world.Snapshot().Wallet);
+
+    string session = world.Ok(new StartStudySession()).EntityId!;
+    True(world.Snapshot().ActiveFocus!.IsStopwatch);
+    world.Clock.Pass(TimeSpan.FromMinutes(272) + TimeSpan.FromSeconds(20));
+    Equal(16_340_000L, world.Snapshot().ActiveFocus!.ClockMilliseconds);
+    Equal(new Coins(1, 1, 1), world.Snapshot().Wallet);
+    world.Ok(new StopFocus(session), "study-stop-once");
+    world.Ok(new StopFocus(session), "study-stop-once");
+    world.Ok(new StopFocus(session), "study-stop-retry");
+    Equal(new Coins(2, 2, 2), world.Snapshot().Wallet);
+    Equal(567L, world.Snapshot().CompletedFocusMinutes);
+    Equal(new Coins(1, 1, 1), world.Snapshot().LastFocus!.RewardCoins);
+
+    world.Ok(new StartStudySession());
+    world.Clock.Pass(TimeSpan.FromMinutes(35));
+    world.Reopen();
+    Equal(FocusStatus.Interrupted, world.Snapshot().LastFocus!.Status);
+    Equal(new Coins(2, 2, 2), world.Snapshot().Wallet);
+}
+
+static void StudyGuard()
+{
+    bool blocked = false;
+    int readings = 0;
+    using var world = new World(unified: true, focusActivity: () =>
+    {
+        readings++;
+        return blocked;
+    });
+    world.Ok(new StartStudySession(1));
+    world.Clock.Pass(TimeSpan.FromMinutes(1));
+    Equal(FocusStatus.Completed, world.Snapshot().LastFocus!.Status);
+    Equal(0, readings);
+
+    world.Ok(new StartStudySession(30, GuardEnabled: true));
+    world.Clock.Pass(TimeSpan.FromMinutes(20));
+    blocked = true;
+    True(world.Snapshot().ActiveFocus!.GuardPaused);
+    DateTimeOffset now = world.Snapshot().Now;
+    world.Clock.Pass(TimeSpan.FromHours(2));
+    Equal(now.AddHours(2), world.Snapshot().Now);
+    Equal(600_000L, world.Snapshot().ActiveFocus!.RemainingMilliseconds);
+    blocked = false;
+    True(!world.Snapshot().ActiveFocus!.GuardPaused);
+    world.Clock.Pass(TimeSpan.FromMinutes(10));
+    Equal(new Coins(1), world.Snapshot().Wallet);
+
+    blocked = true;
+    string session = world.Ok(new StartStudySession(GuardEnabled: true)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromHours(1));
+    Equal(0L, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
+    blocked = false;
+    world.Snapshot();
+    world.Clock.Pass(TimeSpan.FromHours(1), awake: false);
+    world.Clock.Pass(TimeSpan.FromMinutes(30));
+    world.Ok(new StopFocus(session));
+    Equal(new Coins(2), world.Snapshot().Wallet);
+}
+
+static void StudyPlanning()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 14, 8));
+    world.Earn(30);
+    world.Ok(new StartStudySession(10));
+    world.Clock.Pass(TimeSpan.FromMinutes(2));
+    world.Ok(new CancelFocus(world.Snapshot().ActiveFocus!.Id));
+    world.ReopenForStudy(simulateVersionOne: true);
+
+    StudyDashboard data = world.Engine.GetStudyDashboard();
+    Equal(StudySource.Imported, data.History.Single().Source);
+    Equal(null, data.History.Single().SubjectId);
+    Equal(30L, data.WeekMinutes);
+    Equal(0L, data.Streak.TodayMinutes);
+    Equal(new Coins(1), world.Snapshot().Wallet);
+    string subject = world.Ok(new SaveStudySubject("Algorithms")).EntityId!;
+    Equal("study_subject_duplicate", world.Engine.Execute(new SaveStudySubject("algorithms")).Code);
+    string taskId = world.Ok(new SaveStudyTask("Dynamic programming", subject, data.Today.AddDays(4), 600)).EntityId!;
+    StudyTaskProgress plan = world.Engine.GetStudyDashboard().Tasks.Single();
+    Equal(120, plan.TodayMinutes);
+    Equal(120, plan.TomorrowMinutes);
+
+    world.Ok(new StartStudySession(180) { StudyTaskId = taskId });
+    world.Clock.Pass(TimeSpan.FromMinutes(180));
+    Equal(FocusStatus.Completed, world.Snapshot().LastFocus!.Status);
+    data = world.Engine.GetStudyDashboard(1);
+    Equal(true, data.HasMoreHistory);
+    Equal(taskId, data.History.Single().TaskId);
+    Equal(subject, data.History.Single().SubjectId);
+    plan = data.Tasks.Single();
+    Equal(180L, plan.Minutes);
+    Equal(0, plan.RemainingTodayMinutes);
+    Equal(105, plan.TomorrowMinutes);
+    Equal(210L, data.WeekMinutes);
+
+    world.Ok(new UpdateStudyEntry(data.History.Single().Id, subject, taskId, "Continue at problem 4"));
+    world.Ok(new SetWeeklyStudyTarget(300));
+    world.Ok(new SetStudyTaskDone(taskId, true));
+    world.Reopen();
+    data = world.Engine.GetStudyDashboard();
+    Equal(2, data.History.Count);
+    Equal("Continue at problem 4", data.History.First().Note);
+    Equal(300, data.WeeklyTargetMinutes);
+    Equal(1, data.TasksCompletedThisWeek);
+    Equal(null, data.Tasks.Single().TodayMinutes);
+    Equal("study_task_unavailable", world.Engine.Execute(new StartStudySession(30) { StudyTaskId = taskId }).Code);
+    world.Ok(new SetStudyTaskDone(taskId, false));
+
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 15, 8));
+    data = world.Engine.GetStudyDashboard();
+    Equal(105, data.Tasks.Single().TodayMinutes);
+    Equal(105, data.Tasks.Single().RemainingTodayMinutes);
+    Equal(0, data.TasksCompletedThisWeek);
+}
+
+static void StudyTimerCategories()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 14, 8));
+    world.ReopenForStudy();
+    string math = world.Ok(new SaveStudySubject("Math")).EntityId!;
+    string english = world.Ok(new SaveStudySubject("English")).EntityId!;
+    string goal = world.Ok(new SaveStudyTask("Problem set", math, new DateOnly(2026, 12, 17), 120)).EntityId!;
+
+    Equal("study_subject_unavailable", world.Engine.Execute(new StartStudySession(30) { StudySubjectId = "missing" }).Code);
+    Equal("study_category_unavailable", world.Engine.Execute(new StartStudySession(30)
+        { StudySubjectId = english, StudyTaskId = goal }).Code);
+    Equal(null, world.Snapshot().ActiveFocus);
+
+    world.Ok(new StartStudySession(30) { StudySubjectId = english });
+    world.Clock.Pass(TimeSpan.FromMinutes(30));
+    Equal(english, world.Snapshot().LastFocus!.StudySubjectId);
+    world.Ok(new StartStudySession { StudySubjectId = math, StudyTaskId = goal });
+    FocusView active = world.Snapshot().ActiveFocus!;
+    Equal(math, active.StudySubjectId);
+    Equal(goal, active.StudyTaskId);
+    world.Clock.Pass(TimeSpan.FromMinutes(30));
+    world.Ok(new StopFocus(active.Id));
+    world.Reopen();
+
+    StudyDashboard dashboard = world.Engine.GetStudyDashboard();
+    Equal(60L, dashboard.WeekMinutes);
+    Equal(30L, dashboard.Tasks.Single().Minutes);
+    Equal(30L, dashboard.WeekSubjects.Single(row => row.SubjectId == english).Minutes);
+    Equal(30L, dashboard.WeekSubjects.Single(row => row.SubjectId == math).Minutes);
+    Equal(goal, dashboard.History.Single(entry => entry.SubjectId == math).TaskId);
+    Equal(null, dashboard.History.Single(entry => entry.SubjectId == english).TaskId);
+}
+
+static void StudyStreakRewards()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 15, 23, 30));
+    world.ReopenForStudy();
+    DateOnly firstDay = new(2026, 12, 16);
+    world.Ok(new LogStudy(firstDay.AddDays(-2), 90, null, null, null));
+    Equal("study_session_time", world.Engine.Execute(new LogStudy(firstDay, 60, null, null, null)).Code);
+    world.Ok(new StartStudySession(40));
+    world.Clock.Pass(TimeSpan.FromMinutes(40));
+    Equal(new Coins(1), world.Snapshot().Wallet);
+    StudyDashboard data = world.Engine.GetStudyDashboard();
+    Equal(firstDay, data.History.First().Day);
+    Equal(40L, data.Streak.TodayMinutes);
+    Equal(0, data.Streak.Current);
+
+    var log = new LogStudy(firstDay, 20, null, null, null);
+    string id = world.Ok(log, "today-completion").EntityId!;
+    world.Reopen();
+    Equal(id, world.Ok(log, "today-completion").EntityId);
+    Equal(new Coins(2), world.Snapshot().Wallet);
+    Equal(true, world.Engine.GetStudyDashboard().Streak.QualifiedToday);
+    Equal(1, world.Snapshot().LastStudyAward!.Days);
+
+    for (int day = 1; day <= 13; day++)
+    {
+        world.Clock.Pass(TimeSpan.FromDays(1), awake: false);
+        DateOnly date = firstDay.AddDays(day);
+        Equal(day, world.Engine.GetStudyDashboard().Streak.Current);
+        world.Ok(new LogStudy(date, 60, null, null, null));
+    }
+    Equal(14, world.Engine.GetStudyDashboard().Streak.Best);
+    Equal(14, world.Snapshot().LastStudyAward!.Days);
+    Equal(14, world.Snapshot().StudyTimer!.CurrentStreak);
+    Equal(14, world.Snapshot().StudyTimer!.HighestMilestone);
+    Equal(new Coins(5, 3, 4), world.Snapshot().Wallet);
+    Equal(7, world.Engine.GetHistory(limit: 100).Count(entry => entry.EventType == "study_streak_reward"));
+
+    world.Clock.Pass(TimeSpan.FromDays(2), awake: false);
+    DateOnly today = firstDay.AddDays(15);
+    world.Ok(new LogStudy(today.AddDays(-1), 60, null, null, null));
+    Equal(0, world.Engine.GetStudyDashboard().Streak.Current);
+    Equal(0, world.Snapshot().StudyTimer!.CurrentStreak);
+    Equal(14, world.Snapshot().StudyTimer!.HighestMilestone);
+    world.Ok(new LogStudy(today, 60, null, null, null));
+    Equal(1, world.Engine.GetStudyDashboard().Streak.Current);
+    Equal(14, world.Engine.GetStudyDashboard().Streak.Best);
+    Equal(new Coins(5, 3, 4), world.Snapshot().Wallet);
+}
+
+static void StudyTimerDailyProgress()
+{
+    bool blocked = false;
+    using var world = new World(unified: true, focusActivity: () => blocked);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 16, 12));
+    world.ReopenForStudy();
+    const long minute = 60_000;
+    long Today() => world.Snapshot().StudyTimer!.TodayMilliseconds;
+
+    world.Ok(new StartStudySession(180));
+    world.Clock.Pass(TimeSpan.FromMinutes(180));
+    Equal(180 * minute, Today());
+    string stopwatch = world.Ok(new StartStudySession(null)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(180) - TimeSpan.FromMilliseconds(1));
+    Equal(360 * minute - 1, Today());
+    world.Clock.Pass(TimeSpan.FromMilliseconds(1));
+    Equal(360 * minute, Today());
+    world.Ok(new StopFocus(stopwatch));
+    world.Reopen();
+    Equal(360 * minute, Today());
+
+    string cancelled = world.Ok(new StartStudySession(30)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(15));
+    Equal(375 * minute, Today());
+    world.Ok(new CancelFocus(cancelled));
+    Equal(360 * minute, Today());
+
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 16, 23));
+    stopwatch = world.Ok(new StartStudySession(null, GuardEnabled: true)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(41));
+    blocked = true;
+    Equal(401 * minute, Today());
+    world.Clock.Pass(TimeSpan.FromMinutes(19));
+    Equal(0L, Today());
+    Equal(1, world.Snapshot().StudyTimer!.CurrentStreak);
+    blocked = false;
+    Equal(0L, Today());
+    world.Clock.Pass(TimeSpan.FromMinutes(45));
+    Equal(45 * minute, Today());
+    world.Ok(new StopFocus(stopwatch));
+    world.Reopen();
+    Equal(45 * minute, Today());
+    Equal(86 * minute, world.Snapshot().LastFocus!.ElapsedMilliseconds);
+    world.Ok(new LogStudy(new DateOnly(2026, 12, 17), 15, null, null, null));
+    Equal(60 * minute, Today());
+
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 17, 23, 45));
+    world.Ok(new StartStudySession(30));
+    world.Clock.Pass(TimeSpan.FromMinutes(16));
+    Equal(minute, Today());
+    world.Clock.Pass(TimeSpan.FromMinutes(14));
+    Equal(15 * minute, Today());
+}
+
+static DateTimeOffset LocalStudyTime(int year, int month, int day, int hour, int minute = 0) =>
+    new(TimeZoneInfo.ConvertTimeToUtc(new DateTime(year, month, day, hour, minute, 0)), TimeSpan.Zero);
+
+static void Placement()
+{
+    using var world = new World();
+    Equal(DistrictStatus.Planned, world.District(1).Status);
+    Equal("item_locked", world.Engine.Execute(new PurchaseBuilding("home_tin_shack", 1, 0)).Code);
+    world.Earn(30);
+    world.Earn(30);
+    var first = Task.Run(() => world.Engine.Execute(new PurchaseBuilding("home_tin_shack", 1, 0), "buy-1"));
+    var second = Task.Run(() => world.Engine.Execute(new PurchaseBuilding("home_plank_hut", 1, 0), "buy-2"));
+    Task.WaitAll(first, second);
+    Equal(1, new[] { first.Result, second.Result }.Count(result => result.Success));
+    Equal("lot_occupied", new[] { first.Result, second.Result }.Single(result => !result.Success).Code);
+    Equal(new Coins(1), world.Snapshot().Wallet);
+    Equal(1, world.District(1).OccupiedHouseholds);
+    Equal(259_200_000L, world.District(1).ReserveMilliseconds);
+    world.Ok(new BuyUtilityPack(1));
+    world.Earn(30);
+    Equal("reserve_limit", world.Engine.Execute(new BuyUtilityPack(1)).Code);
+    Equal(new Coins(1), world.Snapshot().Wallet);
+    True(world.District(1).ReserveMilliseconds <= 518_400_000L);
+}
+
+static void Landmarks()
+{
+    using var world = new World();
+    foreach (var _ in Enumerable.Range(0, 10))
+        world.Earn(180);
+    foreach (var _ in Enumerable.Range(0, 14))
+        world.Earn(60);
+    world.Earn(30);
+    world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0));
+    Equal("capacity_exceeded", world.Engine.Execute(new PurchaseBuilding("landmark_dawn", 1, 1)).Code);
+    string grid = world.Ok(new PurchaseBuilding("utility_substation", 1)).EntityId!;
+    string landmark = world.Ok(new PurchaseBuilding("landmark_dawn", 1, 1)).EntityId!;
+    Equal(new Coins(Silver: 11), world.Snapshot().Wallet);
+    string entitlement = world.Snapshot().Blueprints.Single().Id;
+    Equal("capacity_in_use", world.Engine.Execute(new DemolishBuilding(grid)).Code);
+    Equal("blueprint_already_placed", world.Engine.Execute(new PlaceBlueprint(entitlement, 1, 1)).Code);
+    world.Earn(30);
+    world.Ok(new MoveBuilding(landmark, 2));
+    Equal(2, world.District(1).Buildings.Single(building => building.Id == landmark).Lot);
+    world.Ok(new DemolishBuilding(landmark));
+    string station = world.Ok(new PurchaseBuilding("civic_central_station", 1, 5)).EntityId!;
+    True(world.District(1).Buildings.Any(building => building.Id == station));
+    Equal("blueprint_already_owned", world.Engine.Execute(new PurchaseBuilding("landmark_dawn", 1, 1)).Code);
+    world.Ok(new DemolishBuilding(station));
+    world.Earn(30);
+    world.Earn(30);
+    world.Ok(new PlaceBlueprint(entitlement, 1, 1));
+    Equal(default(Coins), world.Snapshot().Wallet);
+    Equal(1, world.Snapshot().Blueprints.Count);
+    True(world.District(1).Buildings.Any(building => building.EntitlementId == entitlement));
+    world.Earn(30);
+    True(world.District(1).Buildings.Single(building => building.CatalogId == "landmark_dawn").HighlightUntil > world.Clock.UtcNow);
+}
+
+static void AutomaticTopUp()
+{
+    using var world = new World();
+    world.Earn(30);
+    world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0));
+    world.Ok(new SetAutoTopUp(true));
+    world.Clock.Pass(TimeSpan.FromHours(71.5), awake: false);
+    world.Earn(30);
+    Equal(default(Coins), world.Snapshot().Wallet);
+    Equal(259_200_000L, world.District(1).ReserveMilliseconds);
+    Equal(0, world.Engine.GetHistory().Count(entry => entry.EventType == "utilities_lost"));
+    Equal(1, world.Engine.GetHistory().Count(entry => entry.EventType == "utility_pack"));
+
+    world.Clock.Pass(TimeSpan.FromHours(72), awake: false);
+    world.Reopen();
+    True(!world.District(1).HasPower);
+    Equal(1, world.Engine.GetHistory().Count(entry => entry.EventType == "utility_pack"));
+}
+
+static void AutomaticTopUpPriority()
+{
+    using var world = new World();
+    for (int attempt = 0; attempt < 4; attempt++)
+        world.Earn(60);
+    for (int attempt = 0; attempt < 7; attempt++)
+        world.Earn(30);
+    world.Ok(new OpenDistrict(2));
+    world.Ok(new PurchaseBuilding("home_tin_shack", 2, 0));
+    DateTimeOffset secondDeadline = world.District(2).ReserveUntil!.Value;
+    world.Clock.Pass(TimeSpan.FromHours(10), awake: false);
+    world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0));
+    DateTimeOffset firstDeadline = world.District(1).ReserveUntil!.Value;
+    True(secondDeadline < firstDeadline);
+    world.Ok(new SetAutoTopUp(true));
+    Equal(new Coins(1, 4), world.Snapshot().Wallet);
+
+    // Both districts are within 24 hours of running dry; K2 runs out first despite its larger ID.
+    world.Clock.GoTo(secondDeadline.AddHours(-2));
+    world.Earn(60);
+    Equal(new Coins(0, 5), world.Snapshot().Wallet);
+    Equal(secondDeadline.AddHours(72), world.District(2).ReserveUntil);
+    Equal(firstDeadline, world.District(1).ReserveUntil);
+    HistoryEntry pack = world.Engine.GetHistory().Single(entry => entry.EventType == "utility_pack");
+    Equal(2, pack.Data.GetProperty("districtId").GetInt32());
+    True(pack.Data.GetProperty("automatic").GetBoolean());
+}
+
+static void DecayAndRecovery()
+{
+    using var world = new World();
+    world.Earn(30);
+    string house = world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0)).EntityId!;
+    DateTimeOffset outAt = world.Clock.UtcNow.AddHours(72);
+    world.Clock.Pass(TimeSpan.FromHours(72 + 48), awake: false);
+    world.Reopen();
+    Equal(outAt, world.District(1).OutageSince);
+    Equal(Condition.Damaged, world.Building(1, house).Condition);
+    world.Clock.Pass(TimeSpan.FromHours(120), awake: false);
+    world.Reopen();
+    world.Snapshot();
+    Equal(DistrictStatus.Dormant, world.District(1).Status);
+    Equal(Condition.Ruined, world.Building(1, house).Condition);
+    Equal(Condition.Intact, world.Building(1, "K1/basic_power").Condition);
+    Equal(2, world.Engine.GetHistory().Count(item => item.EventType == "outage_decay"));
+    Equal("utilities_required", world.Engine.Execute(new RepairBuilding(house)).Code);
+
+    for (int attempt = 0; attempt < 3; attempt++)
+        world.Earn(30);
+    world.Ok(new BuyUtilityPack(1));
+    Equal(DistrictStatus.Recovering, world.District(1).Status);
+    world.Ok(new RepairBuilding(house));
+    Equal(DistrictStatus.Active, world.District(1).Status);
+    Equal(default(Coins), world.Snapshot().Wallet);
+    Equal(120L, world.Snapshot().CompletedFocusMinutes);
+    long reserve = world.District(1).ReserveMilliseconds;
+    world.Ok(new DemolishBuilding(house));
+    world.Clock.Pass(TimeSpan.FromDays(1), awake: false);
+    Equal(reserve, world.District(1).ReserveMilliseconds);
+    world.Ok(new ResumeDistrict(1));
+    world.Earn(30);
+    world.Ok(new PurchaseBuilding("home_plank_hut", 1, 0));
+    Equal(reserve - 1_800_000, world.District(1).ReserveMilliseconds);
+}
+
+static void RecoveryWindow()
+{
+    using var world = new World();
+    world.Earn(30);
+    world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0));
+    world.Clock.Pass(TimeSpan.FromHours(72 + 168), awake: false);
+    world.Reopen();
+    Equal(DistrictStatus.Dormant, world.District(1).Status);
+    for (int attempt = 0; attempt < 3; attempt++)
+        world.Earn(30);
+
+    world.Ok(new BuyUtilityPack(1));
+    Equal(DistrictStatus.Recovering, world.District(1).Status);
+    world.Clock.Pass(TimeSpan.FromHours(72), awake: false);
+    Equal(DistrictStatus.Dormant, world.District(1).Status);
+    Equal("no_held_reserve", world.Engine.Execute(new ResumeDistrict(1)).Code);
+
+    world.Ok(new BuyUtilityPack(1));
+    world.Ok(new BuyUtilityPack(1));
+    Equal(518_400_000L, world.District(1).ReserveMilliseconds);
+    world.Clock.Pass(TimeSpan.FromHours(72), awake: false);
+    Equal(DistrictStatus.Dormant, world.District(1).Status);
+    Equal(259_200_000L, world.District(1).ReserveMilliseconds);
+    world.Ok(new ResumeDistrict(1));
+    Equal(DistrictStatus.Recovering, world.District(1).Status);
+    Equal(default(Coins), world.Snapshot().Wallet);
+    Equal(1, world.Engine.GetHistory(limit: 500).Count(entry => entry.EventType == "district_activated"));
+}
+
+static void OutageWeakensDefense()
+{
+    using var world = new World("pito-demo");
+    for (int attempt = 0; attempt < 4; attempt++)
+        world.Earn(60);
+    for (int attempt = 0; attempt < 7; attempt++)
+        world.Earn(30);
+    world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0));
+    world.Ok(new OpenDistrict(2));
+    world.Ok(new PurchaseBuilding("home_tin_shack", 2, 0));
+    DateTimeOffset start = world.Clock.UtcNow;
+    world.Ok(new PurchaseBuilding("home_tin_shack", 2, 1));
+    world.Ok(new PurchaseBuilding("police_post", 2));
+    Equal(2, world.District(2).PolicePoints);
+
+    world.Clock.GoTo(start.AddHours(70));
+    IncidentView warning = world.Engine.GetSnapshot(interaction: true).PendingIncident!;
+    Equal("LOCAL_VANDAL", warning.RuleId);
+    Equal(0, world.Snapshot().Forecast!.DamagedCount);
+
+    // The reserve runs out after the warning was published: the post still loses one point.
+    world.Clock.GoTo(world.District(2).ReserveUntil!.Value);
+    True(!world.District(2).HasPower);
+    Equal(1, world.District(2).PolicePoints);
+    Equal(1, world.Snapshot().Forecast!.DamagedCount);
+
+    world.Clock.GoTo(warning.ResolvesAt);
+    world.Reopen();
+    IncidentView result = world.Snapshot().LastIncident!;
+    Equal(1, result.DefensePoints);
+    Equal(1, result.DamagedIds.Count);
+}
+
+static void BarracksKeepSupplies()
+{
+    using var world = SecondDistrict("army-4", out DateTimeOffset start);
+    string post = world.Ok(new PurchaseBuilding("guard_outpost", 2)).EntityId!;
+    Equal(post, world.Ok(new PurchaseBuilding("guard_barracks", 2)).EntityId);
+    world.Ok(new BuySupplies(2, 2));
+    Equal(3, world.District(2).ArmyPoints);
+
+    world.Clock.GoTo(start.AddHours(69));
+    IncidentView warning = world.Engine.GetSnapshot(interaction: true).PendingIncident!;
+    Equal("OUTER_PROBE", warning.RuleId);
+    IncidentForecast forecast = world.Snapshot().Forecast!;
+    Equal(3, forecast.DefensePoints);
+    Equal(0, forecast.DamagedCount);
+    True(!forecast.UsesSupply);
+
+    world.Clock.GoTo(warning.ResolvesAt);
+    world.Reopen();
+    Equal(2, world.District(2).Supplies);
+    IncidentView result = world.Snapshot().LastIncident!;
+    True(!result.UsedSupply);
+    Equal(0, result.DamagedIds.Count);
+}
+
+static void PoliceIncident()
+{
+    using var world = SecondDistrict("pito-demo", out DateTimeOffset start);
+    world.Clock.GoTo(start.AddHours(70));
+    True(world.Snapshot().PendingIncident is null);
+    IncidentView warning = world.Engine.GetSnapshot(interaction: true).PendingIncident!;
+    Equal("LOCAL_VANDAL", warning.RuleId);
+    Equal(start.AddHours(94), warning.ResolvesAt);
+    world.Ok(new PurchaseBuilding("guard_outpost", 2));
+    Equal(1, world.Snapshot().Forecast!.DamagedCount);
+    world.Clock.GoTo(warning.ResolvesAt);
+    world.Reopen();
+    Equal(1, world.Snapshot().LastIncident!.DamagedIds.Count);
+    Equal(Condition.Damaged, world.Building(2, warning.TargetIds.Single()).Condition);
+    world.Reopen();
+    Equal(1, world.Engine.GetHistory().Count(item => item.EventType == "incident_finished"));
+    True(world.Snapshot().PendingIncident is null);
+}
+
+static void ArmyIncident()
+{
+    using var world = SecondDistrict("army-4", out DateTimeOffset start);
+    world.Ok(new PurchaseBuilding("police_post", 2));
+    world.Ok(new PurchaseBuilding("guard_outpost", 2));
+    world.Ok(new BuySupplies(2, 2));
+    world.Clock.GoTo(start.AddHours(69));
+    IncidentView warning = world.Engine.GetSnapshot(interaction: true).PendingIncident!;
+    Equal("OUTER_PROBE", warning.RuleId);
+    IncidentForecast forecast = world.Snapshot().Forecast!;
+    True(forecast.UsesSupply);
+    Equal(0, forecast.DamagedCount);
+    world.Clock.GoTo(warning.ResolvesAt);
+    world.Reopen();
+    Equal(1, world.District(2).Supplies);
+    Equal(0, world.Snapshot().LastIncident!.DamagedIds.Count);
+    world.Reopen();
+    Equal(1, world.District(2).Supplies);
+}
+
+static void ServiceIncident()
+{
+    using var world = SecondDistrict("army-6", out DateTimeOffset start);
+    for (int attempt = 0; attempt < 10; attempt++)
+        world.Earn(60);
+    for (int attempt = 0; attempt < 12; attempt++)
+        world.Earn(30);
+    world.Ok(new OpenDistrict(3));
+    world.Ok(new PurchaseBuilding("home_tin_shack", 3, 0));
+    world.Ok(new BuyUtilityPack(3));
+    world.Clock.GoTo(start.AddHours(85));
+    IncidentView warning = world.Engine.GetSnapshot(interaction: true).PendingIncident!;
+    Equal("OUTER_WAVE", warning.RuleId);
+    True(warning.TargetIds.Any(id => id.Contains("/basic_", StringComparison.Ordinal)));
+    world.Clock.GoTo(warning.ResolvesAt);
+    world.Reopen();
+    DistrictView view = world.District(warning.DistrictId);
+    True(!view.HasPower || !view.HasWater);
+    DateTimeOffset? reserveUntil = view.ReserveUntil;
+    Coins wallet = world.Snapshot().Wallet;
+    Coins spent = default;
+    foreach (string target in world.Snapshot().LastIncident!.DamagedIds.Where(id => id.Contains("/basic_", StringComparison.Ordinal)))
+    {
+        // A source repairs during the outage, and a replay with the same operation ID charges once.
+        world.Ok(new RepairBuilding(target), $"repair-{target}");
+        world.Ok(new RepairBuilding(target), $"repair-{target}");
+        spent += new Coins(1);
+    }
+    True(world.District(warning.DistrictId).HasPower && world.District(warning.DistrictId).HasWater);
+    Equal(wallet - spent, world.Snapshot().Wallet);
+    Equal(reserveUntil, world.District(warning.DistrictId).ReserveUntil);
+}
+
+static void CapacityDamage()
+{
+    // Seed chosen so the wave in K2 targets the substation and one home, not a power or water source.
+    using var world = CapacityWorld("capacity-61", out _);
+    world.Clock.GoTo(world.Snapshot().NextNoticeAt!.Value);
+    IncidentView warning = world.Engine.GetSnapshot(interaction: true).PendingIncident!;
+    string station = world.District(2).Buildings.Single(building => building.CatalogId == "utility_substation").Id;
+    Equal("OUTER_WAVE", warning.RuleId);
+    Equal(2, warning.DistrictId);
+    True(warning.TargetIds.Contains(station));
+    True(!warning.TargetIds.Any(id => id.Contains("/basic_", StringComparison.Ordinal)));
+
+    world.Clock.GoTo(warning.ResolvesAt);
+    world.Reopen();
+    DistrictView district = world.District(2);
+    Equal(Condition.Damaged, district.Buildings.Single(building => building.Id == station).Condition);
+    Equal(6, district.PurchasedCapacity);
+    Equal(4, district.OperatingCapacity);
+    True(district.HasPower && district.HasWater);
+    string[] homes = district.Buildings.Where(building => building.CatalogId == "home_tin_shack")
+        .Select(building => building.Id).Order(StringComparer.Ordinal).ToArray();
+    string[] disconnected = district.Buildings.Where(building => building.Load > 0 && !building.Operational)
+        .Select(building => building.Id).Order(StringComparer.Ordinal).ToArray();
+    Equal(string.Join(",", homes[^2..]), string.Join(",", disconnected));
+
+    world.Earn(30);
+    world.Ok(new RepairBuilding(station));
+    district = world.District(2);
+    Equal(6, district.OperatingCapacity);
+    True(district.Buildings.Where(building => building.Load > 0).All(building => building.Operational));
+}
+
+static World CapacityWorld(string seed, out DateTimeOffset activated)
+{
+    var world = new World(seed);
+    try
+    {
+        for (int attempt = 0; attempt < 5; attempt++)
+            world.Earn(60);
+        for (int attempt = 0; attempt < 20; attempt++)
+            world.Earn(30);
+        world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0));
+        world.Ok(new OpenDistrict(2));
+        world.Ok(new PurchaseBuilding("utility_substation", 2));
+        activated = world.Clock.UtcNow;
+        for (int lot = 0; lot < 6; lot++)
+            world.Ok(new PurchaseBuilding("home_tin_shack", 2, lot));
+        world.Ok(new BuyUtilityPack(2));
+        world.Ok(new OpenDistrict(3));
+        world.Ok(new PurchaseBuilding("home_tin_shack", 3, 0));
+        return world;
+    }
+    catch
+    {
+        world.Dispose();
+        throw;
+    }
+}
+
+static void BridgeProtocol()
+{
+    using var world = new World();
+    JsonElement Ask(string line)
+    {
+        using JsonDocument response = JsonDocument.Parse(JsonBridge.Handle(world.Engine, line));
+        return response.RootElement.Clone();
+    }
+
+    JsonElement catalog = Ask("﻿{\"id\":\"bom\",\"method\":\"catalog\"}");
+    Equal("bom", catalog.GetProperty("id").GetString());
+    True(catalog.GetProperty("ok").GetBoolean());
+
+    JsonElement invalid = Ask("{\"id\":\"bad\",\"method\":\"command\",\"operationId\":\"x\",\"command\":{\"type\":\"startFocus\",\"minutes\":\"abc\"}}");
+    Equal("bad", invalid.GetProperty("id").GetString());
+    True(!invalid.GetProperty("ok").GetBoolean());
+    Equal("invalid_request", invalid.GetProperty("error").GetProperty("code").GetString());
+
+    JsonElement missing = Ask("{\"id\":\"no-op\",\"method\":\"command\",\"command\":{\"type\":\"startFocus\",\"minutes\":30}}");
+    Equal("no-op", missing.GetProperty("id").GetString());
+    True(!missing.GetProperty("ok").GetBoolean());
+
+    JsonElement notObject = Ask("[1,2]");
+    Equal(JsonValueKind.Null, notObject.GetProperty("id").ValueKind);
+    True(!notObject.GetProperty("ok").GetBoolean());
+
+    JsonElement start = Ask("{\"id\":\"start\",\"method\":\"command\",\"operationId\":\"start-1\",\"command\":{\"type\":\"startFocus\",\"minutes\":30}}");
+    True(start.GetProperty("result").GetProperty("success").GetBoolean());
+
+    // The discriminator may come last, and a rejected purchase is still a valid request.
+    JsonElement locked = Ask("{\"id\":\"buy\",\"method\":\"command\",\"operationId\":\"buy-1\",\"command\":{\"catalogId\":\"home_tin_shack\",\"districtId\":1,\"lot\":0,\"type\":\"purchaseBuilding\"}}");
+    True(locked.GetProperty("ok").GetBoolean());
+    True(!locked.GetProperty("result").GetProperty("success").GetBoolean());
+    Equal("item_locked", locked.GetProperty("result").GetProperty("code").GetString());
+
+    JsonElement ledger = Ask("{\"id\":\"ledger\",\"method\":\"history\",\"limit\":1}");
+    Equal(1, ledger.GetProperty("result").GetArrayLength());
+    Equal("focus_started", ledger.GetProperty("result")[0].GetProperty("eventType").GetString());
+}
+
+static World SecondDistrict(string seed, out DateTimeOffset activated)
+{
+    var world = new World(seed);
+    try
+    {
+        for (int attempt = 0; attempt < 4; attempt++)
+            world.Earn(60);
+        for (int attempt = 0; attempt < 13; attempt++)
+            world.Earn(30);
+        world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0));
+        world.Ok(new OpenDistrict(2));
+        world.Ok(new PurchaseBuilding("home_tin_shack", 2, 0));
+        activated = world.Clock.UtcNow;
+        world.Ok(new PurchaseBuilding("home_tin_shack", 2, 1));
+        world.Ok(new BuyUtilityPack(2));
+        return world;
+    }
+    catch
+    {
+        world.Dispose();
+        throw;
+    }
+}
+
+static void Budgets()
+{
+    (int[][] Week, bool Brick, Coins Day7, Coins Day14, Coins Day28)[] models =
+    [
+        ([[30], [], [30], [], [30], [], []], false, new(), new(1), new(2)),
+        ([[30], [30], [30], [30], [30], [], []], false, new(2), new(5), new(10)),
+        ([[60], [], [60], [], [60], [], []], true, new(Silver: 1), new(Silver: 3), new(1, 6)),
+        ([[30], [60], [30], [], [30], [], []], false, new(Silver: 1), new(1, 2), new(2, 4)),
+        ([[30, 180], [30], [], [30], [], [30], []], false, new(1, 0, 1), new(3, 0, 2), new(6, 0, 4))
+    ];
+
+    foreach (var model in models)
+    {
+        using var world = new World();
+        DateTimeOffset dayOne = world.Clock.UtcNow.AddHours(5);
+        for (int day = 1; day <= 28; day++)
+        {
+            DateTimeOffset deadline = dayOne.AddDays(day - 1);
+            int[] sessions = model.Week[(day - 1) % 7];
+            world.Clock.GoTo(deadline.AddMinutes(-sessions.Sum()));
+            foreach (int minutes in sessions)
+                world.Earn(minutes);
+            if (day == 1)
+                world.Ok(new PurchaseBuilding(model.Brick ? "home_brick" : "home_tin_shack", 1, 0));
+            if (day > 1 && (day - 1) % 3 == 0)
+            {
+                DateTimeOffset until = world.District(1).ReserveUntil!.Value;
+                Equal(deadline, until);
+                if (world.Snapshot().Wallet.Copper == 0)
+                    world.Ok(new ConvertCoins(Currency.Silver, Currency.Copper, 1));
+                world.Ok(new BuyUtilityPack(1));
+            }
+            if (day == 7)
+                Equal(model.Day7, world.Snapshot().Wallet);
+            if (day == 14)
+                Equal(model.Day14, world.Snapshot().Wallet);
+            if (day == 28)
+                Equal(model.Day28, world.Snapshot().Wallet);
+        }
+        True(world.District(1).HasPower);
+    }
+}
+
+static void EraProgression()
+{
+    using var world = new World(unified: true);
+    Equal(1, world.Snapshot().Districts.Count);
+    Equal(Era.Primitive, world.Snapshot().World!.Era);
+    Equal("plot_not_owned", world.Engine.Execute(new PurchaseBuilding("camp_shelter", 1, 0)).Code);
+    Equal("era_locked", world.Engine.Execute(new PurchaseBuilding("future_spire", 1, 0)).Code);
+    Equal("plot_unavailable", world.Engine.Execute(new BuyLand(1)).Code);
+    Equal("era_requirements", world.Engine.Execute(new AdvanceEra()).Code);
+    for (int i = 0; i < 240; i++)
+        world.Earn(30);
+    for (int i = 0; i < 90; i++)
+        world.Earn(60);
+    for (int i = 0; i < 12; i++)
+        world.Earn(180);
+
+    int plot = 0;
+    foreach (EraRule era in WorldRules.Eras.SkipLast(1))
+    {
+        foreach (EraRequirement requirement in era.Requirements)
+        {
+            for (int count = 0; count < requirement.Count; count++)
+            {
+                CatalogItem item = WorldRules.Profile(requirement.CatalogId)!.Building;
+                int start = plot;
+                for (int i = 0; i < item.Lots; i++)
+                    world.Ok(new BuyLand(plot++));
+                world.Ok(new PurchaseBuilding(item.Id, 1, start));
+            }
+        }
+        Coins wallet = world.Snapshot().Wallet;
+        string key = $"advance-era-{era.Era}";
+        world.Ok(new AdvanceEra(), key);
+        world.Ok(new AdvanceEra(), key);
+        Equal(wallet - era.AdvancePrice, world.Snapshot().Wallet);
+        Equal(era.Era + 1, world.Snapshot().World!.Era);
+    }
+    world.Reopen();
+    Equal(Era.Future, world.Snapshot().World!.Era);
+    Equal(plot, world.Snapshot().World!.OwnedPlots);
+    Equal("final_era", world.Engine.Execute(new AdvanceEra()).Code);
+}
+
+static void ResidentRecruitment()
+{
+    using var world = new World(unified: true);
+    Equal(0, world.Snapshot().World!.Population);
+    Equal(0, world.Snapshot().World!.ResidentCapacity);
+    Equal("invalid_amount", world.Engine.Execute(new RecruitResidents(0)).Code);
+    Equal("resident_capacity", world.Engine.Execute(new RecruitResidents()).Code);
+    world.Earn(30);
+    world.Earn(30);
+    world.Ok(new BuyLand(0));
+    string hearth = world.Ok(new PurchaseBuilding("camp_hearth", 1, 0)).EntityId!;
+    Equal(1, world.Snapshot().World!.ResidentCapacity);
+    Equal(0, world.Snapshot().World!.Population);
+    Equal<DateTimeOffset?>(null, world.Snapshot().NextNoticeAt);
+    Equal("insufficient_coins", world.Engine.Execute(new RecruitResidents()).Code);
+    Equal("resident_capacity", world.Engine.Execute(new RecruitResidents(int.MaxValue)).Code);
+
+    world.Earn(30);
+    world.Ok(new RecruitResidents(), "first-resident");
+    world.Ok(new RecruitResidents(), "first-resident");
+    Equal(1, world.Snapshot().World!.Population);
+    Equal(1, world.Snapshot().World!.Residents.Count);
+    Equal(hearth, world.Snapshot().World!.Residents[0].HomeBuildingId);
+    Equal(default(Coins), world.Snapshot().Wallet);
+    True(world.Snapshot().NextNoticeAt is not null);
+    Equal("resident_capacity", world.Engine.Execute(new RecruitResidents()).Code);
+
+    for (int i = 0; i < 3; i++)
+        world.Earn(30);
+    world.Ok(new BuyLand(1));
+    string home = world.Ok(new PurchaseBuilding("camp_shelter", 1, 1)).EntityId!;
+    Equal(1, world.Snapshot().World!.Population);
+    Equal(3, world.Snapshot().World!.ResidentCapacity);
+    world.Ok(new RecruitResidents());
+    world.Reopen();
+    Equal(2, world.Snapshot().World!.Population);
+    Equal(2, world.Snapshot().World!.Residents.Count);
+    world.Ok(new DemolishBuilding(home));
+    Equal(1, world.Snapshot().World!.ResidentCapacity);
+    Equal(0, world.Snapshot().World!.FreeResidentSlots);
+    world.Ok(new DemolishBuilding(hearth));
+    Equal(0, world.Snapshot().World!.ResidentCapacity);
+    Equal(2, world.Snapshot().World!.Population);
+    True(world.Snapshot().World!.Residents.All(resident => resident.HomeBuildingId is null));
+}
+
+static void ResidentMigration()
+{
+    using var world = new World(unified: true);
+    for (int i = 0; i < 3; i++)
+        world.Earn(30);
+    world.Ok(new BuyLand(0));
+    world.Ok(new PurchaseBuilding("camp_shelter", 1, 0));
+    Coins wallet = world.Snapshot().Wallet;
+    world.Engine.Dispose();
+
+    RewriteOldSave(2, null);
+    world.Reopen();
+    Equal(wallet, world.Snapshot().Wallet);
+    Equal(1, world.Snapshot().World!.Population);
+    Equal(2, world.Snapshot().World!.ResidentCapacity);
+    Equal(1, world.Snapshot().World!.CivilianLosses);
+    world.Ok(new RecruitResidents(), "prior-recruitment");
+    world.Reopen();
+    Equal(2, world.Snapshot().World!.Population);
+    Equal(1, world.Snapshot().World!.CivilianLosses);
+    Equal(wallet - new Coins(1), world.Snapshot().Wallet);
+
+    world.Engine.Dispose();
+    RewriteOldSave(3, 2);
+    world.Reopen();
+    world.Ok(new RecruitResidents(), "prior-recruitment");
+    Equal(2, world.Snapshot().World!.Population);
+    Equal(2, world.Snapshot().World!.ResidentCounts["camp_gatherer"]);
+    Equal(wallet - new Coins(1), world.Snapshot().Wallet);
+
+    void RewriteOldSave(int version, int? population)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = world.Options.DatabasePath, Pooling = false }.ToString());
+        db.Open();
+        using SqliteCommand query = db.CreateCommand();
+        query.CommandText = "SELECT payload FROM city_state WHERE id = 1";
+        JsonObject saved = JsonNode.Parse((string)query.ExecuteScalar()!)!.AsObject();
+        saved["rulesVersion"] = version;
+        JsonObject oldWorld = saved["world"]!.AsObject();
+        oldWorld.Remove("residents");
+        oldWorld.Remove("nextResidentId");
+        if (population is not null)
+            oldWorld["population"] = population.Value;
+        oldWorld["civilianLosses"] = 1;
+        query.CommandText = "UPDATE city_state SET payload = $state WHERE id = 1";
+        query.Parameters.AddWithValue("$state", saved.ToJsonString());
+        Equal(1, query.ExecuteNonQuery());
+    }
+}
+
+static void ResidentTypesAndSocialLife()
+{
+    using var world = new World(unified: true);
+    for (int i = 0; i < 13; i++)
+        world.Earn(30);
+    for (int i = 0; i < 3; i++)
+        world.Ok(new BuyLand(i));
+    world.Ok(new PurchaseBuilding("camp_shelter", 1, 0));
+    world.Ok(new PurchaseBuilding("camp_hearth", 1, 1));
+    world.Ok(new PurchaseBuilding("camp_watch", 1, 2));
+    Equal("resident_kind_unavailable", world.Engine.Execute(new RecruitResidents(1, "stone_carver")).Code);
+    Coins before = world.Snapshot().Wallet;
+    world.Ok(new RecruitResidents(1, "camp_tracker"), "buy-tracker");
+    world.Ok(new RecruitResidents(1, "camp_tracker"), "buy-tracker");
+    world.Ok(new RecruitResidents());
+    Equal(before - new Coins(3), world.Snapshot().Wallet);
+    world.Ok(new AdvanceEra());
+    world.Ok(new RecruitResidents());
+    world.Reopen();
+    WorldView city = world.Snapshot().World!;
+    Equal(3, city.Population);
+    Equal("camp_tracker", city.Residents[0].KindId);
+    Equal("camp_gatherer", city.Residents[1].KindId);
+    Equal(1, city.ResidentCounts["stone_forager"]);
+    var motions = new HashSet<ResidentActivity>();
+    for (int i = 0; i < 18; i++)
+    {
+        DateTimeOffset at = city.ObservedAt.AddSeconds(i);
+        ResidentPose a = city.Residents[0].PoseAt(at);
+        ResidentPose b = city.Residents[1].PoseAt(at);
+        motions.Add(a.Activity);
+        if (a.Activity == ResidentActivity.Talking)
+        {
+            Equal(ResidentActivity.Talking, b.Activity);
+            True(a.Position < b.Position && a.FacingRight && !b.FacingRight);
+        }
+    }
+    True(motions.SetEquals(Enum.GetValues<ResidentActivity>()));
+}
+
+static void UpgradeInPlace()
+{
+    using var world = new World(unified: true);
+    for (int i = 0; i < 18; i++)
+        world.Earn(30);
+    world.Earn(60);
+    for (int plot = 0; plot < 4; plot++)
+        world.Ok(new BuyLand(plot));
+    string shelter = world.Ok(new PurchaseBuilding("camp_shelter", 1, 0)).EntityId!;
+    world.Ok(new PurchaseBuilding("camp_hearth", 1, 1));
+    string watch = world.Ok(new PurchaseBuilding("camp_watch", 1, 2)).EntityId!;
+    string blocking = world.Ok(new PurchaseBuilding("camp_cave", 1, 3)).EntityId!;
+    Equal("upgrade_unavailable", world.Engine.Execute(new UpgradeBuilding(shelter, "stone_home")).Code);
+    world.Ok(new AdvanceEra());
+    Equal("upgrade_unavailable", world.Engine.Execute(new UpgradeBuilding(shelter, "stone_store")).Code);
+    Coins wallet = world.Snapshot().Wallet;
+    Equal("lot_occupied", world.Engine.Execute(new UpgradeBuilding(watch, "stone_mammoth")).Code);
+    Equal(wallet, world.Snapshot().Wallet);
+    world.Ok(new DemolishBuilding(blocking));
+    var command = new UpgradeBuilding(watch, "stone_mammoth");
+    Equal(watch, world.Engine.Execute(command, "upgrade-watch").EntityId);
+    Equal(watch, world.Engine.Execute(command, "upgrade-watch").EntityId);
+    world.Reopen();
+    BuildingView upgraded = world.Building(1, watch);
+    Equal("stone_mammoth", upgraded.CatalogId);
+    Equal(2, upgraded.Lot);
+    Equal(2, upgraded.Lots);
+    Equal(wallet - new Coins(3, 1), world.Snapshot().Wallet);
+}
+
+static void UnifiedRaid()
+{
+    using var world = new World(unified: true);
+    for (int i = 0; i < 13; i++)
+        world.Earn(30);
+    for (int i = 0; i < 5; i++)
+    {
+        world.Ok(new BuyLand(i));
+        world.Ok(new PurchaseBuilding("camp_shelter", 1, i));
+    }
+    world.Ok(new RecruitResidents(3));
+    world.Clock.GoTo(world.Snapshot().NextNoticeAt!.Value);
+    WorldEventView warning = world.Snapshot().World!.Event!;
+    Equal(WorldEventStage.Warning, warning.Stage);
+    Equal(WorldRules.Events.Single(rule => rule.Id == warning.Id).Warning, warning.StartsAt - warning.WarnedAt);
+    world.Clock.GoTo(warning.StartsAt.AddMinutes(20));
+    WorldEventView action = world.Snapshot().World!.Event!;
+    Equal(WorldEventStage.Active, action.Stage);
+    True(action.Units.Any(unit => unit.Hostile));
+    True(action.Units.Any(unit => unit.Kind == WorldUnitKind.Civilian));
+    world.Clock.GoTo(warning.FirstDamageAt.AddSeconds(-1));
+    world.Reopen();
+    True(world.District(1).Buildings.All(building => building.Condition == Condition.Intact));
+    world.Clock.GoTo(warning.FirstDamageAt);
+    True(world.District(1).Buildings.Any(building => building.Condition == Condition.Damaged));
+    world.Clock.GoTo(warning.FirstDamageAt + warning.Timing.DamageInterval - TimeSpan.FromSeconds(1));
+    True(world.District(1).Buildings.All(building => building.Condition is Condition.Intact or Condition.Damaged));
+    world.Clock.GoTo(warning.StartsAt.AddHours(4).AddSeconds(-1));
+    True(world.District(1).Buildings.All(building => building.Condition != Condition.Ruined));
+    world.Clock.GoTo(warning.RetreatAt.AddMinutes(1));
+    world.Reopen();
+    WorldEventView result = world.Snapshot().World!.LastEvent!;
+    Equal(WorldEventStage.Resolved, result.Stage);
+    Equal(3 - result.CivilianLosses, world.Snapshot().World!.Population);
+    True(result.BuildingsHit > 0);
+    True(result.BuildingsHit <= WorldRules.Events.Single(rule => rule.Id == warning.Id).MaximumBuildings);
+    True(world.District(1).Buildings.Any(building => building.Condition is Condition.Severe or Condition.Ruined));
+    world.Reopen();
+    Equal(1, world.Engine.GetHistory().Count(entry => entry.EventType == "world_event_ended"));
+    Equal("drill_unavailable", world.Engine.Execute(new StartWorldDrill("era_0_minor")).Code);
+}
+
+static void ResponseTime()
+{
+    using var world = new World("pito-power-0", unified: true);
+    for (int i = 0; i < 5; i++)
+        world.Earn(30);
+    world.Ok(new BuyLand(0));
+    world.Ok(new PurchaseBuilding("camp_shelter", 1, 0));
+    world.Ok(new RecruitResidents());
+    world.Clock.GoTo(world.Snapshot().NextNoticeAt!.Value);
+    WorldEventView warning = world.Snapshot().World!.Event!;
+    Equal(Severity.Critical, warning.Severity);
+    Equal(TimeSpan.FromHours(24), warning.StartsAt - warning.WarnedAt);
+    world.Clock.GoTo(warning.StartsAt);
+    Equal(WorldEventStage.Active, world.Snapshot().World!.Event!.Stage);
+    world.Earn(180);
+    Equal(1L, world.Snapshot().Wallet.Gold);
+    True(world.District(1).Buildings.All(building => building.Condition != Condition.Ruined));
+    world.Ok(new BuyLand(1));
+    world.Ok(new PurchaseBuilding("camp_watch", 1, 1));
+    world.Ok(new ConvertCoins(Currency.Gold, Currency.Silver, 1));
+    world.Ok(new ConvertCoins(Currency.Silver, Currency.Copper, 1));
+    world.Ok(new BuySupplies(1));
+    world.Clock.Pass(warning.Timing.Step);
+    WorldEventView nextStep = world.Snapshot().World!.Event!;
+    True(nextStep.Units.Any(unit => unit.Kind == WorldUnitKind.Scout));
+    Equal(0, world.District(1).Supplies);
+    True(world.District(1).Buildings.All(building => building.Condition != Condition.Ruined));
+    world.Ok(new RecruitResidents());
+    True(world.Snapshot().World!.Event!.Units.Any(unit => unit.Kind == WorldUnitKind.Civilian &&
+        nextStep.Units.All(previous => previous.Id != unit.Id)));
+}
+
+static void DrillControls()
+{
+    Condition[] stages = [Condition.Intact, Condition.Damaged, Condition.Severe, Condition.Critical, Condition.Ruined];
+    for (int i = 1; i < stages.Length; i++)
+    {
+        Equal(stages[i], WorldRules.Damage(stages[i - 1]));
+        Equal(stages[i - 1], WorldRules.Repair(stages[i]));
+    }
+    using var world = new World(unified: true, drills: true, controls: true);
+    world.Earn(30);
+    world.Earn(30);
+    world.Earn(30);
+    world.Ok(new BuyLand(0));
+    string buildingId = world.Ok(new PurchaseBuilding("camp_shelter", 1, 0)).EntityId!;
+    world.Ok(new RecruitResidents());
+    int lastHistory = world.Engine.GetHistory().Count;
+    foreach (string scenario in new[] { "minor", "major", "critical", "riot" })
+    {
+        DateTimeOffset wallTime = world.Clock.UtcNow;
+        world.Ok(new StartWorldDrill($"era_0_{scenario}"));
+        WorldEventView before = world.Snapshot().World!.Event!;
+        Equal(TimeSpan.FromSeconds(6), before.StartsAt - before.WarnedAt);
+        world.Ok(new AdvanceWorldDrill(DrillCheckpoint.Combat));
+        Equal(WorldEventStage.Active, world.Snapshot().World!.Event!.Stage);
+        world.Ok(new AdvanceWorldDrill(DrillCheckpoint.Outcome));
+        WorldEventView outcome = world.Snapshot().World!.LastEvent!;
+        True(outcome.Drill);
+        Equal(WorldEventStage.Resolved, outcome.Stage);
+        Equal(wallTime, world.Snapshot().Now);
+        world.Ok(new EndWorldDrill());
+        Equal(Condition.Intact, world.Building(1, buildingId).Condition);
+    }
+    world.Ok(new StartWorldDrill("era_6_critical"));
+    world.Ok(new AdvanceWorldDrill(DrillCheckpoint.Combat));
+    True(world.Snapshot().World!.Event!.Units.Any(unit => unit is { Hostile: true, Kind: WorldUnitKind.Alien }));
+    world.Ok(new EndWorldDrill());
+    Equal(lastHistory, world.Engine.GetHistory().Count);
+}
+
+static void UpgradeOldRaidTiming()
+{
+    using var world = new World(unified: true);
+    world.Earn(30);
+    world.Earn(30);
+    world.Earn(30);
+    world.Ok(new BuyLand(0));
+    string id = world.Ok(new PurchaseBuilding("camp_shelter", 1, 0)).EntityId!;
+    world.Ok(new RecruitResidents());
+    world.Clock.GoTo(world.Snapshot().NextNoticeAt!.Value);
+    WorldEventView warning = world.Snapshot().World!.Event!;
+    world.Clock.GoTo(warning.StartsAt);
+    world.Snapshot();
+    world.Engine.Dispose();
+
+    // Pretend the recorded combat was last written by the old second-based engine.
+    var settings = new SqliteConnectionStringBuilder { DataSource = world.Options.DatabasePath, Pooling = false };
+    using (var db = new SqliteConnection(settings.ToString()))
+    {
+        db.Open();
+        using SqliteCommand query = db.CreateCommand();
+        query.CommandText = "SELECT payload FROM city_state WHERE id = 1";
+        JsonNode state = JsonNode.Parse((string)query.ExecuteScalar()!)!;
+        JsonObject episode = state["world"]!["event"]!.AsObject();
+        episode.Remove("timingRevision");
+        episode["tick"] = 9;
+        episode["buildingsHit"] = new JsonArray(JsonValue.Create(id));
+        state["districts"]![0]!["buildings"]![0]!["condition"] = "damaged";
+        query.CommandText = "UPDATE city_state SET payload = $data WHERE id = 1";
+        query.Parameters.AddWithValue("$data", state.ToJsonString());
+        Equal(1, query.ExecuteNonQuery());
+    }
+
+    world.Clock.Pass(TimeSpan.FromHours(12));
+    world.Reopen();
+    WorldEventView moved = world.Snapshot().World!.Event!;
+    Equal(WorldEventStage.Warning, moved.Stage);
+    Equal(world.Clock.UtcNow, moved.WarnedAt);
+    Equal(warning.StartsAt - warning.WarnedAt, moved.StartsAt - moved.WarnedAt);
+    Equal(Condition.Damaged, world.Building(1, id).Condition);
+    Equal(1, moved.BuildingsHit);
+    world.Reopen();
+    Equal(moved.StartsAt, world.Snapshot().World!.Event!.StartsAt);
+    Equal(1, world.Engine.GetHistory().Count(entry => entry.EventType == "world_event_rescheduled"));
+}
+
+static void RiotWarning()
+{
+    static void BuildTown(World world)
+    {
+        for (int i = 0; i < 20; i++)
+            world.Earn(30);
+        for (int i = 0; i < 8; i++)
+        {
+            world.Ok(new BuyLand(i));
+            world.Ok(new PurchaseBuilding(i % 2 == 0 ? "camp_watch" : "camp_shelter", 1, i));
+        }
+        world.Ok(new RecruitResidents(2));
+        world.Ok(new BuySupplies(1, 2));
+        world.Earn(30);
+        world.Earn(30);
+    }
+
+    using var world = new World("pito-power-4", unified: true);
+    BuildTown(world);
+    DateTimeOffset expiry = world.District(1).ReserveUntil!.Value;
+    world.Clock.GoTo(expiry);
+    Equal(false, world.District(1).HasPower);
+    world.Clock.GoTo(expiry + WorldRules.OutageWarning);
+    WorldEventView warning = world.Snapshot().World!.Event!;
+    Equal(WorldEventKind.Riot, warning.Kind);
+    Equal(expiry + WorldRules.OutageToRiot, warning.StartsAt);
+    Equal(TimeSpan.FromMinutes(45), warning.StartsAt - warning.WarnedAt);
+    Equal(2L, world.Snapshot().Wallet.Copper);
+    Equal("insufficient_coins", world.Engine.Execute(new BuyUtilityPack(1)).Code);
+    world.Earn(30);
+    world.Ok(new BuyUtilityPack(1));
+    Equal(0L, world.Snapshot().Wallet.Copper);
+    True(world.District(1).HasPower);
+    Equal<WorldEventView?>(null, world.Snapshot().World!.Event);
+    True(world.Engine.GetHistory().Any(entry => entry.EventType == "world_event_averted"));
+
+    using var unprotected = new World("pito-power-4", unified: true);
+    BuildTown(unprotected);
+    DateTimeOffset blackout = unprotected.District(1).ReserveUntil!.Value;
+    unprotected.Clock.GoTo(blackout);
+    foreach (BuildingView post in unprotected.District(1).Buildings.Where(building => building.CatalogId == "camp_watch"))
+        unprotected.Ok(new DemolishBuilding(post.Id));
+    var conditions = unprotected.District(1).Buildings.ToDictionary(building => building.Id, building => building.Condition);
+    unprotected.Clock.GoTo(blackout.AddHours(2).AddSeconds(-1));
+    True(unprotected.District(1).Buildings.All(building => building.Condition == conditions[building.Id]));
+    unprotected.Clock.GoTo(blackout.AddHours(2));
+    True(unprotected.District(1).Buildings.Any(building => building.Condition != conditions[building.Id]));
+    unprotected.Clock.GoTo(blackout.AddHours(4).AddSeconds(-1));
+    True(unprotected.District(1).Buildings.All(building => building.Condition != Condition.Ruined || conditions[building.Id] == Condition.Ruined));
+    unprotected.Clock.GoTo(blackout.AddHours(4));
+    True(unprotected.District(1).Buildings.Any(building => building.Condition == Condition.Ruined && conditions[building.Id] != Condition.Ruined));
+}
+
+static void ModernResponse()
+{
+    using var world = new World(controls: true);
+    for (int i = 0; i < 18; i++)
+        world.Earn(30);
+    for (int i = 0; i < 6; i++)
+        world.Earn(60);
+    for (int i = 0; i < 2; i++)
+        world.Earn(180);
+    world.Ok(new PurchaseBuilding("tower_residential", 1, 0));
+    world.ReopenUnified();
+    for (int plot = world.Snapshot().World!.OwnedPlots; plot < 10; plot++)
+        world.Ok(new BuyLand(plot));
+    world.Ok(new PurchaseBuilding("modern_police", 1, 4));
+    world.Ok(new PurchaseBuilding("modern_command", 1, 7));
+    world.Ok(new StartWorldDrill("era_5_major"));
+    world.Clock.GoTo(world.Snapshot().World!.Event!.StartsAt);
+    WorldEventView first = world.Snapshot().World!.Event!;
+    True(first.Units.Where(unit => unit.Hostile).All(unit => unit.Kind == WorldUnitKind.ArmedCrew));
+    WorldUnitView car = first.Units.Single(unit => unit.Kind == WorldUnitKind.PoliceCar);
+    True(first.Units.Any(unit => unit.Kind == WorldUnitKind.Helicopter));
+    True(first.Units.All(unit => unit.Kind != WorldUnitKind.Patrol));
+
+    bool carMoved = false, carArrived = false, officersFired = false, helicopterFired = false;
+    for (int i = 0; i < 12; i++)
+    {
+        world.Clock.Pass(TimeSpan.FromSeconds(1));
+        WorldView city = world.Snapshot().World!;
+        WorldEventView episode = city.Event ?? city.LastEvent!;
+        WorldUnitView current = episode.Units.Single(unit => unit.Id == car.Id);
+        carMoved |= current.Position != car.Position;
+        carArrived |= current.Action == WorldUnitAction.Deploying;
+        WorldUnitView[] officers = episode.Units.Where(unit => unit.Kind == WorldUnitKind.Patrol).ToArray();
+        if (officers.Length > 0)
+        {
+            True(carArrived);
+            Equal(2, officers.Length);
+            True(officers.Any(officer => officer.Position != current.Position));
+        }
+        True(current.TargetPosition is null);
+        officersFired |= officers.Any(officer => officer.TargetPosition is not null);
+        helicopterFired |= episode.Units.Any(unit => unit.Kind == WorldUnitKind.Helicopter && unit.TargetPosition is not null);
+    }
+    Equal((true, true, true, true), (carMoved, carArrived, officersFired, helicopterFired));
+    world.Ok(new EndWorldDrill());
+    foreach (var (id, kind) in new[]
+    {
+        ("era_3_critical", WorldUnitKind.SiegeRam), ("era_4_minor", WorldUnitKind.SteamEngine),
+        ("era_6_minor", WorldUnitKind.Drone), ("era_6_critical", WorldUnitKind.Alien)
+    })
+    {
+        world.Ok(new StartWorldDrill(id));
+        world.Ok(new AdvanceWorldDrill(DrillCheckpoint.Combat));
+        True(world.Snapshot().World!.Event!.Units.Any(unit => unit.Hostile && unit.Kind == kind));
+        world.Ok(new EndWorldDrill());
+    }
+}
+
+static void MigrationAndRiot()
+{
+    using var world = new World();
+    world.Earn(180);
+    string id = world.Ok(new PurchaseBuilding("tower_residential", 1, 0)).EntityId!;
+    Coins wallet = world.Snapshot().Wallet;
+    world.ReopenUnified();
+    CitySnapshot before = world.Snapshot();
+    Equal(Era.Modern, before.World!.Era);
+    Equal(1, before.Districts.Count);
+    Equal(wallet, before.Wallet);
+    True(File.Exists(world.Options.DatabasePath + ".classic"));
+    True(before.Districts[0].Buildings.Any(building => building.Id == id));
+    True(before.Blueprints.Any(blueprint => blueprint.PlacedBuildingId == id));
+    world.Ok(new StartWorldDrill("era_5_riot"));
+    Equal("drill_controls_unavailable", world.Engine.Execute(new AdvanceWorldDrill(DrillCheckpoint.Combat)).Code);
+    Equal(false, world.District(1).HasPower);
+    WorldView warned = world.Snapshot().World!;
+    DateTimeOffset begins = warned.Event!.StartsAt;
+    world.Clock.GoTo(begins);
+    WorldEventView active = world.Snapshot().World!.Event!;
+    True(active.Units.Any(unit => unit.Kind == WorldUnitKind.Rioter));
+    True(active.Units.Any(unit => unit.Kind == WorldUnitKind.Vehicle));
+    foreach (WorldUnitView rioter in active.Units.Where(unit => unit.Kind == WorldUnitKind.Rioter))
+    {
+        WorldResidentView existing = warned.Residents.Single(resident => resident.Id == rioter.Id);
+        Equal(existing.At(begins).Position, rioter.Position);
+        Equal(existing.At(begins).FacingRight, rioter.FacingRight);
+        Equal(id, rioter.TargetBuildingId);
+    }
+    world.Clock.Pass(TimeSpan.FromSeconds(1));
+    Equal(0, world.Snapshot().World!.Event!.BuildingsHit);
+    world.Clock.Pass(TimeSpan.FromSeconds(50));
+    WorldEventView result = world.Snapshot().World!.LastEvent!;
+    True(result.Drill && result.VehiclesHit > 0 && result.BuildingsHit > 0);
+    world.Ok(new EndWorldDrill());
+    Equal(wallet, world.Snapshot().Wallet);
+    Equal(Condition.Intact, world.Building(1, id).Condition);
+    Equal(0, world.Snapshot().World!.DamagedVehicles);
+    True(world.District(1).HasPower);
+}
+
+static void Equal<T>(T expected, T actual)
+{
+    if (!EqualityComparer<T>.Default.Equals(expected, actual))
+        throw new Exception($"Expected '{expected}', got '{actual}'.");
+}
+
+static void True(bool condition)
+{
+    if (!condition)
+        throw new Exception("Expected a true condition.");
+}
+
+internal sealed class FakeClock : IGameClock
+{
+    public DateTimeOffset UtcNow { get; set; } = new(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
+    public TimeSpan AwakeTime { get; private set; }
+
+    public void Pass(TimeSpan time, bool awake = true)
+    {
+        UtcNow += time;
+        if (awake)
+            AwakeTime += time;
+    }
+
+    public void GoTo(DateTimeOffset time)
+    {
+        if (time < UtcNow)
+            throw new InvalidOperationException("Test attempted to move backwards.");
+        UtcNow = time;
+    }
+}
+
+internal sealed class World : IDisposable
+{
+    private readonly Func<bool>? focusActivity;
+    public FakeClock Clock { get; } = new();
+    public EngineOptions Options { get; private set; }
+    public PitoRealmEngine Engine { get; private set; }
+
+    public World(string seed = "pito-demo", bool unified = false, bool drills = false, bool controls = false,
+        Func<bool>? focusActivity = null)
+    {
+        this.focusActivity = focusActivity;
+        Options = new(Path.Combine(Path.GetTempPath(), $"PitoRealm-scenario-{Guid.NewGuid():N}.db"), seed,
+            Unified: unified, EnableDrills: drills, EnableDrillControls: controls);
+        Engine = new(Options, Clock, focusActivity);
+    }
+
+    public void Reopen()
+    {
+        Engine.Dispose();
+        Engine = new(Options, Clock, focusActivity);
+    }
+
+    public void ReopenUnified()
+    {
+        Options = Options with { Unified = true, EnableDrills = true };
+        Reopen();
+    }
+
+    public void ReopenForStudy(bool simulateVersionOne = false)
+    {
+        Engine.Dispose();
+        if (simulateVersionOne)
+        {
+            using var database = new SqliteConnection($"Data Source={Options.DatabasePath};Pooling=False");
+            database.Open();
+            using SqliteCommand command = database.CreateCommand();
+            command.CommandText = "DROP TABLE study_session; PRAGMA user_version = 1;";
+            command.ExecuteNonQuery();
+        }
+        Options = Options with { EnableStudyTracking = true };
+        Engine = new(Options, Clock, focusActivity);
+    }
+
+    public CitySnapshot Snapshot() => Engine.GetSnapshot();
+    public DistrictView District(int id) => Snapshot().Districts.Single(district => district.Id == id);
+    public BuildingView Building(int district, string id) => District(district).Buildings.Single(building => building.Id == id);
+
+    public CommandResult Ok(GameCommand command, string? id = null)
+    {
+        CommandResult result = Engine.Execute(command, id);
+        if (!result.Success)
+            throw new Exception($"{command} failed with {result.Code}.");
+        return result;
+    }
+
+    public void Earn(int minutes)
+    {
+        Ok(new StartFocus(minutes));
+        Clock.Pass(TimeSpan.FromMinutes(minutes));
+        if (Snapshot().LastFocus is not { Status: FocusStatus.Completed } session || session.TargetMinutes != minutes)
+            throw new Exception($"The {minutes} minute focus session did not complete.");
+    }
+
+    public void Dispose()
+    {
+        Engine.Dispose();
+        foreach (string suffix in new[] { "", "-shm", "-wal", ".lock", ".classic" })
+            File.Delete(Options.DatabasePath + suffix);
+    }
+}

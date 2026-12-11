@@ -1,0 +1,369 @@
+using System.Text.Json;
+
+namespace PitoRealm.Core;
+
+public sealed class PitoRealmEngine : IDisposable
+{
+    private readonly object gate = new();
+    private readonly IGameClock clock;
+    private readonly Func<bool>? focusActivity;
+    private readonly SqliteStore store;
+    private readonly bool enableDrills;
+    private readonly bool enableDrillControls;
+    private DateTimeOffset observedUtc;
+    private StudyTimerDay? studyTimerDay;
+    private FocusStudyDay? focusStudyDay;
+    private GameState? drill;
+    private TimeSpan drillOffset;
+    private int backgroundRunning;
+    private bool disposed;
+
+    public PitoRealmEngine(EngineOptions options, IGameClock? clock = null, Func<bool>? focusActivity = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.DatabasePath);
+        this.clock = clock ?? new SystemGameClock();
+        this.focusActivity = focusActivity;
+        enableDrills = options.EnableDrills;
+        enableDrillControls = options.EnableDrillControls;
+        observedUtc = this.clock.UtcNow.ToUniversalTime();
+        store = new(options.DatabasePath);
+        try
+        {
+            if (options.Unified)
+                store.ArchiveClassic();
+            store.Transaction(changes =>
+            {
+                DateTimeOffset now = ReadUtc(changes.State);
+                if (options.Unified && changes.State.World is null)
+                    WorldCity.Upgrade(changes, now);
+                else if (changes.State.RulesVersion is WorldRules.PopulationlessVersion or WorldRules.PopulationCountVersion)
+                    WorldCity.MigratePopulation(changes);
+                Simulation.Advance(changes, now);
+                if (changes.State.Focus is { } abandoned)
+                    CityCommands.FinishFocus(changes, abandoned, FocusStatus.Interrupted, now, abandoned.ElapsedTicks);
+                if (options.EnableStudyTracking && changes.State.Study is null)
+                    StudyTracking.Initialize(changes, options.ImportStudyHistory);
+                return true;
+            }, () => GameState.Create(options.Seed ?? Guid.NewGuid().ToString("N"), observedUtc));
+        }
+        catch
+        {
+            store.Dispose();
+            throw;
+        }
+    }
+
+    public CitySnapshot GetSnapshot(bool interaction = false)
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            StudyTimerDay? timerDay = studyTimerDay;
+            FocusStudyDay? trackedDay = focusStudyDay;
+            CitySnapshot result = store.Transaction(changes =>
+            {
+                DateTimeOffset now = ReadUtc(changes.State);
+                long awake = clock.AwakeTime.Ticks;
+                bool completed = AdvanceFocusAndCity(changes, now, awake, ref trackedDay);
+                if (interaction || completed)
+                    Simulation.MaybeWarn(changes, now);
+                StudyTimerProgress? timerProgress = null;
+                if (changes.State.Study is { } study)
+                {
+                    DateOnly today = StudyRules.LocalDay(now);
+                    if (timerDay?.Revision != study.Revision || timerDay.Day != today)
+                        timerDay = StudyTracking.TimerDay(changes, study, today);
+                    long runningMs = (changes.State.Focus?.StudyDayTicks ?? 0) / TimeSpan.TicksPerMillisecond;
+                    timerProgress = timerDay.Saved with { TodayMilliseconds = timerDay.Saved.TodayMilliseconds + runningMs };
+                }
+                CitySnapshot snapshot = Snapshot(changes.State, now, awake) with
+                {
+                    StudyRevision = changes.State.Study?.Revision ?? 0,
+                    LastStudyAward = changes.State.Study?.LastAward,
+                    StudyTimer = timerProgress
+                };
+                if (drill is null)
+                    return snapshot;
+                DateTimeOffset drillNow = now + drillOffset;
+                WorldSimulation.Advance(drill, drillNow, inclusive: true, drill: true);
+                var (district, world) = WorldCity.View(drill, drillNow);
+                return snapshot with { Districts = [district], World = world };
+            });
+            studyTimerDay = timerDay;
+            focusStudyDay = trackedDay;
+            return result;
+        }
+    }
+
+    public CommandResult Execute(GameCommand command, string? operationId = null)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        operationId ??= Guid.NewGuid().ToString("N");
+        if (string.IsNullOrWhiteSpace(operationId) || operationId.Length > 160)
+            return CommandResult.Error("invalid_operation_id");
+        string request = JsonSerializer.Serialize<GameCommand>(command, SqliteStore.Json);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            FocusStudyDay? trackedDay = focusStudyDay;
+            CommandResult outcome = store.Transaction(changes =>
+            {
+                DateTimeOffset now = ReadUtc(changes.State);
+                long awake = clock.AwakeTime.Ticks;
+                bool completed = AdvanceFocusAndCity(changes, now, awake, ref trackedDay);
+                if (command is StartWorldDrill or EndWorldDrill or AdvanceWorldDrill)
+                    return RunDrill(changes.State, command, now);
+                CommandResult? receipt = changes.Receipt(operationId, request);
+                if (receipt is not null)
+                {
+                    if (completed)
+                        Simulation.MaybeWarn(changes, now);
+                    return receipt;
+                }
+
+                bool common = command is StartFocus or StartStudySession or CancelFocus or StopFocus or ConvertCoins or SetAutoTopUp;
+                CommandResult result = command switch
+                {
+                    StudyCommand study => StudyTracking.Execute(changes, study, now),
+                    _ when changes.State.World is null || common => CityCommands.Execute(changes, command, now, awake, focusActivity),
+                    _ when drill is null => WorldCity.Execute(changes, command, now),
+                    _ => CommandResult.Error("drill_active")
+                };
+                if (completed || result.Success && command is StartFocus or StartStudySession or StopFocus)
+                    Simulation.MaybeWarn(changes, now);
+                changes.SaveReceipt(operationId, request, result);
+                return result;
+            });
+            focusStudyDay = trackedDay;
+            return outcome;
+        }
+    }
+
+    private CommandResult RunDrill(GameState state, GameCommand command, DateTimeOffset now)
+    {
+        if (!enableDrills || state.World is not { } world)
+            return CommandResult.Error("drill_unavailable");
+        if (command is EndWorldDrill)
+        {
+            drill = null;
+            drillOffset = TimeSpan.Zero;
+            return CommandResult.Ok();
+        }
+        if (command is AdvanceWorldDrill advance)
+        {
+            if (!enableDrillControls || drill?.World?.Event is not { } episode)
+                return CommandResult.Error("drill_controls_unavailable");
+            DateTimeOffset? target = advance.Checkpoint switch
+            {
+                DrillCheckpoint.Combat => episode.StartsAt,
+                DrillCheckpoint.Outcome => episode.RetreatAt,
+                _ => null
+            };
+            if (target is not { } at)
+                return CommandResult.Error("drill_controls_unavailable");
+            if (now + drillOffset < at)
+                drillOffset = at - now;
+            WorldSimulation.Advance(drill, now + drillOffset, inclusive: true, drill: true);
+            return CommandResult.Ok();
+        }
+        if (drill is not null)
+            return CommandResult.Error("drill_active");
+        if (command is not StartWorldDrill start || !WorldRules.EventItems.TryGetValue(start.RuleId, out WorldEventRule? rule) ||
+            rule.Era != world.Era && !enableDrillControls || world.Population == 0)
+            return CommandResult.Error("drill_unavailable");
+        drill = JsonSerializer.Deserialize<GameState>(JsonSerializer.Serialize(state, SqliteStore.Json), SqliteStore.Json)!;
+        drillOffset = TimeSpan.Zero;
+        // In the outage drill, the temporary city starts with its utilities cut.
+        if (rule.Kind == WorldEventKind.Riot)
+        {
+            WorldCity.City(drill).ReserveUntil = now;
+            WorldCity.City(drill).OutageSince = now - WorldRules.OutageWarning;
+        }
+        WorldSimulation.BeginDrill(drill, rule, now);
+        return CommandResult.Ok();
+    }
+
+    public IReadOnlyList<HistoryEntry> GetHistory(long? beforeSequence = null, int limit = 50)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 500);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return store.ReadHistory(beforeSequence, limit);
+        }
+    }
+
+    public StudyDashboard GetStudyDashboard(int historyLimit = 40)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(historyLimit, 1);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return store.Transaction(changes => StudyTracking.Dashboard(changes, ReadUtc(changes.State), historyLimit));
+        }
+    }
+
+    public async Task RunBackgroundAsync(CancellationToken cancellationToken, TimeSpan? interval = null)
+    {
+        if (Interlocked.Exchange(ref backgroundRunning, 1) != 0)
+            throw new InvalidOperationException("The PitoRealm background loop is already running.");
+        try
+        {
+            using var timer = new PeriodicTimer(interval ?? TimeSpan.FromSeconds(1));
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+                GetSnapshot();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            Interlocked.Exchange(ref backgroundRunning, 0);
+        }
+    }
+
+    private DateTimeOffset ReadUtc(GameState state)
+    {
+        DateTimeOffset sampled = clock.UtcNow.ToUniversalTime();
+        if (sampled > observedUtc)
+            observedUtc = sampled;
+        if (state.SimulatedUntil > observedUtc)
+            observedUtc = state.SimulatedUntil;
+        return observedUtc;
+    }
+
+    private bool AdvanceFocusAndCity(ChangeSet changes, DateTimeOffset now, long awake, ref FocusStudyDay? trackedDay)
+    {
+        GameState state = changes.State;
+        if (state.Focus is { } session)
+        {
+            if (session.GuardEnabled && session.ObserveGuard(focusActivity?.Invoke() == true, awake))
+                changes.Dirty = true;
+            long elapsed = session.RawElapsedAt(awake);
+            bool complete = !session.IsStopwatch && elapsed >= session.TargetTicks;
+            DateTimeOffset at = now;
+            if (complete)
+            {
+                long overshoot = Math.Min(elapsed - session.TargetTicks, (now - state.SimulatedUntil).Ticks);
+                at = now.AddTicks(-overshoot);
+                elapsed = session.TargetTicks;
+            }
+            if (state.Study is not null)
+            {
+                trackedDay = FocusStudyDay.Observe(session, trackedDay, at, elapsed);
+                session.StudyDayTicks = elapsed - trackedDay.TicksBeforeDay;
+            }
+            if (complete)
+            {
+                Simulation.Advance(changes, at, inclusive: false);
+                CityCommands.FinishFocus(changes, session, FocusStatus.Completed, at, elapsed);
+                trackedDay = null;
+                Simulation.Advance(changes, now);
+                return true;
+            }
+
+            if (elapsed - session.ElapsedTicks >= TimeSpan.FromSeconds(15).Ticks)
+            {
+                session.ElapsedTicks = elapsed;
+                changes.Dirty = true;
+            }
+        }
+        else
+            trackedDay = null;
+        Simulation.Advance(changes, now);
+        return false;
+    }
+
+    private static CitySnapshot Snapshot(GameState state, DateTimeOffset now, long awake)
+    {
+        if (state.World is not null)
+        {
+            var (district, world) = WorldCity.View(state, now);
+            return new(now, state.Wallet, state.CompletedMinutes, state.AutoTopUp, state.Focus?.ToView(awake),
+                state.LastFocus?.ToView(awake), [district], state.Blueprints.Select(Blueprint).ToArray(),
+                state.NextNotice, null, null, null, state.HistoryVersion, world);
+        }
+        return new(now, state.Wallet, state.CompletedMinutes, state.AutoTopUp,
+            state.Focus?.ToView(awake), state.LastFocus?.ToView(awake),
+            Rules.Districts.Select(rule => ViewDistrict(state, rule, now)).ToArray(),
+            state.Blueprints.Select(Blueprint).ToArray(),
+            state.NextNotice, state.Pending?.ToView(),
+            state.Pending is { } incident ? Simulation.Forecast(state, incident, now) : null,
+            state.LastIncident?.ToView(), state.HistoryVersion);
+    }
+
+    private static BlueprintView Blueprint(BlueprintData item) => new(item.Id, item.CatalogId, item.PlacedBuildingId);
+
+    private static DistrictView ViewDistrict(GameState state, DistrictRule rule, DateTimeOffset now)
+    {
+        int lots = Rules.LotsAt(rule.Id, state.CompletedMinutes);
+        if (state.District(rule.Id) is not { } district)
+        {
+            DistrictStatus status = lots > 0 && state.District(rule.Id - 1) is not null
+                ? DistrictStatus.Available : DistrictStatus.Locked;
+            return new(rule.Id, status, rule.RequiredMinutes, rule.OpeningPrice, lots,
+                0, Rules.BaseCapacity, Rules.BaseCapacity, 0, false, false, 0, null, null, false, 0, 0, 0, []);
+        }
+
+        bool power = district.HasPower(now);
+        bool water = district.HasWater(now);
+        long reserve = district.ReserveAt(now);
+        var disconnected = new HashSet<string>(StringComparer.Ordinal);
+        BuildingData[] loading = district.Buildings.Where(building => building.Condition != Condition.Ruined &&
+            building.Item.Load > 0).OrderByDescending(building => building.Order).ToArray();
+        int operatingLoad = loading.Sum(building => building.Item.Load);
+        foreach (BuildingData building in loading)
+        {
+            if (operatingLoad <= district.OperatingCapacity)
+                break;
+            disconnected.Add(building.Id);
+            operatingLoad -= building.Item.Load;
+        }
+
+        BuildingView[] views = district.Buildings.Select(building =>
+        {
+            CatalogItem item = building.Item;
+            bool operational = building.Condition != Condition.Ruined && !disconnected.Contains(building.Id) &&
+                (item.Kind switch
+                {
+                    BuildingKind.Power => power,
+                    BuildingKind.Water => water,
+                    BuildingKind.Capacity => power && water && building.Condition == Condition.Intact,
+                    BuildingKind.Police => district.Status == DistrictStatus.Active &&
+                                           Simulation.Protection(district, ProtectionKind.Police, now) > 0,
+                    BuildingKind.Army => district.Status == DistrictStatus.Active &&
+                                         Simulation.Protection(district, ProtectionKind.Army, now) > 0,
+                    BuildingKind.Decor => item.Id == "street_tree" || power,
+                    _ => power && water
+                });
+            DateTimeOffset? highlight = null;
+            if (item.Id == "landmark_dawn" && operational &&
+                state.LastFocus is { Status: FocusStatus.Completed, EndedAt: { } ended } &&
+                ended.AddSeconds(5) > now)
+                highlight = ended.AddSeconds(5);
+            return new BuildingView(building.Id, item.Id, building.Lot, item.Lots, item.Load, item.Households,
+                building.Condition, operational, building.EntitlementId, highlight);
+        }).ToArray();
+        return new(rule.Id, district.Status, rule.RequiredMinutes, rule.OpeningPrice, lots, district.ReservedLoad,
+            district.PurchasedCapacity, district.OperatingCapacity,
+            district.Buildings.Where(building => building.IsHome && building.Condition != Condition.Ruined)
+                .Sum(building => building.Item.Households),
+            power, water, reserve / TimeSpan.TicksPerMillisecond, district.ReserveUntil, district.OutageSince,
+            district.Status == DistrictStatus.Active && reserve <= Rules.LowReserve.Ticks, district.Supplies,
+            Simulation.Protection(district, ProtectionKind.Police, now),
+            Simulation.Protection(district, ProtectionKind.Army, now), views);
+    }
+
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            if (disposed)
+                return;
+            disposed = true;
+            store.Dispose();
+        }
+    }
+}

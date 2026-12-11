@@ -1,0 +1,258 @@
+namespace PitoRealm.Core;
+
+public enum Era { Primitive, Stone, Bronze, Medieval, Industrial, Modern, Future }
+public enum BuildingArt { Shelter, House, Hall, Store, Power, Fortress, Workshop, Tower, Landmark, ShelterBunker }
+public enum WorldUnitKind { Civilian, Rioter, Wildlife, Mammoth, Raider, Automaton, Robot, Scout, Sentinel, Guard, Gunner, Patrol, Drone, Vehicle, Alien, ArmedCrew, SteamEngine, SiegeRam, PoliceCar, Helicopter }
+public enum WorldUnitAction { Moving, Fleeing, Sheltered, Attacking, Stopped, Disabled, Protesting, Deploying }
+public enum WorldEventKind { Raid, Riot }
+public enum WorldEventStage { Warning, Active, Resolved }
+public enum Severity { Minor, Major, Critical }
+
+public sealed record EraRequirement(string CatalogId, int Count = 1);
+public sealed record DefenseKit(string Name, Coins Price, int Bonus);
+public sealed record EraRule(Era Era, string Name, int PlotLimit, Coins AdvancePrice,
+    IReadOnlyList<EraRequirement> Requirements);
+public sealed record WorldCatalogItem(Era Era, CatalogItem Building, BuildingArt Art,
+    WorldUnitKind? Defender = null, int ShelterCapacity = 0);
+public sealed record WorldEventTiming(TimeSpan Step, TimeSpan DamageDelay, TimeSpan DamageInterval, TimeSpan Duration);
+public sealed record WorldEventRule(string Id, Era Era, string Name, WorldEventKind Kind,
+    Severity Severity, TimeSpan Warning, WorldEventTiming Timing, int Units, int Strength, int MaximumBuildings,
+    WorldUnitKind Attacker);
+public sealed record EraRequirementView(string CatalogId, int Built, int Required);
+public sealed record WorldUnitView(int Id, WorldUnitKind Kind, WorldUnitAction Action,
+    int Position, int PreviousPosition, int Health, int? TargetPosition, bool Hostile, string? TargetBuildingId = null,
+    bool FacingRight = true)
+{
+    public int? ResidentId { get; init; }
+    public string? ResidentKindId { get; init; }
+}
+public sealed record ResidentKind(string Id, Era Era, string Name, long CopperCost);
+public enum ResidentActivity { Walking, Running, Resting, Greeting, Talking }
+public readonly record struct ResidentPose(int Position, bool FacingRight, ResidentActivity Activity);
+public sealed record WorldResidentView(int Id, string? HomeBuildingId, int Left, int Right, int Speed, int Phase)
+{
+    public string? KindId { get; init; }
+    public int? Meeting { get; init; }
+    public int MeetingSide { get; init; }
+    public int MeetingPhase { get; init; }
+
+    public (int Position, bool FacingRight) At(DateTimeOffset at)
+    {
+        ResidentPose pose = PoseAt(at);
+        return (pose.Position, pose.FacingRight);
+    }
+
+    public ResidentPose PoseAt(DateTimeOffset at)
+    {
+        double time = at.ToUnixTimeMilliseconds() / 1000.0;
+        if (Meeting is { } center)
+        {
+            double t = Cycle(time + MeetingPhase, 18);
+            int chat = center + MeetingSide * 22;
+            int start = Math.Clamp(chat + MeetingSide * 125, Left, Right);
+            bool towardRight = MeetingSide < 0;
+            if (t < 5)
+                return new(Interpolate(start, chat, t / 5), towardRight, ResidentActivity.Walking);
+            if (t < 10)
+                return new(chat, towardRight, t < 6 ? ResidentActivity.Greeting : ResidentActivity.Talking);
+            if (t < 13)
+                return new(Interpolate(chat, start, (t - 10) / 3), !towardRight, ResidentActivity.Running);
+            return new(start, towardRight, ResidentActivity.Resting);
+        }
+
+        int distance = Right - Left;
+        double walk = Math.Max(1, distance / (double)Speed);
+        double run = walk * 0.56;
+        double loop = Cycle(time + Phase, walk + run + 4);
+        if (loop < walk)
+            return new(Interpolate(Left, Right, loop / walk), true, ResidentActivity.Walking);
+        if (loop < walk + 2)
+            return new(Right, false, ResidentActivity.Resting);
+        if (loop < walk + 2 + run)
+            return new(Interpolate(Right, Left, (loop - walk - 2) / run), false, ResidentActivity.Running);
+        return new(Left, true, ResidentActivity.Resting);
+
+        static double Cycle(double seconds, double duration) => seconds - Math.Floor(seconds / duration) * duration;
+        static int Interpolate(int from, int to, double fraction) => from + (int)Math.Round((to - from) * fraction);
+    }
+}
+public sealed record WorldEventView(string Id, string Name, WorldEventKind Kind, Severity Severity,
+    WorldEventStage Stage, DateTimeOffset WarnedAt, DateTimeOffset StartsAt, DateTimeOffset? EndsAt,
+    bool Drill, int Tick, int CivilianLosses, int BuildingsHit, int VehiclesHit, int EnemiesStopped,
+    IReadOnlyList<WorldUnitView> Units, WorldEventTiming Timing, DateTimeOffset ObservedAt,
+    DateTimeOffset? NextStepAt, DateTimeOffset FirstDamageAt, DateTimeOffset RetreatAt);
+public sealed record WorldView(Era Era, int OwnedPlots, int PlotLimit, int Population, int CivilianLosses,
+    int DamagedVehicles, Coins NextPlotPrice, IReadOnlyList<EraRequirementView> Requirements,
+    DateTimeOffset? UnrestAt, WorldEventView? Event, WorldEventView? LastEvent, DateTimeOffset ObservedAt,
+    IReadOnlyList<WorldResidentView> Residents)
+{
+    public int ResidentCapacity { get; init; }
+    public IReadOnlyDictionary<string, int> ResidentCounts { get; init; } = new Dictionary<string, int>();
+    public int FreeResidentSlots => Math.Max(0, ResidentCapacity - Population);
+}
+
+public static class WorldRules
+{
+    internal const int PopulationlessVersion = 2;
+    internal const int PopulationCountVersion = 3;
+    public const int Version = 4;
+    public const int UnitsPerPlot = 100;
+    public const long ResidentCopperCost = 1;
+    internal const int VisibleResidents = 24;
+    public const int MaximumSupplies = 6;
+    public const int RoadVehicles = 4;
+    public static readonly Coins UtilityPackPrice = new(3);
+    public static int ResidentSlots(CatalogItem item) => Math.Max(1, item.Households);
+    public static IReadOnlyList<ResidentKind> ResidentKinds { get; } = Array.AsReadOnly<ResidentKind>(
+    [
+        new("camp_gatherer", Era.Primitive, "Camp Gatherer", 1), new("camp_tracker", Era.Primitive, "Camp Tracker", 2),
+        new("stone_forager", Era.Stone, "Forager", 1), new("stone_carver", Era.Stone, "Stone Carver", 2),
+        new("bronze_farmer", Era.Bronze, "Farmer", 1), new("bronze_smith", Era.Bronze, "Bronzesmith", 2),
+        new("medieval_villager", Era.Medieval, "Villager", 1), new("medieval_merchant", Era.Medieval, "Merchant", 2),
+        new("industrial_worker", Era.Industrial, "Factory Worker", 1), new("industrial_mechanic", Era.Industrial, "Mechanic", 2),
+        new("modern_commuter", Era.Modern, "Commuter", 1), new("modern_medic", Era.Modern, "Medic", 2),
+        new("future_colonist", Era.Future, "Colonist", 1), new("future_engineer", Era.Future, "Orbital Engineer", 2)
+    ]);
+    public static ResidentKind StandardResident(Era era) => ResidentKinds[(int)era * 2];
+    public static readonly TimeSpan OutageWarning = TimeSpan.FromMinutes(45);
+    public static readonly TimeSpan OutageToRiot = TimeSpan.FromMinutes(90);
+    public static readonly WorldEventTiming DrillTiming = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(48));
+    private static readonly WorldEventTiming MinorTiming = SiegeTiming(60, 60, 6);
+    private static readonly WorldEventTiming MajorTiming = SiegeTiming(60, 60, 10);
+    private static readonly WorldEventTiming CriticalTiming = SiegeTiming(60, 60, 16);
+    private static readonly WorldEventTiming RiotTiming = SiegeTiming(30, 40, 8);
+
+    public static IReadOnlyList<EraRule> Eras { get; } = Array.AsReadOnly<EraRule>(
+    [
+        new(Era.Primitive, "Primitive", 8, new(3), [new("camp_shelter"), new("camp_hearth"), new("camp_watch")]),
+        new(Era.Stone, "Stone Age", 14, new(4, 1), [new("stone_home", 2), new("stone_workshop"), new("stone_mammoth")]),
+        new(Era.Bronze, "Bronze Age", 21, new(5, 2), [new("bronze_home", 2), new("bronze_foundry"), new("bronze_wall")]),
+        new(Era.Medieval, "Medieval", 30, new(6, 3), [new("medieval_home", 2), new("medieval_mill"), new("medieval_keep")]),
+        new(Era.Industrial, "Industrial", 42, new(8, 4, 1), [new("industrial_row", 2), new("industrial_plant"), new("industrial_barracks"), new("industrial_shelter")]),
+        new(Era.Modern, "Modern", 58, new(10, 5, 2), [new("modern_tower", 2), new("modern_grid"), new("modern_command"), new("modern_shelter")]),
+        new(Era.Future, "Future", 72, default, [])
+    ]);
+
+    private static readonly DefenseKit[] Kits =
+    [
+        new("Wooden Spear Bundle", new(1), 1), new("Stone Spear Bundle", new(1), 1),
+        new("Bronze Shield Crate", new(2), 1), new("Crossbow Crate", new(2), 1),
+        new("Ammunition Crate", new(0, 1), 2), new("Patrol Supply Crate", new(0, 1), 2),
+        new("Drone Battery Crate", new(0, 2), 3)
+    ];
+
+    public static IReadOnlyList<WorldCatalogItem> Catalog { get; } = Array.AsReadOnly<WorldCatalogItem>(
+    [
+        Item(Era.Primitive, "camp_shelter", "Hide Tent", new(1), BuildingKind.Housing, BuildingArt.Shelter, homes: 2),
+        Item(Era.Primitive, "camp_hearth", "Communal Hearth", new(1), BuildingKind.Power, BuildingArt.Power, level: 4),
+        Item(Era.Primitive, "camp_watch", "Wooden Watchtower", new(1), BuildingKind.Army, BuildingArt.Fortress, level: 1, unit: WorldUnitKind.Scout),
+        Item(Era.Primitive, "camp_cave", "Shelter Cave", new(2), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 4),
+        Item(Era.Stone, "stone_home", "Stone House", new(2), BuildingKind.Housing, BuildingArt.House, homes: 3),
+        Item(Era.Stone, "stone_workshop", "Stone Workshop", new(3), BuildingKind.Civic, BuildingArt.Workshop),
+        Item(Era.Stone, "stone_mammoth", "Mammoth Pen", new(3, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Mammoth),
+        Item(Era.Stone, "stone_store", "Granary", new(2), BuildingKind.Power, BuildingArt.Store, level: 6),
+        Item(Era.Bronze, "bronze_home", "Mudbrick House", new(3), BuildingKind.Housing, BuildingArt.House, homes: 4, load: 1),
+        Item(Era.Bronze, "bronze_foundry", "Bronze Foundry", new(4, 1), BuildingKind.Power, BuildingArt.Workshop, level: 10),
+        Item(Era.Bronze, "bronze_wall", "Bronze City Gate", new(2, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Sentinel),
+        Item(Era.Bronze, "bronze_hall", "Meeting Hall", new(2, 1), BuildingKind.Civic, BuildingArt.Hall, shelter: 7),
+        Item(Era.Medieval, "medieval_home", "Timber House", new(3, 1), BuildingKind.Housing, BuildingArt.House, homes: 6, load: 1),
+        Item(Era.Medieval, "medieval_mill", "Watermill", new(4, 1), BuildingKind.Power, BuildingArt.Power, level: 14),
+        Item(Era.Medieval, "medieval_keep", "Keep", new(3, 2), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 4, unit: WorldUnitKind.Guard),
+        Item(Era.Medieval, "medieval_hall", "Refuge Hall", new(4), BuildingKind.Civic, BuildingArt.Hall, shelter: 9),
+        Item(Era.Industrial, "industrial_row", "Workers' Row Houses", new(3, 2), BuildingKind.Housing, BuildingArt.House, lots: 2, homes: 9, load: 2),
+        Item(Era.Industrial, "industrial_plant", "Steam Power Plant", new(4, 2), BuildingKind.Power, BuildingArt.Power, lots: 2, level: 20),
+        Item(Era.Industrial, "industrial_barracks", "Infantry Barracks", new(2, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 5, unit: WorldUnitKind.Gunner),
+        Item(Era.Industrial, "industrial_shelter", "Shelter Bunker", new(3, 1), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 12),
+        Item(Era.Modern, "modern_tower", "Residential Tower", new(0, 2, 1), BuildingKind.Housing, BuildingArt.Tower, lots: 2, homes: 16, load: 3),
+        Item(Era.Modern, "modern_grid", "City Power Station", new(0, 4), BuildingKind.Power, BuildingArt.Power, lots: 2, level: 30),
+        Item(Era.Modern, "modern_police", "Police Headquarters", new(0, 3), BuildingKind.Police, BuildingArt.Hall, level: 4, unit: WorldUnitKind.PoliceCar),
+        Item(Era.Modern, "modern_command", "Command Center", new(0, 3, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 6, unit: WorldUnitKind.Helicopter),
+        Item(Era.Modern, "modern_shelter", "Evacuation Center", new(4, 2), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 16),
+        Item(Era.Future, "future_arcology", "Arcology Tower", new(0, 2, 3), BuildingKind.Housing, BuildingArt.Tower, lots: 3, homes: 26, load: 5),
+        Item(Era.Future, "future_reactor", "Ring Reactor", new(0, 4, 2), BuildingKind.Power, BuildingArt.Power, lots: 2, level: 45),
+        Item(Era.Future, "future_hangar", "Defense Drone Hangar", new(0, 4, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 8, unit: WorldUnitKind.Drone),
+        Item(Era.Future, "future_dome", "Shelter Dome", new(0, 3, 1), BuildingKind.Civic, BuildingArt.ShelterBunker, lots: 2, shelter: 24),
+        Item(Era.Future, "future_spire", "Horizon Spire", new(0, 0, 10), BuildingKind.Civic, BuildingArt.Landmark, lots: 4, load: 4)
+    ]);
+
+    internal static readonly IReadOnlyDictionary<string, WorldCatalogItem> Items =
+        Catalog.ToDictionary(item => item.Building.Id, StringComparer.Ordinal);
+
+    public static IReadOnlyList<WorldEventRule> Events { get; } = Array.AsReadOnly(CreateEvents());
+    internal static readonly IReadOnlyDictionary<string, WorldEventRule> EventItems =
+        Events.ToDictionary(item => item.Id, StringComparer.Ordinal);
+
+    public static EraRule For(Era era) => Eras[(int)era];
+    public static DefenseKit Kit(Era era) => Kits[(int)era];
+    public static Coins LandPrice(int plot) => new(1 + plot / 8);
+    public static Coins RepairPrice(Condition condition) => condition switch
+    {
+        Condition.Damaged => new(1),
+        Condition.Severe => new(2, 1),
+        Condition.Critical => new(3, 1),
+        Condition.Ruined => new(4, 2),
+        _ => default
+    };
+
+    public static Condition Damage(Condition current) => current switch
+    {
+        Condition.Intact => Condition.Damaged,
+        Condition.Damaged => Condition.Severe,
+        Condition.Severe => Condition.Critical,
+        _ => Condition.Ruined
+    };
+
+    public static Condition Repair(Condition current) => current switch
+    {
+        Condition.Ruined => Condition.Critical,
+        Condition.Critical => Condition.Severe,
+        Condition.Severe => Condition.Damaged,
+        _ => Condition.Intact
+    };
+
+    internal static int Footprint(CatalogItem item) => Math.Max(1, item.Lots);
+    public static WorldCatalogItem? Profile(string id) => Items.GetValueOrDefault(id);
+
+    public static bool IsUpgrade(string sourceId, WorldCatalogItem target, Era unlocked) =>
+        Profile(sourceId) is { } source && source.Building.Kind == target.Building.Kind &&
+        target.Era > source.Era && target.Era <= unlocked;
+
+    private static WorldEventTiming SiegeTiming(int graceMinutes, int damageIntervalMinutes, int durationHours) =>
+        new(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(graceMinutes), TimeSpan.FromMinutes(damageIntervalMinutes),
+            TimeSpan.FromHours(durationHours));
+
+    private static WorldCatalogItem Item(Era era, string id, string name, Coins price, BuildingKind kind,
+        BuildingArt art, int lots = 1, int homes = 0, int load = 0, int level = 0,
+        WorldUnitKind? unit = null, int shelter = 0) =>
+        new(era, new(id, name, price, kind, lots, load, homes, 0, ServiceLevel: level), art, unit, shelter);
+
+    private static WorldEventRule[] CreateEvents()
+    {
+        (string Minor, string Major, string Critical, WorldUnitKind Unit, WorldUnitKind Heavy, WorldUnitKind Crisis)[] eras =
+        [
+            ("Wildlife Near Camp", "Wildlife Stampede", "Camp Overrun", WorldUnitKind.Wildlife, WorldUnitKind.Mammoth, WorldUnitKind.Mammoth),
+            ("Hungry Wolf Pack", "Wandering Mammoths", "Mammoth Stampede", WorldUnitKind.Wildlife, WorldUnitKind.Mammoth, WorldUnitKind.Mammoth),
+            ("Foundry Raiders", "Gate Raid", "Valley Raid", WorldUnitKind.Raider, WorldUnitKind.Raider, WorldUnitKind.Raider),
+            ("Outpost Harassment", "City Raid", "Siege", WorldUnitKind.Raider, WorldUnitKind.Raider, WorldUnitKind.SiegeRam),
+            ("Runaway Steam Engine", "Factory Automaton Uprising", "Industrial Automaton Assault", WorldUnitKind.SteamEngine, WorldUnitKind.Automaton, WorldUnitKind.Automaton),
+            ("Armed Robbery", "Coordinated Robberies", "Robot Assault", WorldUnitKind.ArmedCrew, WorldUnitKind.ArmedCrew, WorldUnitKind.Robot),
+            ("Rogue Drones", "Autonomous Robot Swarm", "Alien Landing", WorldUnitKind.Drone, WorldUnitKind.Robot, WorldUnitKind.Alien)
+        ];
+        var events = new List<WorldEventRule>();
+        for (int index = 0; index < eras.Length; index++)
+        {
+            var row = eras[index];
+            Era era = (Era)index;
+            events.Add(new($"era_{index}_minor", era, row.Minor, WorldEventKind.Raid, Severity.Minor,
+                TimeSpan.FromHours(6), MinorTiming, 3, 1, 2, row.Unit));
+            events.Add(new($"era_{index}_major", era, row.Major, WorldEventKind.Raid, Severity.Major,
+                TimeSpan.FromHours(12), MajorTiming, 5, 2, 4, row.Heavy));
+            events.Add(new($"era_{index}_critical", era, row.Critical, WorldEventKind.Raid, Severity.Critical,
+                TimeSpan.FromHours(24), CriticalTiming, 8, 3, 8, row.Crisis));
+            events.Add(new($"era_{index}_riot", era, index >= (int)Era.Industrial ? "Blackout Riot" : "Supply Shortage Riot",
+                WorldEventKind.Riot, Severity.Major, OutageToRiot - OutageWarning, RiotTiming, 5, 1, 4, WorldUnitKind.Rioter));
+        }
+        return events.ToArray();
+    }
+}

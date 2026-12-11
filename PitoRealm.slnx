@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PitoRealm.Core/PitoRealm.Core.csproj" />
+    <Project Path="src/PitoRealm.Host/PitoRealm.Host.csproj" />
+    <Project Path="src/PitoRealm.Desktop/PitoRealm.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PitoRealm.Scenarios/PitoRealm.Scenarios.csproj" />
+  </Folder>
+</Solution>

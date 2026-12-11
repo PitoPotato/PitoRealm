@@ -1,0 +1,526 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Windows;
+using Microsoft.Win32;
+using PitoRealm.Core;
+using PitoRealm.Desktop.Panel;
+using PitoRealm.Desktop.Scene;
+using PitoRealm.Desktop.Wallpaper;
+
+namespace PitoRealm.Desktop;
+
+/// <summary>
+/// Starts the engine and desktop surfaces, then stops them in reverse order.
+/// </summary>
+public partial class App : Application
+{
+    private Mutex? instance;
+    private Mutex? desktopInstance;
+    private EventWaitHandle? showRequest;
+    private RegisteredWaitHandle? showWait;
+    private GameService? game;
+    private SceneWindow? scene;
+    private TrayIcon? tray;
+    private ControlPanel? panel;
+    private WorldDock? dock;
+    private StudyBoardWindow? studyBoard;
+    private StripPlacement placement = new();
+    private DemoRaid? demoRaid;
+    private bool demoEnabled;
+    private bool sawFirstSnapshot;
+    private string? lastFocusId;
+    private int lastStudyAwardDays;
+    private DateTimeOffset? lastWorldWarning;
+    private bool stopped;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+        base.OnStartup(e);
+        LaunchOptions launch;
+        try
+        {
+            launch = LaunchOptions.Parse(e.Args);
+        }
+        catch (ArgumentException exception)
+        {
+            MessageBox.Show(exception.Message + "\n\n" + LaunchOptions.Usage, "PitoRealm");
+            Shutdown(2);
+            return;
+        }
+
+        if (launch.PreviewPath is { } preview)
+        {
+            ScenePreview.Save(preview);
+            Shutdown(0);
+            return;
+        }
+
+#pragma warning disable WPF0001 // Native controls follow the dark pixel palette of the sidebar.
+        ThemeMode = ThemeMode.Dark;
+#pragma warning restore WPF0001
+
+        // One app per save file. A second launch asks the first one to show its panel.
+        string key = @"Local\PitoRealm.Desktop." + Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(Path.GetFullPath(launch.Engine.DatabasePath).ToUpperInvariant())), 0, 8);
+        instance = new Mutex(true, key, out bool owner);
+        if (!owner)
+        {
+            if (EventWaitHandle.TryOpenExisting(key + ".show", out EventWaitHandle? signal))
+            {
+                signal.Set();
+                signal.Dispose();
+            }
+            instance.Dispose();
+            instance = null;
+            Shutdown(0);
+            return;
+        }
+        // Different saves share the same wallpaper strip and launcher. Switch modes in the tray
+        // so only one city owns that space at a time.
+        desktopInstance = new Mutex(true, @"LocalPitoRealm.Desktop.Surface", out bool desktopOwner);
+        if (!desktopOwner)
+        {
+            desktopInstance.Dispose();
+            desktopInstance = null;
+            MessageBox.Show("PitoRealm has another city open. Switch cities from the system tray.",
+                "PitoRealm", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown(0);
+            return;
+        }
+        showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, key + ".show");
+        showWait = ThreadPool.RegisterWaitForSingleObject(showRequest,
+            (_, _) => Dispatcher.BeginInvoke(ShowPanel), null, Timeout.Infinite, executeOnlyOnce: false);
+
+        try
+        {
+            if (launch.Profile != CityProfile.Live)
+                DemoSave.EnsureCreated(launch.Engine, launch.Profile);
+            game = new GameService(launch.Engine with
+            {
+                EnableStudyTracking = true,
+                ImportStudyHistory = launch.Profile == CityProfile.Live
+            });
+        }
+        catch (IOException exception)
+        {
+            MessageBox.Show($"Could not open the save: {exception.Message}", "PitoRealm",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            Stop();
+            Shutdown(1);
+            return;
+        }
+        catch (InvalidDataException exception)
+        {
+            MessageBox.Show($"Could not read the save: {exception.Message}", "PitoRealm", MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Stop();
+            Shutdown(1);
+            return;
+        }
+
+        string? demoName = launch.Profile switch
+        {
+            CityProfile.SmallDemo => "Demo",
+            CityProfile.LargeDemo => "Large Demo",
+            CityProfile.Test => "Test",
+            _ => null
+        };
+        string appName = demoName is null ? "PitoRealm" : $"PitoRealm {demoName}";
+        demoEnabled = demoName is not null && !game.UsesUnified;
+        if (!game.UsesUnified)
+            panel = new ControlPanel(game, demoName, demoEnabled ? ToggleDemoRaid : null);
+        string placementPath = PlacementStore.PathFor(launch.Engine.DatabasePath);
+        placement = PlacementStore.Load(placementPath);
+        scene = new SceneWindow(appName, () => Dispatcher.BeginInvoke(TogglePanel));
+        scene.SetPlacement(placement);
+        scene.StatusChanged += status => Dispatcher.BeginInvoke(() =>
+        {
+            panel?.SetSceneStatus(status);
+        });
+        if (game.UsesUnified)
+        {
+            dock = new WorldDock(game, appName, demoName is not null, scene.SetDockState, UpdatePlacement);
+            scene.PlotSelected += plot => Dispatcher.BeginInvoke(() =>
+            {
+                if (!stopped && !placement.Hidden)
+                    dock?.Show(placement, game?.Latest, plot);
+            });
+            scene.ControlSelected += control => Dispatcher.BeginInvoke(() =>
+            {
+                if (stopped || placement.Hidden || game is not { } service)
+                    return;
+                switch (control)
+                {
+                    case StreetControl.Wallet:
+                        dock?.Show(placement, service.Latest, wallet: true);
+                        break;
+                    case StreetControl.City:
+                        TogglePanel();
+                        break;
+                    case StreetControl.Study:
+                        ShowStudy();
+                        break;
+                    case StreetControl.MiniStudy:
+                        ShowTimer(openMini: true);
+                        break;
+                    case StreetControl.Settings:
+                        ShowSettings();
+                        break;
+                }
+            });
+        }
+        scene.Start();
+        panel?.SetSceneStatus(scene.Status);
+        tray = new TrayIcon(ShowPanel, placement, UpdatePlacement, RequestExit, appName, launch.Profile,
+            launch.CanSwitchMode ? SwitchMode : null, game.UsesUnified ? ShowStudy : null,
+            game.UsesUnified ? () => ShowTimer(openMini: true) : null,
+            game.UsesUnified ? ShowSettings : null);
+
+        void UpdatePlacement(StripPlacement next)
+        {
+            placement = next;
+            tray?.SetPlacement(next);
+            scene?.SetPlacement(next);
+            PlaceSurfaces();
+            try
+            {
+                PlacementStore.Save(placementPath, next);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                tray?.Notify("PitoRealm", $"Could not save the display settings: {exception.Message}");
+            }
+        }
+
+        PlaceSurfaces();
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
+
+        game.Updated += OnUpdated;
+        game.Failed += exception => Dispatcher.BeginInvoke(() => Fail(exception));
+        game.Start();
+        if (launch.OpenMiniTimer)
+            ShowTimer(openMini: true);
+        else if (!launch.Background && panel is not null)
+            ShowPanel();
+    }
+
+    private void OnUpdated(CitySnapshot snapshot)
+    {
+        if (!demoEnabled)
+            scene?.Show(snapshot);
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (stopped)
+                return;
+            if (demoEnabled)
+                UpdateDemoRaid(snapshot);
+            tray?.Update(snapshot);
+            panel?.Apply(snapshot);
+            dock?.Apply(snapshot, placement);
+            AnnounceCompletion(snapshot);
+            if (snapshot.World?.Event is { Stage: WorldEventStage.Warning, Drill: false } warning &&
+                lastWorldWarning != warning.WarnedAt)
+            {
+                lastWorldWarning = warning.WarnedAt;
+                tray?.Notify(warning.Name, $"Expected at {Text.When(warning.StartsAt)}. Open Incidents to prepare.");
+            }
+        });
+    }
+
+    private void ToggleDemoRaid()
+    {
+        if (stopped || !demoEnabled || game?.Latest is not { } city)
+            return;
+        demoRaid = demoRaid is null ? DemoRaid.Start(city) : null;
+        UpdateDemoRaid(city);
+    }
+
+    private void UpdateDemoRaid(CitySnapshot city)
+    {
+        DemoRaidFrame? frame = demoRaid?.Project(city);
+        if (frame is null)
+            demoRaid = null;
+        scene?.Show(frame?.City ?? city, frame?.Cue);
+        panel?.SetDemoRaidFrame(frame, frame is null ? DemoRaid.SuggestedDistrict(city) : null);
+    }
+
+    /// <summary>The city usually sits under other windows, so a finished session gets a notification.</summary>
+    private void AnnounceCompletion(CitySnapshot snapshot)
+    {
+        FocusView? last = snapshot.LastFocus;
+        if (!sawFirstSnapshot)
+        {
+            sawFirstSnapshot = true;
+            lastFocusId = last?.Id;
+            lastStudyAwardDays = snapshot.LastStudyAward?.Days ?? 0;
+            return;
+        }
+        string bonus = "";
+        if (snapshot.LastStudyAward is { } award && award.Days != lastStudyAwardDays)
+        {
+            lastStudyAwardDays = award.Days;
+            bonus = $"{award.Days}-day streak · bonus {Text.Price(award.Reward)}.";
+        }
+        if (last is { Status: FocusStatus.Completed } && last.Id != lastFocusId)
+        {
+            string earnings = last.RewardCoins == default ? "" : $" Earned {Text.Price(last.RewardCoins)}.";
+            tray?.Notify("Study session completed", $"Studied for {Text.Duration(last.ElapsedMilliseconds)}.{earnings} {bonus}".TrimEnd());
+        }
+        else if (bonus.Length > 0)
+            tray?.Notify("Study streak milestone", bonus);
+        lastFocusId = last?.Id;
+    }
+
+    private void ShowPanel()
+    {
+        if (stopped)
+            return;
+        if (dock is not null)
+        {
+            dock.Show(placement, game?.Latest);
+            return;
+        }
+        if (panel is null)
+            return;
+        panel.Place(placement);
+        panel.Show();
+        panel.Place(placement);
+        if (panel.WindowState == WindowState.Minimized)
+            panel.WindowState = WindowState.Normal;
+        panel.Activate();
+    }
+
+    private void TogglePanel()
+    {
+        if (dock?.IsOpen == true)
+            dock.Hide();
+        else if (panel?.IsVisible == true)
+            panel.Hide();
+        else
+            ShowPanel();
+    }
+
+    private void ShowStudy()
+    {
+        if (stopped || game is not { } service)
+            return;
+        dock?.Hide();
+        studyBoard ??= new StudyBoardWindow(service, task => ShowTimer(openMini: false, task));
+        studyBoard.ShowBoard();
+    }
+
+    private void ShowTimer(bool openMini, StudyTask? task = null)
+    {
+        if (!stopped && game is { } service)
+        {
+            dock?.Hide();
+            StudyTimerWindow.ShowFor(service, placement, openMini, task);
+        }
+    }
+
+    private void ShowSettings()
+    {
+        if (!stopped)
+            dock?.ShowSettings(placement);
+    }
+
+    private void PlaceSurfaces()
+    {
+        if (stopped)
+            return;
+        panel?.Place(placement);
+        dock?.Place(placement);
+        if (game is { } service)
+            StudyTimerWindow.UpdateDisplay(service, placement);
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        if (stopped)
+            return;
+        scene?.SetPlacement(placement);
+        panel?.Place(placement);
+        dock?.RefreshDisplays();
+        if (game is { } service)
+            StudyTimerWindow.UpdateDisplay(service, placement);
+    });
+
+    private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SystemParameters.WorkArea))
+            Dispatcher.BeginInvoke(PlaceSurfaces);
+    }
+
+    private void RequestExit()
+    {
+        if (game?.Latest?.ActiveFocus is not null)
+        {
+            MessageBoxResult answer = MessageBox.Show(
+                "A study session is running. Quitting interrupts the session without awarding coins.\n\nQuit anyway?",
+                "PitoRealm", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes)
+                return;
+        }
+        Stop();
+        Shutdown(0);
+    }
+
+    private async void SwitchMode(CityProfile destination)
+    {
+        if (stopped || game is not { } current)
+            return;
+        try
+        {
+            if ((await current.RefreshAsync(interaction: false)).ActiveFocus is not null)
+            {
+                tray?.Notify("PitoRealm", "Finish or cancel the study session before switching cities.");
+                return;
+            }
+            if (stopped)
+                return;
+
+            string executable = Environment.ProcessPath
+                ?? throw new InvalidOperationException("Could not find the PitoRealm executable.");
+            var start = new ProcessStartInfo(executable) { UseShellExecute = false };
+            if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
+                start.ArgumentList.Add(typeof(App).Assembly.Location);
+            if (destination == CityProfile.SmallDemo)
+                start.ArgumentList.Add("--demo");
+            else if (destination == CityProfile.LargeDemo)
+                start.ArgumentList.Add("--demo-large");
+            else if (destination == CityProfile.Test)
+                start.ArgumentList.Add("--test");
+
+            Stop();
+            using Process? next = Process.Start(start);
+            Shutdown(0);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or Win32Exception)
+        {
+            MessageBox.Show($"Could not switch PitoRealm profiles: {exception.Message}", "PitoRealm",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            if (stopped)
+                Shutdown(1);
+        }
+    }
+
+    private void Fail(Exception exception)
+    {
+        if (stopped)
+            return;
+        MessageBox.Show($"PitoRealm could not read or write the save and will close:\n{exception.Message}", "PitoRealm",
+            MessageBoxButton.OK, MessageBoxImage.Error);
+        Stop();
+        Shutdown(1);
+    }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        Stop();
+        base.OnSessionEnding(e);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Stop();
+        base.OnExit(e);
+    }
+
+    private void Stop()
+    {
+        if (stopped)
+            return;
+        stopped = true;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
+        if (game is not null)
+            game.Updated -= OnUpdated;
+        tray?.Dispose();
+        dock?.Dispose();
+        scene?.Dispose();
+        studyBoard?.CloseBoard();
+        if (game is not null)
+            StudyTimerWindow.CloseFor(game);
+        if (panel is not null)
+        {
+            panel.AllowClose = true;
+            panel.Close();
+        }
+        game?.Dispose();
+        showWait?.Unregister(null);
+        showRequest?.Dispose();
+        instance?.ReleaseMutex();
+        instance?.Dispose();
+        desktopInstance?.ReleaseMutex();
+        desktopInstance?.Dispose();
+    }
+}
+
+internal sealed record LaunchOptions(EngineOptions Engine, bool Background, string? PreviewPath,
+    CityProfile Profile, bool CanSwitchMode, bool OpenMiniTimer)
+{
+    public const string Usage =
+        "PitoRealm.Desktop [--demo | --demo-large | --test | --db path] [--seed value] [--background] [--mini-timer] [--preview image.png]";
+
+    public static LaunchOptions Parse(IReadOnlyList<string> args)
+    {
+        EngineOptions engine = EngineOptions.ForLocalUser();
+        bool background = false;
+        bool openMiniTimer = false;
+        CityProfile profile = CityProfile.Live;
+        bool customDatabase = false;
+        string? preview = null;
+        for (int index = 0; index < args.Count; index++)
+        {
+            string Value() => index + 1 < args.Count
+                ? args[++index]
+                : throw new ArgumentException($"Missing value for {args[index]}.");
+            switch (args[index])
+            {
+                case "--db":
+                    engine = engine with { DatabasePath = Value() };
+                    customDatabase = true;
+                    break;
+                case "--demo":
+                case "--demo-large":
+                case "--test":
+                    CityProfile requested = args[index] switch
+                    {
+                        "--demo" => CityProfile.SmallDemo,
+                        "--demo-large" => CityProfile.LargeDemo,
+                        _ => CityProfile.Test
+                    };
+                    if (profile != CityProfile.Live && requested != profile)
+                        throw new ArgumentException("Choose only one PitoRealm profile.");
+                    profile = requested;
+                    break;
+                case "--seed":
+                    engine = engine with { Seed = Value() };
+                    break;
+                case "--background":
+                    background = true;
+                    break;
+                case "--mini-timer":
+                    openMiniTimer = true;
+                    break;
+                case "--preview":
+                    preview = Value();
+                    break;
+                default:
+                    throw new ArgumentException($"Unknown argument {args[index]}.");
+            }
+        }
+        if (profile != CityProfile.Live)
+        {
+            if (customDatabase || preview is not null || engine.Seed is not null)
+                throw new ArgumentException("Demo profiles use separate saves and accept the --background and --mini-timer options.");
+            engine = DemoSave.Options(profile);
+        }
+        return new(engine, background, preview, profile, !customDatabase, openMiniTimer);
+    }
+}

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/PitoRealm.ico</ApplicationIcon>
+    <AssemblyTitle>PitoRealm</AssemblyTitle>
+    <Version>1.0.0</Version>
+    <!-- WPF0001: the Fluent theme is still marked experimental in WPF. WFO0003: the DPI mode stays in app.manifest, because WPF owns startup here. -->
+    <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- WPF and Windows Forms share type names; the tray icon code names Windows Forms types in full. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <!-- WPF leaves System.IO out because of System.Windows.Shapes.Path; nothing here draws shapes. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../PitoRealm.Core/PitoRealm.Core.csproj" />
+    <EmbeddedResource Include="Assets/PitoRealm.ico" />
+    <EmbeddedResource Include="Assets/StudyFlame/*.png" />
+  </ItemGroup>
+</Project>
