@@ -16,6 +16,7 @@ using PitoRealm.Host;
     ("foreground distraction pauses qualification while the city clock keeps running", StudyGuard),
     ("old focus history migrates once and excess work reduces the remaining daily goal", StudyPlanning),
     ("study history uses exclusive cursors for entries on the same day and earlier dates", StudyHistoryPages),
+    ("study summary backfill and task reassignment preserve streaks and time totals", StudySummaryMigration),
     ("timer sessions track a subject with or without a goal", StudyTimerCategories),
     ("one-hour local streaks combine sessions, reset on missed dates, and award coins once", StudyStreakRewards),
     ("timer colors accumulate daily study and reset during a session at midnight", StudyTimerDailyProgress),
@@ -62,6 +63,52 @@ foreach (var scenario in scenarios)
 }
 Console.WriteLine($"{scenarios.Length - failures}/{scenarios.Length} scenarios passed.");
 return failures == 0 ? 0 : 1;
+
+static void StudySummaryMigration()
+{
+    using var world = new World(unified: true);
+    world.ReopenForStudy();
+    DateOnly yesterday = StudyRules.LocalDay(world.Clock.UtcNow);
+    string subject = world.Ok(new SaveStudySubject("Physics")).EntityId!;
+    string first = world.Ok(new SaveStudyTask("Read", subject, yesterday.AddDays(1), 180)).EntityId!;
+    string second = world.Ok(new SaveStudyTask("Practice", subject, yesterday.AddDays(1), 180)).EntityId!;
+    world.Ok(new LogStudy(yesterday, 75, subject, first, ""));
+    world.Clock.Pass(TimeSpan.FromDays(1));
+    world.Ok(new LogStudy(StudyRules.LocalDay(world.Clock.UtcNow), 60, subject, first, ""));
+    StudyDashboard original = world.Engine.GetStudyDashboard();
+    Equal(2, original.Streak.Current);
+
+    world.Engine.Dispose();
+    using (var db = new SqliteConnection($"Data Source={world.Options.DatabasePath};Pooling=False"))
+    {
+        db.Open();
+        using SqliteCommand sql = db.CreateCommand();
+        sql.CommandText = """
+            DROP TRIGGER study_totals_after_insert;
+            DROP TRIGGER study_totals_after_reassign;
+            DROP TABLE study_day_totals;
+            DROP TABLE study_task_day;
+            PRAGMA user_version = 4;
+            """;
+        sql.ExecuteNonQuery();
+    }
+
+    world.Reopen();
+    StudyDashboard migrated = world.Engine.GetStudyDashboard();
+    Equal(original.Streak.Current, migrated.Streak.Current);
+    Equal(original.Streak.Best, migrated.Streak.Best);
+    Equal(60L, migrated.Streak.TodayMinutes);
+    Equal(135L, migrated.Tasks.Single(row => row.Task.Id == first).Minutes);
+
+    world.Ok(new UpdateStudyEntry(migrated.History[0].Id, subject, second, "new task"));
+    StudyDashboard reassigned = world.Engine.GetStudyDashboard();
+    Equal(75L, reassigned.Tasks.Single(row => row.Task.Id == first).Minutes);
+    Equal(60L, reassigned.Tasks.Single(row => row.Task.Id == second).Minutes);
+    Equal(60L, reassigned.Streak.TodayMinutes);
+    Equal(2, reassigned.Streak.Current);
+    world.Ok(new UpdateStudyEntry(migrated.History[0].Id, subject, null, "subject only"));
+    Equal(0L, world.Engine.GetStudyDashboard().Tasks.Single(row => row.Task.Id == second).Minutes);
+}
 
 static void StudyHistoryPages()
 {

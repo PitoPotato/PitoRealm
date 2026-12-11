@@ -47,7 +47,7 @@ internal sealed class SqliteStore : IDisposable
             command.Transaction = transaction;
             command.CommandText = "PRAGMA user_version;";
             long version = (long)command.ExecuteScalar()!;
-            if (version is < 0 or > 4)
+            if (version is < 0 or > 5)
                 throw new InvalidDataException($"Unsupported PitoRealm database schema version {version}.");
 
             if (version == 0)
@@ -111,6 +111,56 @@ internal sealed class SqliteStore : IDisposable
                         simulated_utc_ticks INTEGER NOT NULL
                     );
                     PRAGMA user_version = 4;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 5)
+            {
+                command.CommandText = """
+                    CREATE TABLE IF NOT EXISTS study_day_totals (
+                        day TEXT PRIMARY KEY,
+                        display_ms INTEGER NOT NULL,
+                        streak_ms INTEGER NOT NULL
+                    ) WITHOUT ROWID;
+                    CREATE TABLE IF NOT EXISTS study_task_day (
+                        task_id TEXT NOT NULL,
+                        day TEXT NOT NULL,
+                        elapsed_ms INTEGER NOT NULL,
+                        PRIMARY KEY (task_id, day)
+                    ) WITHOUT ROWID;
+                    DELETE FROM study_day_totals;
+                    INSERT INTO study_day_totals
+                    SELECT day, SUM(COALESCE(day_elapsed_ms, elapsed_ms)),
+                        SUM(CASE WHEN streak_eligible = 1 THEN elapsed_ms ELSE 0 END)
+                    FROM study_session GROUP BY day;
+                    DELETE FROM study_task_day;
+                    INSERT INTO study_task_day
+                    SELECT task_id, day, SUM(elapsed_ms)
+                    FROM study_session WHERE task_id IS NOT NULL GROUP BY task_id, day;
+
+                    CREATE TRIGGER IF NOT EXISTS study_totals_after_insert AFTER INSERT ON study_session
+                    BEGIN
+                        INSERT INTO study_day_totals VALUES (
+                            NEW.day, COALESCE(NEW.day_elapsed_ms, NEW.elapsed_ms),
+                            CASE WHEN NEW.streak_eligible = 1 THEN NEW.elapsed_ms ELSE 0 END)
+                        ON CONFLICT(day) DO UPDATE SET display_ms = display_ms + excluded.display_ms,
+                            streak_ms = streak_ms + excluded.streak_ms;
+                        INSERT INTO study_task_day
+                        SELECT NEW.task_id, NEW.day, NEW.elapsed_ms WHERE NEW.task_id IS NOT NULL
+                        ON CONFLICT(task_id, day) DO UPDATE SET elapsed_ms = elapsed_ms + excluded.elapsed_ms;
+                    END;
+
+                    CREATE TRIGGER IF NOT EXISTS study_totals_after_reassign AFTER UPDATE OF task_id ON study_session
+                    WHEN NEW.task_id IS NOT OLD.task_id
+                    BEGIN
+                        UPDATE study_task_day SET elapsed_ms = elapsed_ms - OLD.elapsed_ms
+                            WHERE task_id = OLD.task_id AND day = OLD.day;
+                        DELETE FROM study_task_day WHERE task_id = OLD.task_id AND day = OLD.day AND elapsed_ms = 0;
+                        INSERT INTO study_task_day
+                        SELECT NEW.task_id, NEW.day, NEW.elapsed_ms WHERE NEW.task_id IS NOT NULL
+                        ON CONFLICT(task_id, day) DO UPDATE SET elapsed_ms = elapsed_ms + excluded.elapsed_ms;
+                    END;
+                    PRAGMA user_version = 5;
                     """;
                 command.ExecuteNonQuery();
             }
