@@ -11,6 +11,7 @@ using PitoRealm.Host;
     ("deadline-driven city events and accelerated drills use their own time boundaries", ScheduledCity),
     ("60 and 180 minute boundaries and a forward UTC jump", FocusPresets),
     ("sleep, UTC rollback, interrupted session and exclusive ownership", FocusPersistence),
+    ("version-three saves migrate and focus checkpoints preserve progress without rewriting city JSON", CompactFocusCheckpoint),
     ("custom countdowns and stopwatch reward complete blocks exactly once", StudyModes),
     ("foreground distraction pauses qualification while the city clock keeps running", StudyGuard),
     ("old focus history migrates once and excess work reduces the remaining daily goal", StudyPlanning),
@@ -60,6 +61,42 @@ foreach (var scenario in scenarios)
 }
 Console.WriteLine($"{scenarios.Length - failures}/{scenarios.Length} scenarios passed.");
 return failures == 0 ? 0 : 1;
+
+static void CompactFocusCheckpoint()
+{
+    using var world = new World(unified: true);
+    string connectionString = new SqliteConnectionStringBuilder
+    {
+        DataSource = world.Options.DatabasePath,
+        Pooling = false
+    }.ToString();
+
+    world.Engine.Dispose();
+    using var database = new SqliteConnection(connectionString);
+    database.Open();
+    using SqliteCommand query = database.CreateCommand();
+    query.CommandText = "DROP TABLE focus_checkpoint; PRAGMA user_version = 3;";
+    query.ExecuteNonQuery();
+    world.Reopen();
+    world.Ok(new StartStudySession(30));
+    query.CommandText = "SELECT payload FROM city_state WHERE id = 1";
+    string payload = (string)query.ExecuteScalar()!;
+
+    world.Clock.Pass(TimeSpan.FromSeconds(15));
+    Equal(15_000L, world.Engine.GetScheduledSnapshot().City.ActiveFocus!.ElapsedMilliseconds);
+    Equal(payload, (string)query.ExecuteScalar()!);
+    query.CommandText = "SELECT elapsed_ticks FROM focus_checkpoint WHERE id = 1";
+    Equal(TimeSpan.FromSeconds(15).Ticks, (long)query.ExecuteScalar()!);
+
+    world.Clock.Pass(TimeSpan.FromSeconds(7));
+    world.Reopen();
+    CitySnapshot reopened = world.Snapshot();
+    Equal(FocusStatus.Interrupted, reopened.LastFocus!.Status);
+    Equal(15_000L, reopened.LastFocus.ElapsedMilliseconds);
+    Equal(default(Coins), reopened.Wallet);
+    query.CommandText = "SELECT COUNT(*) FROM focus_checkpoint";
+    Equal(0L, (long)query.ExecuteScalar()!);
+}
 
 static void ScheduledFocus()
 {

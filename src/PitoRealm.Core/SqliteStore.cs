@@ -47,7 +47,7 @@ internal sealed class SqliteStore : IDisposable
             command.Transaction = transaction;
             command.CommandText = "PRAGMA user_version;";
             long version = (long)command.ExecuteScalar()!;
-            if (version is not (0 or 1 or 2 or 3))
+            if (version is < 0 or > 4)
                 throw new InvalidDataException($"Unsupported PitoRealm database schema version {version}.");
 
             if (version == 0)
@@ -96,7 +96,21 @@ internal sealed class SqliteStore : IDisposable
             {
                 command.CommandText = """
                     ALTER TABLE study_session ADD COLUMN day_elapsed_ms INTEGER;
-                    PRAGMA user_version = 3;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 4)
+            {
+                command.CommandText = """
+                    CREATE TABLE IF NOT EXISTS focus_checkpoint (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        session_id TEXT NOT NULL,
+                        elapsed_ticks INTEGER NOT NULL,
+                        paused_at_ticks INTEGER,
+                        paused_ticks INTEGER NOT NULL,
+                        simulated_utc_ticks INTEGER NOT NULL
+                    );
+                    PRAGMA user_version = 4;
                     """;
                 command.ExecuteNonQuery();
             }
@@ -146,11 +160,27 @@ internal sealed class SqliteStore : IDisposable
         using SqliteTransaction transaction = connection.BeginTransaction();
         using SqliteCommand read = connection.CreateCommand();
         read.Transaction = transaction;
-        read.CommandText = "SELECT payload FROM city_state WHERE id = 1";
-        string? payload = (string?)read.ExecuteScalar();
-        GameState state = payload is not null
-            ? JsonSerializer.Deserialize<GameState>(payload, Json)!
-            : create?.Invoke() ?? throw new InvalidDataException("City state was not initialized.");
+        read.CommandText = """
+            SELECT payload, session_id, elapsed_ticks, paused_at_ticks, paused_ticks, simulated_utc_ticks
+            FROM city_state LEFT JOIN focus_checkpoint USING (id) WHERE city_state.id = 1;
+            """;
+        GameState state;
+        bool initialized;
+        bool checkpoint = false;
+        using (SqliteDataReader row = read.ExecuteReader())
+        {
+            initialized = row.Read();
+            state = initialized ? JsonSerializer.Deserialize<GameState>(row.GetString(0), Json)! :
+                create?.Invoke() ?? throw new InvalidDataException("City state was not initialized.");
+            checkpoint = initialized && !row.IsDBNull(1);
+            if (checkpoint && state.Focus is { } focus && row.GetString(1) == focus.Id)
+            {
+                focus.ElapsedTicks = row.GetInt64(2);
+                focus.GuardPausedAt = row.IsDBNull(3) ? null : row.GetInt64(3);
+                focus.GuardPausedTicks = row.GetInt64(4);
+                state.SimulatedUntil = new DateTimeOffset(row.GetInt64(5), TimeSpan.Zero);
+            }
+        }
         bool supported = state.World is null ? state.RulesVersion == Rules.Version
             : state.RulesVersion is WorldRules.PopulationlessVersion or WorldRules.PopulationCountVersion or WorldRules.Version;
         if (!supported)
@@ -158,7 +188,7 @@ internal sealed class SqliteStore : IDisposable
 
         var changes = new ChangeSet(connection, transaction, state);
         T result = operation(changes);
-        if (changes.Dirty || payload is null)
+        if (changes.Dirty || !initialized)
         {
             using SqliteCommand save = connection.CreateCommand();
             save.Transaction = transaction;
@@ -167,6 +197,28 @@ internal sealed class SqliteStore : IDisposable
                 ON CONFLICT(id) DO UPDATE SET payload = excluded.payload;
                 """;
             save.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(state, Json));
+            save.ExecuteNonQuery();
+            if (checkpoint)
+            {
+                save.CommandText = "DELETE FROM focus_checkpoint WHERE id = 1";
+                save.Parameters.Clear();
+                save.ExecuteNonQuery();
+            }
+        }
+        else if (changes.FocusDirty && state.Focus is { } focus)
+        {
+            using SqliteCommand save = changes.Command("""
+                INSERT INTO focus_checkpoint (id, session_id, elapsed_ticks, paused_at_ticks, paused_ticks, simulated_utc_ticks)
+                VALUES (1, $session, $elapsed, $pausedAt, $paused, $simulated)
+                ON CONFLICT(id) DO UPDATE SET session_id = excluded.session_id, elapsed_ticks = excluded.elapsed_ticks,
+                    paused_at_ticks = excluded.paused_at_ticks, paused_ticks = excluded.paused_ticks,
+                    simulated_utc_ticks = excluded.simulated_utc_ticks;
+                """);
+            save.Parameters.AddWithValue("$session", focus.Id);
+            save.Parameters.AddWithValue("$elapsed", focus.ElapsedTicks);
+            save.Parameters.AddWithValue("$pausedAt", (object?)focus.GuardPausedAt ?? DBNull.Value);
+            save.Parameters.AddWithValue("$paused", focus.GuardPausedTicks);
+            save.Parameters.AddWithValue("$simulated", state.SimulatedUntil.UtcTicks);
             save.ExecuteNonQuery();
         }
         transaction.Commit();
@@ -205,6 +257,7 @@ internal sealed class ChangeSet(SqliteConnection connection, SqliteTransaction t
 {
     public GameState State { get; } = state;
     public bool Dirty { get; set; }
+    public bool FocusDirty { get; set; }
 
     public void Record(string type, DateTimeOffset at, object data, Coins delta = default)
     {

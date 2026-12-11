@@ -282,7 +282,7 @@ public sealed class PitoRealmEngine : IDisposable
         if (state.Focus is { } session)
         {
             if (session.GuardEnabled && session.ObserveGuard(focusActivity?.Invoke() == true, awake))
-                changes.Dirty = true;
+                changes.FocusDirty = true;
             long elapsed = session.RawElapsedAt(awake);
             bool complete = !session.IsStopwatch && elapsed >= session.TargetTicks;
             DateTimeOffset at = now;
@@ -309,7 +309,7 @@ public sealed class PitoRealmEngine : IDisposable
             if (elapsed - session.ElapsedTicks >= FocusCheckpoint.Ticks)
             {
                 session.ElapsedTicks = elapsed;
-                changes.Dirty = true;
+                changes.FocusDirty = true;
             }
         }
         else
