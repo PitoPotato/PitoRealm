@@ -33,6 +33,7 @@ internal sealed class SceneWindow : IDisposable
     private readonly CityPainter painter = new();
     private readonly ScenePlotPicker picker;
     private readonly SceneLauncher launcher;
+    private ForegroundOcclusion? occlusion;
     private readonly string appName;
     private readonly Stopwatch animationClock = Stopwatch.StartNew();
     private (CitySnapshot City, DemoRaidCue? Raid)? pending;
@@ -59,7 +60,9 @@ internal sealed class SceneWindow : IDisposable
     private DateTime nextLocate;
     private bool disposed;
     private bool painted;
+    private bool covered;
     private uint frameInterval;
+    private IntPtr maintenanceTimer;
 
     public SceneWindow(string appName, Action togglePanel)
     {
@@ -164,6 +167,8 @@ internal sealed class SceneWindow : IDisposable
         // A thread gets a message queue on its first message call; posts made before that are lost.
         Native.PeekMessage(out _, IntPtr.Zero, 0, 0, Native.PM_NOREMOVE);
         started.Set();
+        using var foreground = new ForegroundOcclusion(Post);
+        occlusion = foreground;
         try
         {
             while (Native.GetMessage(out Native.MSG message, IntPtr.Zero, 0, 0) > 0)
@@ -173,21 +178,29 @@ internal sealed class SceneWindow : IDisposable
                     Update();
                     continue;
                 }
+                if (message.Hwnd == IntPtr.Zero && message.Message == Native.WM_TIMER &&
+                    message.WParam == maintenanceTimer && maintenanceTimer != IntPtr.Zero)
+                {
+                    Update(maintenance: true);
+                    continue;
+                }
                 Native.TranslateMessage(ref message);
                 Native.DispatchMessage(ref message);
             }
         }
         finally
         {
+            SetMaintenance(false);
             DestroyStrip();
             ReleaseBitmap();
             paintOwner = null;
         }
     }
 
-    private void Update()
+    private void Update(bool maintenance = false)
     {
-        Interlocked.Exchange(ref posted, 0);
+        if (!maintenance)
+            Interlocked.Exchange(ref posted, 0);
         (CitySnapshot City, DemoRaidCue? Raid)? snapshot;
         StripPlacement wanted;
         bool controlsOpen;
@@ -202,13 +215,17 @@ internal sealed class SceneWindow : IDisposable
 
         try
         {
+            SetMaintenance(present && snapshot is not null);
             if (!present)
             {
                 SetAnimation(0);
+                occlusion?.Clear();
                 return;
             }
             if (wanted.Hidden)
             {
+                occlusion?.Clear();
+                covered = false;
                 picker.Hide();
                 SetAnimation(0);
                 if (window != IntPtr.Zero && Native.IsWindowVisible(window))
@@ -225,7 +242,21 @@ internal sealed class SceneWindow : IDisposable
                 return;
 
             SceneLayout next = SceneLayout.For(desktop.Parent, wanted);
+            bool wasCovered = covered;
+            covered = occlusion?.Track(desktop.Parent, next) == true;
+            if (covered)
+            {
+                SetAnimation(0);
+                return;
+            }
+
             bool moved = layout != next;
+            if (maintenance && !wasCovered && !moved && drawn == frame)
+            {
+                OrderStrip(desktop, visible: true);
+                return;
+            }
+
             if (moved && !Native.SetWindowPos(window, IntPtr.Zero, next.X, next.Y, next.Width, next.Height,
                     Native.SWP_NOZORDER | Native.SWP_NOACTIVATE))
                 throw new System.ComponentModel.Win32Exception();
@@ -276,6 +307,17 @@ internal sealed class SceneWindow : IDisposable
             (!Native.InvalidateRect(window, in dirty, false) || !Native.UpdateWindow(window)))
             throw new System.ComponentModel.Win32Exception();
         dirty = default;
+    }
+
+    private void SetMaintenance(bool enabled)
+    {
+        if (enabled && maintenanceTimer == IntPtr.Zero)
+            maintenanceTimer = Native.SetTimer(IntPtr.Zero, IntPtr.Zero, (uint)RecheckEvery.TotalMilliseconds, IntPtr.Zero);
+        else if (!enabled && maintenanceTimer != IntPtr.Zero)
+        {
+            Native.KillTimer(IntPtr.Zero, maintenanceTimer);
+            maintenanceTimer = IntPtr.Zero;
+        }
     }
 
     private void SetAnimation(uint interval)
