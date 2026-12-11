@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
@@ -18,13 +19,17 @@ internal sealed partial class StudyBoardWindow : Window
     private bool refreshAgain;
     private bool changingTask;
     private bool closed;
-    private int historyLimit = 40;
+    private const int HistoryPageSize = 40;
+    private readonly ObservableCollection<StudyHistoryRow> historyRows = [];
+    private StudyHistoryCursor? historyCursor;
+    private bool loadingHistory;
 
     public StudyBoardWindow(GameService game, Action<StudyTask?> openTimer)
     {
         this.game = game;
         this.openTimer = openTimer;
         InitializeComponent();
+        SessionHistory.ItemsSource = historyRows;
         Icon = TrayIcon.WindowIcon();
         IsVisibleChanged += (_, _) =>
         {
@@ -95,7 +100,7 @@ internal sealed partial class StudyBoardWindow : Window
             do
             {
                 refreshAgain = false;
-                StudyDashboard next = await game.StudyDashboardAsync(historyLimit);
+                StudyDashboard next = await game.StudyDashboardAsync(Math.Max(HistoryPageSize, historyRows.Count));
                 if (closed || !IsVisible)
                     return;
                 dashboard = next;
@@ -139,12 +144,20 @@ internal sealed partial class StudyBoardWindow : Window
 
         RenderPlan(data);
         RenderProgress(data);
-        SessionHistory.Children.Clear();
-        foreach (StudyEntry entry in data.History)
-            SessionHistory.Children.Add(SessionCard(data, entry, review: false));
-        if (data.History.Count == 0)
-            SessionHistory.Children.Add(Muted("Use the timer or log time from a study session you’ve already done."));
-        MoreHistory.Visibility = data.HasMoreHistory ? Visibility.Visible : Visibility.Collapsed;
+        for (int index = 0; index < data.History.Count; index++)
+        {
+            StudyHistoryRow row = HistoryRow(data, data.History[index]);
+            if (index == historyRows.Count)
+                historyRows.Add(row);
+            else if (historyRows[index] != row)
+                historyRows[index] = row;
+        }
+        while (historyRows.Count > data.History.Count)
+            historyRows.RemoveAt(historyRows.Count - 1);
+        EmptyHistory.Visibility = historyRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SessionHistory.Visibility = historyRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        historyCursor = data.HistoryCursor;
+        MoreHistory.Visibility = historyCursor is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RenderPlan(StudyDashboard data)
@@ -169,7 +182,7 @@ internal sealed partial class StudyBoardWindow : Window
         if (data.History.FirstOrDefault(entry => entry.Day == data.Today) is { } recent)
         {
             RecentSession.Children.Add(Heading("Last session today"));
-            RecentSession.Children.Add(SessionCard(data, recent, review: true));
+            RecentSession.Children.Add(SessionCard(data, recent));
         }
 
         NewTask.IsEnabled = data.Subjects.Count > 0;
@@ -292,24 +305,33 @@ internal sealed partial class StudyBoardWindow : Window
         return Card(Row(details, actions.ToArray()));
     }
 
-    private Border SessionCard(StudyDashboard data, StudyEntry entry, bool review)
+    private sealed record StudyHistoryRow(StudyEntry Entry, string Title, string Detail, string Note, StudyTask? Task);
+
+    private static StudyHistoryRow HistoryRow(StudyDashboard data, StudyEntry entry)
     {
         StudyTask? task = data.Tasks.FirstOrDefault(row => row.Task.Id == entry.TaskId)?.Task;
         string source = entry.Source switch { StudySource.Manual => "Manual", StudySource.Imported => "Imported timer", _ => "Timer" };
-        var details = new StackPanel();
         string subject = SubjectName(data, entry.SubjectId);
-        details.Children.Add(Body($"{Duration(entry.ElapsedMilliseconds / 60_000, entry.ElapsedMilliseconds > 0)} · {subject}"));
-        details.Children.Add(Muted(task is not null ? $"{task.Title} · {DisplayDate(entry.Day, "MMM d, yyyy")} · {source}" :
-            $"{DisplayDate(entry.Day, "MMM d, yyyy")} · {source}"));
+        string title = $"{Duration(entry.ElapsedMilliseconds / 60_000, entry.ElapsedMilliseconds > 0)} · {subject}";
+        string dateAndSource = $"{DisplayDate(entry.Day, "MMM d, yyyy")} · {source}";
+        return new(entry, title, task is null ? dateAndSource : $"{task.Title} · {dateAndSource}", entry.Note, task);
+    }
+
+    private Border SessionCard(StudyDashboard data, StudyEntry entry)
+    {
+        StudyHistoryRow row = HistoryRow(data, entry);
+        var details = new StackPanel();
+        details.Children.Add(Body(row.Title));
+        details.Children.Add(Muted(row.Detail));
         if (entry.Note.Length > 0)
-            details.Children.Add(Body(entry.Note));
+            details.Children.Add(Body(row.Note));
         var actions = new List<FrameworkElement>();
-        if (review && task is { CompletedOn: null })
+        if (row.Task is { CompletedOn: null } task)
         {
             actions.Add(ActionButton("Continue", () => openTimer(task)));
             actions.Add(ActionButton("Mark done", () => _ = ToggleDone(task)));
         }
-        actions.Add(ActionButton(review ? "Add or edit note" : "Edit", () => EditSession(entry)));
+        actions.Add(ActionButton("Add or edit note", () => EditSession(entry)));
         return Card(Row(details, actions.ToArray()));
     }
 
@@ -419,10 +441,45 @@ internal sealed partial class StudyBoardWindow : Window
     private void OnNewSubject(object sender, RoutedEventArgs args) => EditSubject(null);
     private void OnNewTask(object sender, RoutedEventArgs args) => EditTask(null, null);
 
+    private void OnEditHistory(object sender, RoutedEventArgs args)
+    {
+        if (sender is FrameworkElement { DataContext: StudyHistoryRow row })
+            EditSession(row.Entry);
+    }
+
     private async void OnMoreHistory(object sender, RoutedEventArgs args)
     {
-        historyLimit += 40;
-        await Refresh();
+        if (loadingHistory || refreshing || dashboard is not { } data || historyCursor is not { } cursor)
+            return;
+        loadingHistory = true;
+        MoreHistory.IsEnabled = false;
+        try
+        {
+            StudyHistoryPage page = await game.StudyHistoryAsync(cursor, HistoryPageSize);
+            if (closed || !IsVisible || !ReferenceEquals(dashboard, data))
+                return;
+            if (page.Revision != data.Revision)
+            {
+                await Refresh();
+                return;
+            }
+            foreach (StudyEntry entry in page.Entries)
+                historyRows.Add(HistoryRow(data, entry));
+            historyCursor = page.Next;
+            MoreHistory.Visibility = historyCursor is not null ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch (ObjectDisposedException) when (closed)
+        {
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Could not load older sessions. {ex.Message}");
+        }
+        finally
+        {
+            loadingHistory = false;
+            MoreHistory.IsEnabled = true;
+        }
     }
 
     private void OnKeyDown(object sender, KeyEventArgs args)

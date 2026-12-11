@@ -114,7 +114,8 @@ internal sealed partial class CityPainter
             old.OwnedPlots != world.OwnedPlots || old.PlotLimit != world.PlotLimit)
             return false;
         DistrictView before = previous.Districts[0], after = current.Districts[0];
-        return before.HasPower == after.HasPower && before.Buildings.SequenceEqual(after.Buildings);
+        return before.HasPower == after.HasPower &&
+            (ReferenceEquals(before.Buildings, after.Buildings) || before.Buildings.SequenceEqual(after.Buildings));
     }
 
     private void PaintWorld(CitySnapshot city, WorldView world)

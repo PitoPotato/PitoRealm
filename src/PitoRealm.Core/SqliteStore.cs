@@ -47,7 +47,7 @@ internal sealed class SqliteStore : IDisposable
             command.Transaction = transaction;
             command.CommandText = "PRAGMA user_version;";
             long version = (long)command.ExecuteScalar()!;
-            if (version is not (0 or 1 or 2 or 3))
+            if (version is < 0 or > 5)
                 throw new InvalidDataException($"Unsupported PitoRealm database schema version {version}.");
 
             if (version == 0)
@@ -96,7 +96,71 @@ internal sealed class SqliteStore : IDisposable
             {
                 command.CommandText = """
                     ALTER TABLE study_session ADD COLUMN day_elapsed_ms INTEGER;
-                    PRAGMA user_version = 3;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 4)
+            {
+                command.CommandText = """
+                    CREATE TABLE IF NOT EXISTS focus_checkpoint (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        session_id TEXT NOT NULL,
+                        elapsed_ticks INTEGER NOT NULL,
+                        paused_at_ticks INTEGER,
+                        paused_ticks INTEGER NOT NULL,
+                        simulated_utc_ticks INTEGER NOT NULL
+                    );
+                    PRAGMA user_version = 4;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 5)
+            {
+                command.CommandText = """
+                    CREATE TABLE IF NOT EXISTS study_day_totals (
+                        day TEXT PRIMARY KEY,
+                        display_ms INTEGER NOT NULL,
+                        streak_ms INTEGER NOT NULL
+                    ) WITHOUT ROWID;
+                    CREATE TABLE IF NOT EXISTS study_task_day (
+                        task_id TEXT NOT NULL,
+                        day TEXT NOT NULL,
+                        elapsed_ms INTEGER NOT NULL,
+                        PRIMARY KEY (task_id, day)
+                    ) WITHOUT ROWID;
+                    DELETE FROM study_day_totals;
+                    INSERT INTO study_day_totals
+                    SELECT day, SUM(COALESCE(day_elapsed_ms, elapsed_ms)),
+                        SUM(CASE WHEN streak_eligible = 1 THEN elapsed_ms ELSE 0 END)
+                    FROM study_session GROUP BY day;
+                    DELETE FROM study_task_day;
+                    INSERT INTO study_task_day
+                    SELECT task_id, day, SUM(elapsed_ms)
+                    FROM study_session WHERE task_id IS NOT NULL GROUP BY task_id, day;
+
+                    CREATE TRIGGER IF NOT EXISTS study_totals_after_insert AFTER INSERT ON study_session
+                    BEGIN
+                        INSERT INTO study_day_totals VALUES (
+                            NEW.day, COALESCE(NEW.day_elapsed_ms, NEW.elapsed_ms),
+                            CASE WHEN NEW.streak_eligible = 1 THEN NEW.elapsed_ms ELSE 0 END)
+                        ON CONFLICT(day) DO UPDATE SET display_ms = display_ms + excluded.display_ms,
+                            streak_ms = streak_ms + excluded.streak_ms;
+                        INSERT INTO study_task_day
+                        SELECT NEW.task_id, NEW.day, NEW.elapsed_ms WHERE NEW.task_id IS NOT NULL
+                        ON CONFLICT(task_id, day) DO UPDATE SET elapsed_ms = elapsed_ms + excluded.elapsed_ms;
+                    END;
+
+                    CREATE TRIGGER IF NOT EXISTS study_totals_after_reassign AFTER UPDATE OF task_id ON study_session
+                    WHEN NEW.task_id IS NOT OLD.task_id
+                    BEGIN
+                        UPDATE study_task_day SET elapsed_ms = elapsed_ms - OLD.elapsed_ms
+                            WHERE task_id = OLD.task_id AND day = OLD.day;
+                        DELETE FROM study_task_day WHERE task_id = OLD.task_id AND day = OLD.day AND elapsed_ms = 0;
+                        INSERT INTO study_task_day
+                        SELECT NEW.task_id, NEW.day, NEW.elapsed_ms WHERE NEW.task_id IS NOT NULL
+                        ON CONFLICT(task_id, day) DO UPDATE SET elapsed_ms = elapsed_ms + excluded.elapsed_ms;
+                    END;
+                    PRAGMA user_version = 5;
                     """;
                 command.ExecuteNonQuery();
             }
@@ -146,11 +210,27 @@ internal sealed class SqliteStore : IDisposable
         using SqliteTransaction transaction = connection.BeginTransaction();
         using SqliteCommand read = connection.CreateCommand();
         read.Transaction = transaction;
-        read.CommandText = "SELECT payload FROM city_state WHERE id = 1";
-        string? payload = (string?)read.ExecuteScalar();
-        GameState state = payload is not null
-            ? JsonSerializer.Deserialize<GameState>(payload, Json)!
-            : create?.Invoke() ?? throw new InvalidDataException("City state was not initialized.");
+        read.CommandText = """
+            SELECT payload, session_id, elapsed_ticks, paused_at_ticks, paused_ticks, simulated_utc_ticks
+            FROM city_state LEFT JOIN focus_checkpoint USING (id) WHERE city_state.id = 1;
+            """;
+        GameState state;
+        bool initialized;
+        bool checkpoint = false;
+        using (SqliteDataReader row = read.ExecuteReader())
+        {
+            initialized = row.Read();
+            state = initialized ? JsonSerializer.Deserialize<GameState>(row.GetString(0), Json)! :
+                create?.Invoke() ?? throw new InvalidDataException("City state was not initialized.");
+            checkpoint = initialized && !row.IsDBNull(1);
+            if (checkpoint && state.Focus is { } focus && row.GetString(1) == focus.Id)
+            {
+                focus.ElapsedTicks = row.GetInt64(2);
+                focus.GuardPausedAt = row.IsDBNull(3) ? null : row.GetInt64(3);
+                focus.GuardPausedTicks = row.GetInt64(4);
+                state.SimulatedUntil = new DateTimeOffset(row.GetInt64(5), TimeSpan.Zero);
+            }
+        }
         bool supported = state.World is null ? state.RulesVersion == Rules.Version
             : state.RulesVersion is WorldRules.PopulationlessVersion or WorldRules.PopulationCountVersion or WorldRules.Version;
         if (!supported)
@@ -158,7 +238,7 @@ internal sealed class SqliteStore : IDisposable
 
         var changes = new ChangeSet(connection, transaction, state);
         T result = operation(changes);
-        if (changes.Dirty || payload is null)
+        if (changes.Dirty || !initialized)
         {
             using SqliteCommand save = connection.CreateCommand();
             save.Transaction = transaction;
@@ -167,6 +247,28 @@ internal sealed class SqliteStore : IDisposable
                 ON CONFLICT(id) DO UPDATE SET payload = excluded.payload;
                 """;
             save.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(state, Json));
+            save.ExecuteNonQuery();
+            if (checkpoint)
+            {
+                save.CommandText = "DELETE FROM focus_checkpoint WHERE id = 1";
+                save.Parameters.Clear();
+                save.ExecuteNonQuery();
+            }
+        }
+        else if (changes.FocusDirty && state.Focus is { } focus)
+        {
+            using SqliteCommand save = changes.Command("""
+                INSERT INTO focus_checkpoint (id, session_id, elapsed_ticks, paused_at_ticks, paused_ticks, simulated_utc_ticks)
+                VALUES (1, $session, $elapsed, $pausedAt, $paused, $simulated)
+                ON CONFLICT(id) DO UPDATE SET session_id = excluded.session_id, elapsed_ticks = excluded.elapsed_ticks,
+                    paused_at_ticks = excluded.paused_at_ticks, paused_ticks = excluded.paused_ticks,
+                    simulated_utc_ticks = excluded.simulated_utc_ticks;
+                """);
+            save.Parameters.AddWithValue("$session", focus.Id);
+            save.Parameters.AddWithValue("$elapsed", focus.ElapsedTicks);
+            save.Parameters.AddWithValue("$pausedAt", (object?)focus.GuardPausedAt ?? DBNull.Value);
+            save.Parameters.AddWithValue("$paused", focus.GuardPausedTicks);
+            save.Parameters.AddWithValue("$simulated", state.SimulatedUntil.UtcTicks);
             save.ExecuteNonQuery();
         }
         transaction.Commit();
@@ -205,6 +307,7 @@ internal sealed class ChangeSet(SqliteConnection connection, SqliteTransaction t
 {
     public GameState State { get; } = state;
     public bool Dirty { get; set; }
+    public bool FocusDirty { get; set; }
 
     public void Record(string type, DateTimeOffset at, object data, Coins delta = default)
     {

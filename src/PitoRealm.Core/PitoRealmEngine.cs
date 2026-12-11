@@ -4,6 +4,7 @@ namespace PitoRealm.Core;
 
 public sealed class PitoRealmEngine : IDisposable
 {
+    private static readonly TimeSpan FocusCheckpoint = TimeSpan.FromSeconds(15);
     private readonly object gate = new();
     private readonly IGameClock clock;
     private readonly Func<bool>? focusActivity;
@@ -15,6 +16,7 @@ public sealed class PitoRealmEngine : IDisposable
     private FocusStudyDay? focusStudyDay;
     private GameState? drill;
     private TimeSpan drillOffset;
+    private CitySnapshot? lastScheduledWorld;
     private int backgroundRunning;
     private bool disposed;
 
@@ -54,14 +56,19 @@ public sealed class PitoRealmEngine : IDisposable
         }
     }
 
-    public CitySnapshot GetSnapshot(bool interaction = false)
+    public CitySnapshot GetSnapshot(bool interaction = false) => ReadSnapshot(interaction, scheduled: false).City;
+
+    /// <summary>Returns a snapshot and its next deadline. Clients with Focus Guard must also check for activity changes.</summary>
+    public ScheduledCitySnapshot GetScheduledSnapshot(bool interaction = false) => ReadSnapshot(interaction, scheduled: true);
+
+    private ScheduledCitySnapshot ReadSnapshot(bool interaction, bool scheduled)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             StudyTimerDay? timerDay = studyTimerDay;
             FocusStudyDay? trackedDay = focusStudyDay;
-            CitySnapshot result = store.Transaction(changes =>
+            ScheduledCitySnapshot result = store.Transaction(changes =>
             {
                 DateTimeOffset now = ReadUtc(changes.State);
                 long awake = clock.AwakeTime.Ticks;
@@ -77,21 +84,27 @@ public sealed class PitoRealmEngine : IDisposable
                     long runningMs = (changes.State.Focus?.StudyDayTicks ?? 0) / TimeSpan.TicksPerMillisecond;
                     timerProgress = timerDay.Saved with { TodayMilliseconds = timerDay.Saved.TodayMilliseconds + runningMs };
                 }
-                CitySnapshot snapshot = Snapshot(changes.State, now, awake) with
+                CitySnapshot? reusable = scheduled && !changes.Dirty && drill is null ? lastScheduledWorld : null;
+                CitySnapshot snapshot = Snapshot(changes.State, now, awake, reusable) with
                 {
                     StudyRevision = changes.State.Study?.Revision ?? 0,
                     LastStudyAward = changes.State.Study?.LastAward,
                     StudyTimer = timerProgress
                 };
-                if (drill is null)
-                    return snapshot;
-                DateTimeOffset drillNow = now + drillOffset;
-                WorldSimulation.Advance(drill, drillNow, inclusive: true, drill: true);
-                var (district, world) = WorldCity.View(drill, drillNow);
-                return snapshot with { Districts = [district], World = world };
+                if (drill is not null)
+                {
+                    DateTimeOffset drillNow = now + drillOffset;
+                    WorldSimulation.Advance(drill, drillNow, inclusive: true, drill: true);
+                    var (district, world) = WorldCity.View(drill, drillNow);
+                    snapshot = snapshot with { Districts = [district], World = world };
+                }
+                return new ScheduledCitySnapshot(snapshot, TimeSpan.FromTicks(awake),
+                    scheduled ? NextUpdate(changes.State, now, awake, snapshot) : null);
             });
             studyTimerDay = timerDay;
             focusStudyDay = trackedDay;
+            if (scheduled)
+                lastScheduledWorld = drill is null && result.City.World is not null ? result.City : null;
             return result;
         }
     }
@@ -195,6 +208,31 @@ public sealed class PitoRealmEngine : IDisposable
         }
     }
 
+    public StudyCategories GetStudyCategories()
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return store.Transaction(changes => StudyTracking.Categories(changes.State));
+        }
+    }
+
+    public StudyHistoryPage GetStudyHistory(StudyHistoryCursor? before = null, int limit = 40)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 500);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return store.Transaction(changes =>
+            {
+                if (changes.State.Study is null)
+                    throw new InvalidOperationException("Study tracking is disabled for this save.");
+                return StudyJournal.History(changes, limit, before);
+            });
+        }
+    }
+
     public StudyDashboard GetStudyDashboard(int historyLimit = 40)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(historyLimit, 1);
@@ -224,6 +262,39 @@ public sealed class PitoRealmEngine : IDisposable
         }
     }
 
+    private TimeSpan? NextUpdate(GameState state, DateTimeOffset now, long awake, CitySnapshot snapshot)
+    {
+        TimeSpan? next = null;
+        void Include(TimeSpan delay)
+        {
+            if (next is null || delay < next)
+                next = delay < TimeSpan.Zero ? TimeSpan.Zero : delay;
+        }
+
+        if (Simulation.NextBoundary(state, now) is { } boundary)
+            Include(boundary - now);
+        if (drill is not null && WorldSimulation.NextBoundary(drill, now + drillOffset, drill: true) is { } drillBoundary)
+            Include(drillBoundary - (now + drillOffset));
+        if (state.Study is not null)
+            Include(StudyRules.NextLocalDay(now) - now);
+        foreach (DistrictView district in snapshot.Districts)
+            if (district.ReserveMilliseconds > 0 && district.ReserveUntil is not null)
+                Include(TimeSpan.FromMilliseconds(district.ReserveMilliseconds + 1));
+
+        if (state.Focus is { } focus)
+        {
+            if (!focus.GuardPausedAt.HasValue)
+            {
+                long elapsed = focus.RawElapsedAt(awake);
+                Include(FocusCheckpoint - TimeSpan.FromTicks(elapsed - focus.ElapsedTicks));
+                if (!focus.IsStopwatch)
+                    Include(TimeSpan.FromTicks(focus.TargetTicks - elapsed));
+            }
+        }
+
+        return next;
+    }
+
     private DateTimeOffset ReadUtc(GameState state)
     {
         DateTimeOffset sampled = clock.UtcNow.ToUniversalTime();
@@ -240,7 +311,7 @@ public sealed class PitoRealmEngine : IDisposable
         if (state.Focus is { } session)
         {
             if (session.GuardEnabled && session.ObserveGuard(focusActivity?.Invoke() == true, awake))
-                changes.Dirty = true;
+                changes.FocusDirty = true;
             long elapsed = session.RawElapsedAt(awake);
             bool complete = !session.IsStopwatch && elapsed >= session.TargetTicks;
             DateTimeOffset at = now;
@@ -264,10 +335,10 @@ public sealed class PitoRealmEngine : IDisposable
                 return true;
             }
 
-            if (elapsed - session.ElapsedTicks >= TimeSpan.FromSeconds(15).Ticks)
+            if (elapsed - session.ElapsedTicks >= FocusCheckpoint.Ticks)
             {
                 session.ElapsedTicks = elapsed;
-                changes.Dirty = true;
+                changes.FocusDirty = true;
             }
         }
         else
@@ -276,11 +347,11 @@ public sealed class PitoRealmEngine : IDisposable
         return false;
     }
 
-    private static CitySnapshot Snapshot(GameState state, DateTimeOffset now, long awake)
+    private static CitySnapshot Snapshot(GameState state, DateTimeOffset now, long awake, CitySnapshot? reusable)
     {
         if (state.World is not null)
         {
-            var (district, world) = WorldCity.View(state, now);
+            var (district, world) = WorldCity.View(state, now, reusable);
             return new(now, state.Wallet, state.CompletedMinutes, state.AutoTopUp, state.Focus?.ToView(awake),
                 state.LastFocus?.ToView(awake), [district], state.Blueprints.Select(Blueprint).ToArray(),
                 state.NextNotice, null, null, null, state.HistoryVersion, world);

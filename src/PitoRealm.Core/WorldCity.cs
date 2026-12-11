@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace PitoRealm.Core;
 
 internal static class WorldCity
@@ -175,9 +177,9 @@ internal static class WorldCity
     };
 
     public static IReadOnlyList<EraRequirementView> Requirements(DistrictData city, Era era) =>
-        WorldRules.For(era).Requirements.Select(requirement => new EraRequirementView(requirement.CatalogId,
+        Array.AsReadOnly(WorldRules.For(era).Requirements.Select(requirement => new EraRequirementView(requirement.CatalogId,
             city.Buildings.Count(building => building.Condition == Condition.Intact && CountsFor(building.CatalogId, requirement.CatalogId)),
-            requirement.Count)).ToArray();
+            requirement.Count)).ToArray());
 
     public static CommandResult Execute(ChangeSet changes, GameCommand command, DateTimeOffset at)
     {
@@ -390,10 +392,23 @@ internal static class WorldCity
         return CommandResult.Ok();
     }
 
-    public static (DistrictView District, WorldView World) View(GameState state, DateTimeOffset now)
+    public static (DistrictView District, WorldView World) View(GameState state, DateTimeOffset now, CitySnapshot? previous = null)
     {
         WorldData world = state.World!;
         DistrictData city = City(state);
+        long reserve = city.ReserveAt(now);
+        bool lowReserve = world.Population > 0 && reserve <= Rules.LowReserve.Ticks;
+        if (previous is { World: { Event: null } oldWorld } && world.Event is null &&
+            previous.HistoryVersion == state.HistoryVersion)
+        {
+            DistrictView oldDistrict = previous.Districts[0];
+            if (oldDistrict.HasPower == HasPower(city, now) && oldDistrict.ReserveUntil == city.ReserveUntil)
+            {
+                return (oldDistrict with { ReserveMilliseconds = reserve / TimeSpan.TicksPerMillisecond, LowReserve = lowReserve },
+                    oldWorld with { ObservedAt = now, LastEvent = oldWorld.LastEvent is { } last ? last with { ObservedAt = now } : null });
+            }
+        }
+
         int load = Load(city), capacity = PowerOutput(city);
         bool power = HasPower(city, now);
         int population = world.Population;
@@ -401,23 +416,23 @@ internal static class WorldCity
         if (unrest is { } nextRiot && world.RiotAllowedAt is { } allowed &&
             allowed + (WorldRules.OutageToRiot - WorldRules.OutageWarning) > nextRiot)
             unrest = allowed + (WorldRules.OutageToRiot - WorldRules.OutageWarning);
-        BuildingView[] buildings = city.Buildings.OrderBy(building => building.Lot).Select(building =>
+        var buildings = Array.AsReadOnly(city.Buildings.OrderBy(building => building.Lot).Select(building =>
             new BuildingView(building.Id, building.CatalogId, building.Lot, WorldRules.Footprint(building.Item),
                 building.Item.Load, building.Item.Households, building.Condition, building.Condition != Condition.Ruined &&
-                (building.Item.Load == 0 || power), building.EntitlementId)).ToArray();
+                (building.Item.Load == 0 || power), building.EntitlementId)).ToArray());
         int Strength(BuildingKind kind) => city.Buildings.Where(building => building.Item.Kind == kind).Sum(building => Defense(building, power));
         return (new(1, population > 0 ? DistrictStatus.Active : DistrictStatus.Planned, 0, default, world.OwnedPlots,
-                load, capacity, capacity, population, power, power, city.ReserveAt(now) / TimeSpan.TicksPerMillisecond,
-                city.ReserveUntil, city.OutageSince, population > 0 && city.ReserveAt(now) <= Rules.LowReserve.Ticks,
+                load, capacity, capacity, population, power, power, reserve / TimeSpan.TicksPerMillisecond,
+                city.ReserveUntil, city.OutageSince, lowReserve,
                 world.DefenseKits.GetValueOrDefault(world.Era), Strength(BuildingKind.Police), Strength(BuildingKind.Army), buildings),
             new(world.Era, world.OwnedPlots, WorldRules.For(world.Era).PlotLimit, population, world.CivilianLosses,
                 world.DamagedVehicles, WorldRules.LandPrice(world.OwnedPlots), Requirements(city, world.Era),
                 unrest,
-                world.Event?.View(now), world.LastEvent?.View(now), now, Residents(city, world))
+                world.Event?.View(now), world.LastEvent?.View(now), now, Array.AsReadOnly(Residents(city, world)))
             {
                 ResidentCapacity = ResidentCapacity(city),
-                ResidentCounts = world.Residents.GroupBy(resident => resident.KindId)
-                    .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal)
+                ResidentCounts = new ReadOnlyDictionary<string, int>(world.Residents.GroupBy(resident => resident.KindId)
+                    .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal))
             });
     }
 }

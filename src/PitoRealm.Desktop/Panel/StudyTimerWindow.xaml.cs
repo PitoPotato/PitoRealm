@@ -24,7 +24,7 @@ internal sealed partial class StudyTimerWindow : Window
     private Native.POINT? miniPosition;
     private DispatcherOperation? pendingPosition;
     private FocusView? session;
-    private StudyDashboard? categoryCatalog;
+    private StudyCategories? categoryCatalog;
     private StudyTask? presetTask;
     private string? resultId;
     private bool built;
@@ -33,6 +33,7 @@ internal sealed partial class StudyTimerWindow : Window
     private bool mini;
     private bool quickLaunch = true;
     private bool loadingCategories;
+    private bool canPresent = true;
     private bool updatingCategories;
     private int flameStage;
     private int flameFrame;
@@ -65,19 +66,24 @@ internal sealed partial class StudyTimerWindow : Window
         OnGuardChanged(this, new RoutedEventArgs());
         UpdateSetup();
         IsVisibleChanged += OnVisibilityChanged;
+        StateChanged += (_, _) => RefreshPresentation();
         Closed += (_, _) =>
         {
             animation.Stop();
             SystemParameters.StaticPropertyChanged -= OnMotionPreference;
             game.Updated -= OnUpdate;
+            game.ClockUpdated -= OnUpdate;
             Windows.Remove(game);
         };
     }
 
-    public static void ShowFor(GameService game, StripPlacement placement, bool openMini = false, StudyTask? task = null)
+    public static void ShowFor(GameService game, StripPlacement placement, bool canPresent, bool openMini = false, StudyTask? task = null)
     {
         StudyTimerWindow window = Windows.GetValue(game, service => new StudyTimerWindow(service));
         window.placement = placement;
+        window.canPresent = canPresent;
+        if (window.WindowState == WindowState.Minimized)
+            window.WindowState = WindowState.Normal;
         window.quickLaunch = openMini;
         if (!openMini && !window.busy && window.session is null && game.Latest?.ActiveFocus is null)
             window.presetTask = task;
@@ -101,6 +107,14 @@ internal sealed partial class StudyTimerWindow : Window
             window.StartButton.Focus();
     }
 
+    public static void SetPresentationAvailable(GameService game, bool available)
+    {
+        if (!Windows.TryGetValue(game, out StudyTimerWindow? window))
+            return;
+        window.canPresent = available;
+        window.RefreshPresentation();
+    }
+
     public static void UpdateDisplay(GameService game, StripPlacement placement)
     {
         if (!Windows.TryGetValue(game, out StudyTimerWindow? window))
@@ -121,6 +135,7 @@ internal sealed partial class StudyTimerWindow : Window
         if (IsVisible)
         {
             game.Updated += OnUpdate;
+            game.ClockUpdated += OnUpdate;
             SystemParameters.StaticPropertyChanged += OnMotionPreference;
             if (game.Latest is { } snapshot)
                 Render(snapshot);
@@ -130,6 +145,7 @@ internal sealed partial class StudyTimerWindow : Window
         else
         {
             game.Updated -= OnUpdate;
+            game.ClockUpdated -= OnUpdate;
             SystemParameters.StaticPropertyChanged -= OnMotionPreference;
             animation.Stop();
             if (confirmCancel)
@@ -142,7 +158,7 @@ internal sealed partial class StudyTimerWindow : Window
     {
         _ = Dispatcher.BeginInvoke(() =>
         {
-            if (IsVisible)
+            if (IsVisible && WindowState != WindowState.Minimized && canPresent)
                 Render(game.Latest ?? snapshot);
         });
     }
@@ -323,7 +339,7 @@ internal sealed partial class StudyTimerWindow : Window
         loadingCategories = true;
         try
         {
-            categoryCatalog = await game.StudyDashboardAsync(historyLimit: 1);
+            categoryCatalog = await game.StudyCategoriesAsync();
             ApplyCategories(categoryCatalog);
             UpdateStudyContext();
         }
@@ -342,12 +358,11 @@ internal sealed partial class StudyTimerWindow : Window
         }
     }
 
-    private void ApplyCategories(StudyDashboard data)
+    private void ApplyCategories(StudyCategories data)
     {
         string? requestedId = presetTask?.Id;
         string? taskId = requestedId ?? ChoiceId(TaskChoice);
-        StudyTask? requested = requestedId is null ? null : data.Tasks
-            .Select(row => row.Task).FirstOrDefault(item => item.Id == requestedId && item.CompletedOn is null);
+        StudyTask? requested = requestedId is null ? null : data.Tasks.FirstOrDefault(item => item.Id == requestedId && item.CompletedOn is null);
         string? subjectId = requested?.SubjectId ?? presetTask?.SubjectId ?? ChoiceId(SubjectChoice);
         presetTask = null;
 
@@ -371,13 +386,12 @@ internal sealed partial class StudyTimerWindow : Window
             ApplyTasks(data, taskId: null);
     }
 
-    private void ApplyTasks(StudyDashboard data, string? taskId)
+    private void ApplyTasks(StudyCategories data, string? taskId)
     {
         string? subjectId = ChoiceId(SubjectChoice);
         string emptyChoice = subjectId is null && data.Subjects.Count > 0 ? "Choose a subject first" : "No task or goal";
         var tasks = new List<TimerChoice> { new(null, emptyChoice) };
-        tasks.AddRange(data.Tasks.Select(row => row.Task)
-            .Where(task => task.SubjectId == subjectId && task.CompletedOn is null)
+        tasks.AddRange(data.Tasks.Where(task => task.SubjectId == subjectId && task.CompletedOn is null)
             .Select(task => new TimerChoice(task.Id, task.Title)));
         TaskChoice.ItemsSource = tasks;
         TaskChoice.SelectedItem = tasks.Find(item => item.Id == taskId) ?? tasks[0];
@@ -390,7 +404,7 @@ internal sealed partial class StudyTimerWindow : Window
         if (session is { } active && categoryCatalog is { } data)
         {
             string? subject = data.Subjects.FirstOrDefault(item => item.Id == active.StudySubjectId)?.Name;
-            string? task = data.Tasks.FirstOrDefault(row => row.Task.Id == active.StudyTaskId)?.Task.Title;
+            string? task = data.Tasks.FirstOrDefault(item => item.Id == active.StudyTaskId)?.Title;
             label = subject is not null && task is not null ? $"{subject} · {task}" : subject ?? task;
         }
         StudyContext.Text = label ?? "";
@@ -561,9 +575,18 @@ internal sealed partial class StudyTimerWindow : Window
 
     private void DrawFlame() => FullFlame.Source = MiniFlame.Source = StudyFlame.Image(flameStage, flameFrame);
 
+    private void RefreshPresentation()
+    {
+        if (IsVisible && WindowState != WindowState.Minimized && canPresent && game.Latest is { } current)
+            Render(current);
+        else
+            UpdateAnimation();
+    }
+
     private void UpdateAnimation()
     {
-        if (IsVisible && SystemParameters.ClientAreaAnimation && session?.GuardPaused != true)
+        if (IsVisible && WindowState != WindowState.Minimized && canPresent &&
+            SystemParameters.ClientAreaAnimation && session?.GuardPaused != true)
             animation.Start();
         else
         {

@@ -26,9 +26,13 @@ internal sealed class StreetHud
     private readonly int mini;
     private readonly int settings;
     private readonly int right;
+    private readonly PixelCanvas overlay;
+    private (int? Population, int? Capacity, long? Seconds, bool Paused, StreetControl? Hover, StreetControl? Pressed, bool Open)? painted;
+    private int populationRight;
 
     public StreetHud(int width, Coins coins)
     {
+        overlay = new PixelCanvas(width, Bottom - ControlTop);
         counts = [Count(coins.Copper), Count(coins.Silver), Count(coins.Gold)];
         right = width - Gap;
         settings = right - SettingsWidth;
@@ -56,42 +60,76 @@ internal sealed class StreetHud
     public void Paint(PixelCanvas canvas, CitySnapshot state, StreetControl? hover = null,
         StreetControl? pressed = null, bool cityOpen = false)
     {
+        FocusView? focus = state.ActiveFocus;
+        var key = (state.World?.Population, state.World?.ResidentCapacity, focus?.ClockMilliseconds / 1000,
+            focus?.GuardPaused == true, hover, pressed, cityOpen);
+        if (painted != key)
+        {
+            painted = key;
+            overlay.Clear();
+            Draw(overlay, state, hover, pressed, cityOpen);
+        }
+        for (int row = 0; row < overlay.Height; row++)
+        {
+            CopyPixels(row, 166, populationRight);
+            CopyPixels(row, Math.Max(0, wallet), right);
+        }
+
+        void CopyPixels(int row, int left, int end)
+        {
+            Span<uint> source = overlay.Pixels.AsSpan(row * overlay.Width, overlay.Width);
+            Span<uint> destination = canvas.Pixels.AsSpan((row + ControlTop) * canvas.Width, canvas.Width);
+            for (int column = left; column < end; column++)
+                if (source[column] != 0)
+                    destination[column] = source[column];
+        }
+    }
+
+    private void Draw(PixelCanvas canvas, CitySnapshot state, StreetControl? hover, StreetControl? pressed, bool cityOpen)
+    {
+        const int textRow = 35 - ControlTop;
+        const int buttonRow = 34 - ControlTop;
+        populationRight = 166;
         if (state.World is { } world)
         {
             string population = $"POP {world.Population}/{world.ResidentCapacity}";
-            if (166 + PixelCanvas.TextWidth(population) < wallet - Gap)
-                canvas.Text(166, 35, population, world.Population > world.ResidentCapacity ? 0xFFFFAC92 : 0xFFB9D6D1);
+            int end = 166 + PixelCanvas.TextWidth(population);
+            if (end < wallet - Gap)
+            {
+                canvas.Text(166, textRow, population, world.Population > world.ResidentCapacity ? 0xFFFFAC92 : 0xFFB9D6D1);
+                populationRight = end;
+            }
         }
         if (hover == StreetControl.Wallet)
-            canvas.Fill(wallet, 34, city - Gap - wallet, 6, pressed == hover ? 0xFF405C5D : 0xFF2B444A);
-        canvas.Set(wallet + 1, 37, 0xFF658283);
+            canvas.Fill(wallet, buttonRow, city - Gap - wallet, 6, pressed == hover ? 0xFF405C5D : 0xFF2B444A);
+        canvas.Set(wallet + 1, 37 - ControlTop, 0xFF658283);
         int x = wallet + 5;
         for (int i = 0; i < counts.Length; i++)
         {
-            PaintGlyph(canvas, x, 35, Coin, CoinColors[i]);
-            x += 7 + canvas.Text(x + 7, 35, counts[i], CoinColors[i]) + 4;
+            PaintGlyph(canvas, x, textRow, Coin, CoinColors[i]);
+            x += 7 + canvas.Text(x + 7, textRow, counts[i], CoinColors[i]) + 4;
         }
 
         uint MenuFill(StreetControl control, uint background) =>
             pressed == control ? 0xFF597478 : hover == control ? 0xFF3A575D : background;
-        canvas.Fill(city, ControlTop, MenuWidth, Bottom - ControlTop, MenuFill(StreetControl.City,
+        canvas.Fill(city, 0, MenuWidth, Bottom - ControlTop, MenuFill(StreetControl.City,
             cityOpen ? 0xFF365253 : 0xFF25393F));
-        canvas.Text(city + (MenuWidth - PixelCanvas.TextWidth("CITY")) / 2, 34, "CITY", 0xFFE3ECE5);
+        canvas.Text(city + (MenuWidth - PixelCanvas.TextWidth("CITY")) / 2, buttonRow, "CITY", 0xFFE3ECE5);
 
         FocusView? focus = state.ActiveFocus;
-        canvas.Fill(study, ControlTop, StudyWidth, Bottom - ControlTop,
+        canvas.Fill(study, 0, StudyWidth, Bottom - ControlTop,
             MenuFill(StreetControl.Study, focus is null ? 0xFF514331 : 0xFF3A4C47));
         uint ink = focus?.GuardPaused == true ? 0xFFFFAC92 : 0xFFFFD48F;
         string label = focus is null ? "STUDY" : Clock(focus.ClockMilliseconds, focus.GuardPaused);
         int start = study + Math.Max(2, (StudyWidth - PixelCanvas.TextWidth(label) - 7) / 2);
-        PaintGlyph(canvas, start, 34, Watch, ink);
-        canvas.Text(start + 7, 34, label, ink);
+        PaintGlyph(canvas, start, buttonRow, Watch, ink);
+        canvas.Text(start + 7, buttonRow, label, ink);
 
-        canvas.Fill(mini, ControlTop, MiniWidth, Bottom - ControlTop, MenuFill(StreetControl.MiniStudy, 0xFF514331));
-        canvas.Text(mini + (MiniWidth - PixelCanvas.TextWidth("MINI")) / 2, 34, "MINI", 0xFFFFD48F);
-        canvas.Fill(settings, ControlTop, SettingsWidth, Bottom - ControlTop, MenuFill(StreetControl.Settings, 0xFF25393F));
-        PaintGlyph(canvas, settings + 5, 34, Gear, 0xFFB9D6D1);
-        canvas.Text(settings + 12, 34, "SET", 0xFFE3ECE5);
+        canvas.Fill(mini, 0, MiniWidth, Bottom - ControlTop, MenuFill(StreetControl.MiniStudy, 0xFF514331));
+        canvas.Text(mini + (MiniWidth - PixelCanvas.TextWidth("MINI")) / 2, buttonRow, "MINI", 0xFFFFD48F);
+        canvas.Fill(settings, 0, SettingsWidth, Bottom - ControlTop, MenuFill(StreetControl.Settings, 0xFF25393F));
+        PaintGlyph(canvas, settings + 5, buttonRow, Gear, 0xFFB9D6D1);
+        canvas.Text(settings + 12, buttonRow, "SET", 0xFFE3ECE5);
     }
 
     private static string Count(long value) => value.ToString(CultureInfo.InvariantCulture);

@@ -48,8 +48,7 @@ internal static class StudyJournal
     public static long DayMilliseconds(ChangeSet changes, DateOnly day)
     {
         using SqliteCommand command = changes.Command("""
-            SELECT COALESCE(SUM(COALESCE(day_elapsed_ms, elapsed_ms)), 0)
-            FROM study_session WHERE day = $day;
+            SELECT COALESCE((SELECT display_ms FROM study_day_totals WHERE day = $day), 0);
             """);
         command.Parameters.AddWithValue("$day", StoreDay(day));
         return (long)command.ExecuteScalar()!;
@@ -67,19 +66,29 @@ internal static class StudyJournal
         return command.ExecuteNonQuery() == 1;
     }
 
-    public static (IReadOnlyList<StudyEntry> Entries, bool More) History(ChangeSet changes, int limit)
+    public static StudyHistoryPage History(ChangeSet changes, int limit, StudyHistoryCursor? before = null)
     {
-        using SqliteCommand command = changes.Command("""
-            SELECT id, day, elapsed_ms, subject_id, task_id, note, source
-            FROM study_session ORDER BY day DESC, rowid DESC LIMIT $limit;
-            """);
+        const string select = "SELECT id, day, elapsed_ms, subject_id, task_id, note, source, rowid FROM study_session ";
+        const string order = "ORDER BY day DESC, rowid DESC LIMIT $limit;";
+        using SqliteCommand command = changes.Command(before is null ? select + order :
+            select + "WHERE (day, rowid) < ($day, $rowid) " + order);
+        if (before is { } cursor)
+        {
+            command.Parameters.AddWithValue("$day", StoreDay(cursor.Day));
+            command.Parameters.AddWithValue("$rowid", cursor.RowId);
+        }
         command.Parameters.AddWithValue("$limit", (long)limit + 1);
         using SqliteDataReader rows = command.ExecuteReader();
         var entries = new List<StudyEntry>();
+        StudyHistoryCursor next = default;
         while (entries.Count < limit && rows.Read())
-            entries.Add(new(rows.GetString(0), ReadDay(rows, 1), rows.GetInt64(2), NullableString(rows, 3),
+        {
+            DateOnly day = ReadDay(rows, 1);
+            entries.Add(new(rows.GetString(0), day, rows.GetInt64(2), NullableString(rows, 3),
                 NullableString(rows, 4), rows.GetString(5), (StudySource)rows.GetInt32(6)));
-        return (entries, rows.Read());
+            next = new(day, rows.GetInt64(7));
+        }
+        return new(changes.State.Study!.Revision, entries, rows.Read() ? next : null);
     }
 
     public static (long Minutes, StudyDay[] Days, StudySubjectTime[] Subjects) WeekTotals(
@@ -111,7 +120,7 @@ internal static class StudyJournal
     {
         using SqliteCommand command = changes.Command("""
             SELECT task_id, SUM(elapsed_ms), SUM(CASE WHEN day = $today THEN elapsed_ms ELSE 0 END)
-            FROM study_session WHERE task_id IS NOT NULL AND day <= $today GROUP BY task_id;
+            FROM study_task_day WHERE day <= $today GROUP BY task_id;
             """);
         command.Parameters.AddWithValue("$today", StoreDay(today));
         using SqliteDataReader rows = command.ExecuteReader();
@@ -124,9 +133,8 @@ internal static class StudyJournal
     public static (long Today, List<int> QualifiedDays) StreakDays(ChangeSet changes, DateOnly today)
     {
         using SqliteCommand command = changes.Command("""
-            SELECT day, SUM(elapsed_ms) FROM study_session
-            WHERE streak_eligible = 1 AND day <= $today GROUP BY day
-            HAVING SUM(elapsed_ms) >= $target OR day = $today ORDER BY day;
+            SELECT day, streak_ms FROM study_day_totals
+            WHERE day <= $today AND (streak_ms >= $target OR day = $today) ORDER BY day;
             """);
         command.Parameters.AddWithValue("$today", StoreDay(today));
         long target = StudyRules.DailyStreakMinutes * Minute;

@@ -7,11 +7,16 @@ using PitoRealm.Host;
 (string Name, Action Run)[] scenarios =
 [
     ("focus boundaries, exact denominations and receipt replay", FocusBoundaries),
+    ("deadline-driven updates idle without polling and keep focus rewards authoritative", ScheduledFocus),
+    ("deadline-driven city events and accelerated drills use their own time boundaries", ScheduledCity),
     ("60 and 180 minute boundaries and a forward UTC jump", FocusPresets),
     ("sleep, UTC rollback, interrupted session and exclusive ownership", FocusPersistence),
+    ("version-three saves migrate and focus checkpoints preserve progress without rewriting city JSON", CompactFocusCheckpoint),
     ("custom countdowns and stopwatch reward complete blocks exactly once", StudyModes),
     ("foreground distraction pauses qualification while the city clock keeps running", StudyGuard),
     ("old focus history migrates once and excess work reduces the remaining daily goal", StudyPlanning),
+    ("study history uses exclusive cursors for entries on the same day and earlier dates", StudyHistoryPages),
+    ("study summary backfill and task reassignment preserve streaks and time totals", StudySummaryMigration),
     ("timer sessions track a subject with or without a goal", StudyTimerCategories),
     ("one-hour local streaks combine sessions, reset on missed dates, and award coins once", StudyStreakRewards),
     ("timer colors accumulate daily study and reset during a session at midnight", StudyTimerDailyProgress),
@@ -58,6 +63,185 @@ foreach (var scenario in scenarios)
 }
 Console.WriteLine($"{scenarios.Length - failures}/{scenarios.Length} scenarios passed.");
 return failures == 0 ? 0 : 1;
+
+static void StudySummaryMigration()
+{
+    using var world = new World(unified: true);
+    world.ReopenForStudy();
+    DateOnly yesterday = StudyRules.LocalDay(world.Clock.UtcNow);
+    string subject = world.Ok(new SaveStudySubject("Physics")).EntityId!;
+    string first = world.Ok(new SaveStudyTask("Read", subject, yesterday.AddDays(1), 180)).EntityId!;
+    string second = world.Ok(new SaveStudyTask("Practice", subject, yesterday.AddDays(1), 180)).EntityId!;
+    world.Ok(new LogStudy(yesterday, 75, subject, first, ""));
+    world.Clock.Pass(TimeSpan.FromDays(1));
+    world.Ok(new LogStudy(StudyRules.LocalDay(world.Clock.UtcNow), 60, subject, first, ""));
+    StudyDashboard original = world.Engine.GetStudyDashboard();
+    Equal(2, original.Streak.Current);
+
+    world.Engine.Dispose();
+    using (var db = new SqliteConnection($"Data Source={world.Options.DatabasePath};Pooling=False"))
+    {
+        db.Open();
+        using SqliteCommand sql = db.CreateCommand();
+        sql.CommandText = """
+            DROP TRIGGER study_totals_after_insert;
+            DROP TRIGGER study_totals_after_reassign;
+            DROP TABLE study_day_totals;
+            DROP TABLE study_task_day;
+            PRAGMA user_version = 4;
+            """;
+        sql.ExecuteNonQuery();
+    }
+
+    world.Reopen();
+    StudyDashboard migrated = world.Engine.GetStudyDashboard();
+    Equal(original.Streak.Current, migrated.Streak.Current);
+    Equal(original.Streak.Best, migrated.Streak.Best);
+    Equal(60L, migrated.Streak.TodayMinutes);
+    Equal(135L, migrated.Tasks.Single(row => row.Task.Id == first).Minutes);
+
+    world.Ok(new UpdateStudyEntry(migrated.History[0].Id, subject, second, "new task"));
+    StudyDashboard reassigned = world.Engine.GetStudyDashboard();
+    Equal(75L, reassigned.Tasks.Single(row => row.Task.Id == first).Minutes);
+    Equal(60L, reassigned.Tasks.Single(row => row.Task.Id == second).Minutes);
+    Equal(60L, reassigned.Streak.TodayMinutes);
+    Equal(2, reassigned.Streak.Current);
+    world.Ok(new UpdateStudyEntry(migrated.History[0].Id, subject, null, "subject only"));
+    Equal(0L, world.Engine.GetStudyDashboard().Tasks.Single(row => row.Task.Id == second).Minutes);
+}
+
+static void StudyHistoryPages()
+{
+    using var world = new World(unified: true);
+    world.ReopenForStudy();
+    DateOnly today = StudyRules.LocalDay(world.Clock.UtcNow);
+    string subject = world.Ok(new SaveStudySubject("Physics")).EntityId!;
+    string task = world.Ok(new SaveStudyTask("Practice", subject, today, 100)).EntityId!;
+    foreach (int day in new[] { -1, 0, -2, 0, -1, 0, -2, -2 })
+        world.Ok(new LogStudy(today.AddDays(day), 10, subject, task, day.ToString()));
+
+    StudyDashboard all = world.Engine.GetStudyDashboard(20);
+    StudyDashboard first = world.Engine.GetStudyDashboard(2);
+    True(first.HasMoreHistory);
+    var result = new List<string>(first.History.Select(entry => entry.Id));
+    StudyHistoryCursor? next = first.HistoryCursor;
+    int pages = 0;
+    while (next is { } cursor && pages++ < 5)
+    {
+        StudyHistoryPage page = world.Engine.GetStudyHistory(cursor, 2);
+        Equal(first.Revision, page.Revision);
+        result.AddRange(page.Entries.Select(entry => entry.Id));
+        next = page.Next;
+    }
+    True(next is null);
+    True(all.History.Select(entry => entry.Id).SequenceEqual(result));
+    StudyCategories categories = world.Engine.GetStudyCategories();
+    Equal(all.Revision, categories.Revision);
+    Equal(task, categories.Tasks.Single().Id);
+    Equal(subject, categories.Subjects.Single().Id);
+}
+
+static void CompactFocusCheckpoint()
+{
+    using var world = new World(unified: true);
+    string connectionString = new SqliteConnectionStringBuilder
+    {
+        DataSource = world.Options.DatabasePath,
+        Pooling = false
+    }.ToString();
+
+    world.Engine.Dispose();
+    using var database = new SqliteConnection(connectionString);
+    database.Open();
+    using SqliteCommand query = database.CreateCommand();
+    query.CommandText = "DROP TABLE focus_checkpoint; PRAGMA user_version = 3;";
+    query.ExecuteNonQuery();
+    world.Reopen();
+    world.Ok(new StartStudySession(30));
+    query.CommandText = "SELECT payload FROM city_state WHERE id = 1";
+    string payload = (string)query.ExecuteScalar()!;
+
+    world.Clock.Pass(TimeSpan.FromSeconds(15));
+    Equal(15_000L, world.Engine.GetScheduledSnapshot().City.ActiveFocus!.ElapsedMilliseconds);
+    Equal(payload, (string)query.ExecuteScalar()!);
+    query.CommandText = "SELECT elapsed_ticks FROM focus_checkpoint WHERE id = 1";
+    Equal(TimeSpan.FromSeconds(15).Ticks, (long)query.ExecuteScalar()!);
+
+    world.Clock.Pass(TimeSpan.FromSeconds(7));
+    world.Reopen();
+    CitySnapshot reopened = world.Snapshot();
+    Equal(FocusStatus.Interrupted, reopened.LastFocus!.Status);
+    Equal(15_000L, reopened.LastFocus.ElapsedMilliseconds);
+    Equal(default(Coins), reopened.Wallet);
+    query.CommandText = "SELECT COUNT(*) FROM focus_checkpoint";
+    Equal(0L, (long)query.ExecuteScalar()!);
+}
+
+static void ScheduledFocus()
+{
+    bool blocked = false;
+    using var world = new World(unified: true, focusActivity: () => blocked);
+    Equal<TimeSpan?>(null, world.Engine.GetScheduledSnapshot().WakeAfter);
+
+    world.Ok(new StartStudySession(1));
+    ScheduledCitySnapshot start = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(15), start.WakeAfter);
+    world.Clock.Pass(TimeSpan.FromSeconds(4));
+    CitySnapshot display = start.Project(world.Clock.UtcNow, world.Clock.AwakeTime);
+    Equal(56_000L, display.ActiveFocus!.RemainingMilliseconds);
+    True(ReferenceEquals(start.City.Districts, display.Districts));
+    world.Clock.Pass(TimeSpan.FromMinutes(30), awake: false);
+    Equal(56_000L, start.Project(world.Clock.UtcNow, world.Clock.AwakeTime).ActiveFocus!.RemainingMilliseconds);
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(11), world.Engine.GetScheduledSnapshot().WakeAfter);
+
+    world.Clock.Pass(TimeSpan.FromSeconds(59) - world.Clock.AwakeTime);
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(1), world.Engine.GetScheduledSnapshot().WakeAfter);
+    world.Clock.Pass(TimeSpan.FromSeconds(1));
+    Equal(FocusStatus.Completed, world.Engine.GetScheduledSnapshot().City.LastFocus!.Status);
+    Equal<TimeSpan?>(null, world.Engine.GetScheduledSnapshot().WakeAfter);
+    Equal(1, world.Engine.GetHistory().Count(entry => entry.EventType == "focus_completed"));
+
+    world.Ok(new StartStudySession(1, GuardEnabled: true));
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(15), world.Engine.GetScheduledSnapshot().WakeAfter);
+    blocked = true;
+    world.Clock.Pass(TimeSpan.FromSeconds(1));
+    ScheduledCitySnapshot paused = world.Engine.GetScheduledSnapshot();
+    True(paused.City.ActiveFocus!.GuardPaused);
+    Equal<TimeSpan?>(null, paused.WakeAfter);
+    world.Clock.Pass(TimeSpan.FromMinutes(5));
+    Equal(paused.City.ActiveFocus, paused.Project(world.Clock.UtcNow, world.Clock.AwakeTime).ActiveFocus);
+    blocked = false;
+    True(!world.Engine.GetScheduledSnapshot().City.ActiveFocus!.GuardPaused);
+}
+
+static void ScheduledCity()
+{
+    using var world = new World(unified: true, drills: true, controls: true);
+    for (int i = 0; i < 3; i++)
+        world.Earn(30);
+    world.Ok(new BuyLand(0));
+    world.Ok(new PurchaseBuilding("camp_shelter", 1, 0));
+    world.Ok(new RecruitResidents());
+    ScheduledCitySnapshot living = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(living.City.NextNoticeAt - living.City.Now, living.WakeAfter);
+    world.Clock.Pass(TimeSpan.FromMilliseconds(250));
+    ScheduledCitySnapshot steady = world.Engine.GetScheduledSnapshot();
+    True(ReferenceEquals(living.City.Districts[0].Buildings, steady.City.Districts[0].Buildings));
+    True(ReferenceEquals(living.City.World!.Residents, steady.City.World!.Residents));
+    Equal(living.City.Districts[0].ReserveMilliseconds - 250, steady.City.Districts[0].ReserveMilliseconds);
+
+    world.Ok(new StartWorldDrill("era_0_critical"));
+    ScheduledCitySnapshot warning = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(6), warning.WakeAfter);
+    world.Ok(new AdvanceWorldDrill(DrillCheckpoint.Combat));
+    ScheduledCitySnapshot fight = world.Engine.GetScheduledSnapshot();
+    Equal<TimeSpan?>(TimeSpan.FromSeconds(1), fight.WakeAfter);
+    world.Clock.Pass(TimeSpan.FromSeconds(1));
+    Equal(fight.City.World!.Event!.Tick + 1, world.Engine.GetScheduledSnapshot().City.World!.Event!.Tick);
+    world.Ok(new EndWorldDrill());
+    world.Clock.GoTo(living.City.NextNoticeAt!.Value);
+    Equal(WorldEventStage.Warning, world.Engine.GetScheduledSnapshot().City.World!.Event!.Stage);
+}
 
 static void FocusBoundaries()
 {

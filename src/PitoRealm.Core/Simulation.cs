@@ -24,6 +24,9 @@ internal static class Simulation
         state.SimulatedUntil = until;
     }
 
+    internal static DateTimeOffset? NextBoundary(GameState state, DateTimeOffset now) =>
+        state.World is null ? NextBoundary(state) : WorldSimulation.NextBoundary(state, now);
+
     private static DateTimeOffset? NextBoundary(GameState state)
     {
         DateTimeOffset? next = state.Pending?.ResolvesAt;

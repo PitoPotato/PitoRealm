@@ -33,13 +33,16 @@ internal sealed class SceneWindow : IDisposable
     private readonly CityPainter painter = new();
     private readonly ScenePlotPicker picker;
     private readonly SceneLauncher launcher;
+    private ForegroundOcclusion? occlusion;
     private readonly string appName;
     private readonly Stopwatch animationClock = Stopwatch.StartNew();
     private (CitySnapshot City, DemoRaidCue? Raid)? pending;
     private (CitySnapshot City, DemoRaidCue? Raid)? drawn;
     private StripPlacement placement = new();
+    private int placementRevision;
     private StreetSelection? streetSelection;
     private bool dockOpen;
+    private bool canPresent = true;
     private string status = "Preparing city strip";
     private int posted;
     private uint threadId;
@@ -47,6 +50,8 @@ internal sealed class SceneWindow : IDisposable
     private IntPtr window;
     private DesktopHost? host;
     private SceneLayout? layout;
+    private SceneLayout? preparedLayout;
+    private int preparedRevision;
     private uint[]? shown;
     private Native.RECT dirty;
     private IntPtr memoryDc;
@@ -58,7 +63,9 @@ internal sealed class SceneWindow : IDisposable
     private DateTime nextLocate;
     private bool disposed;
     private bool painted;
+    private bool covered;
     private uint frameInterval;
+    private IntPtr maintenanceTimer;
 
     public SceneWindow(string appName, Action togglePanel)
     {
@@ -95,15 +102,30 @@ internal sealed class SceneWindow : IDisposable
 
     public void Show(CitySnapshot snapshot, DemoRaidCue? raid = null)
     {
+        bool present;
         lock (sync)
+        {
             pending = (snapshot, raid);
+            present = canPresent;
+        }
+        if (present)
+            Post();
+    }
+
+    public void SetPresentationAvailable(bool value)
+    {
+        lock (sync)
+            canPresent = value;
         Post();
     }
 
     public void SetPlacement(StripPlacement value)
     {
         lock (sync)
+        {
             placement = value;
+            placementRevision++;
+        }
         Post();
     }
 
@@ -156,6 +178,8 @@ internal sealed class SceneWindow : IDisposable
         // A thread gets a message queue on its first message call; posts made before that are lost.
         Native.PeekMessage(out _, IntPtr.Zero, 0, 0, Native.PM_NOREMOVE);
         started.Set();
+        using var foreground = new ForegroundOcclusion(Post);
+        occlusion = foreground;
         try
         {
             while (Native.GetMessage(out Native.MSG message, IntPtr.Zero, 0, 0) > 0)
@@ -165,35 +189,56 @@ internal sealed class SceneWindow : IDisposable
                     Update();
                     continue;
                 }
+                if (message.Hwnd == IntPtr.Zero && message.Message == Native.WM_TIMER &&
+                    message.WParam == maintenanceTimer && maintenanceTimer != IntPtr.Zero)
+                {
+                    Update(maintenance: true);
+                    continue;
+                }
                 Native.TranslateMessage(ref message);
                 Native.DispatchMessage(ref message);
             }
         }
         finally
         {
+            SetMaintenance(false);
             DestroyStrip();
             ReleaseBitmap();
             paintOwner = null;
         }
     }
 
-    private void Update()
+    private void Update(bool maintenance = false)
     {
-        Interlocked.Exchange(ref posted, 0);
+        if (!maintenance)
+            Interlocked.Exchange(ref posted, 0);
         (CitySnapshot City, DemoRaidCue? Raid)? snapshot;
         StripPlacement wanted;
+        int revision;
         bool controlsOpen;
+        bool present;
         lock (sync)
         {
             snapshot = pending;
             wanted = placement;
+            revision = placementRevision;
             controlsOpen = dockOpen;
+            present = canPresent;
         }
 
         try
         {
+            SetMaintenance(present && snapshot is not null);
+            if (!present)
+            {
+                SetAnimation(0);
+                occlusion?.Clear();
+                return;
+            }
             if (wanted.Hidden)
             {
+                occlusion?.Clear();
+                covered = false;
                 picker.Hide();
                 SetAnimation(0);
                 if (window != IntPtr.Zero && Native.IsWindowVisible(window))
@@ -201,7 +246,8 @@ internal sealed class SceneWindow : IDisposable
                 if (snapshot is { } hiddenFrame && EnsureWindow() && host is { } hiddenDesktop)
                 {
                     OrderStrip(hiddenDesktop, visible: false);
-                    ShowLauncher(hiddenDesktop, SceneLayout.For(hiddenDesktop.Parent, wanted), wanted, hiddenFrame.City, controlsOpen);
+                    ShowLauncher(hiddenDesktop, PrepareLayout(hiddenDesktop.Parent, wanted, revision, maintenance), wanted,
+                        hiddenFrame.City, controlsOpen);
                 }
                 SetStatus("City strip hidden");
                 return;
@@ -209,8 +255,22 @@ internal sealed class SceneWindow : IDisposable
             if (snapshot is not { } frame || !EnsureWindow() || host is not { } desktop)
                 return;
 
-            SceneLayout next = SceneLayout.For(desktop.Parent, wanted);
+            SceneLayout next = PrepareLayout(desktop.Parent, wanted, revision, maintenance);
+            bool wasCovered = covered;
+            covered = occlusion?.Track(desktop.Parent, next, maintenance) == true;
+            if (covered)
+            {
+                SetAnimation(0);
+                return;
+            }
+
             bool moved = layout != next;
+            if (maintenance && !wasCovered && !moved && drawn == frame)
+            {
+                OrderStrip(desktop, visible: true);
+                return;
+            }
+
             if (moved && !Native.SetWindowPos(window, IntPtr.Zero, next.X, next.Y, next.Width, next.Height,
                     Native.SWP_NOZORDER | Native.SWP_NOACTIVATE))
                 throw new System.ComponentModel.Win32Exception();
@@ -237,6 +297,17 @@ internal sealed class SceneWindow : IDisposable
         }
     }
 
+    private SceneLayout PrepareLayout(IntPtr parent, StripPlacement wanted, int revision, bool maintenance)
+    {
+        if (preparedLayout is not { } current || preparedRevision != revision || maintenance)
+        {
+            current = SceneLayout.For(parent, wanted);
+            preparedLayout = current;
+            preparedRevision = revision;
+        }
+        return current;
+    }
+
     private void RefreshPixels(CitySnapshot city, DemoRaidCue? raid, SceneLayout next, bool moved, TimeSpan elapsed)
     {
         uint[] frame = painter.Paint(city, next.LogicalWidth, elapsed, raid);
@@ -261,6 +332,17 @@ internal sealed class SceneWindow : IDisposable
             (!Native.InvalidateRect(window, in dirty, false) || !Native.UpdateWindow(window)))
             throw new System.ComponentModel.Win32Exception();
         dirty = default;
+    }
+
+    private void SetMaintenance(bool enabled)
+    {
+        if (enabled && maintenanceTimer == IntPtr.Zero)
+            maintenanceTimer = Native.SetTimer(IntPtr.Zero, IntPtr.Zero, (uint)RecheckEvery.TotalMilliseconds, IntPtr.Zero);
+        else if (!enabled && maintenanceTimer != IntPtr.Zero)
+        {
+            Native.KillTimer(IntPtr.Zero, maintenanceTimer);
+            maintenanceTimer = IntPtr.Zero;
+        }
     }
 
     private void SetAnimation(uint interval)
@@ -498,6 +580,8 @@ internal sealed class SceneWindow : IDisposable
         window = IntPtr.Zero;
         host = null;
         layout = null;
+        preparedLayout = null;
+        occlusion?.Clear();
         drawn = null;
         shown = null;
         dirty = default;

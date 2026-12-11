@@ -26,10 +26,16 @@ public sealed record StudyAward(int Days, DateOnly Day, Coins Reward);
 public sealed record StudyStreak(int Current, int Best, long TodayMinutes, bool QualifiedToday,
     IReadOnlyList<int> UnlockedDays);
 public sealed record StudyTimerProgress(long TodayMilliseconds, int CurrentStreak, int HighestMilestone);
+public sealed record StudyCategories(long Revision, IReadOnlyList<StudySubject> Subjects, IReadOnlyList<StudyTask> Tasks);
+public readonly record struct StudyHistoryCursor(DateOnly Day, long RowId);
+public sealed record StudyHistoryPage(long Revision, IReadOnlyList<StudyEntry> Entries, StudyHistoryCursor? Next);
 public sealed record StudyDashboard(long Revision, DateOnly Today, int WeeklyTargetMinutes, long WeekMinutes,
     int TasksCompletedThisWeek, IReadOnlyList<StudyDay> WeekDays, IReadOnlyList<StudySubjectTime> WeekSubjects,
     IReadOnlyList<StudySubject> Subjects, IReadOnlyList<StudyTaskProgress> Tasks, StudyStreak Streak,
-    IReadOnlyList<StudyEntry> History, bool HasMoreHistory);
+    IReadOnlyList<StudyEntry> History, bool HasMoreHistory)
+{
+    public StudyHistoryCursor? HistoryCursor { get; init; }
+}
 
 public static class StudyRules
 {
@@ -58,7 +64,11 @@ public static class StudyRules
 
     public static DateOnly LocalDay(DateTimeOffset at) => DateOnly.FromDateTime(at.LocalDateTime);
 
-    internal static TimeSpan TimeSinceMidnight(DateTimeOffset at, DateOnly day)
+    internal static TimeSpan TimeSinceMidnight(DateTimeOffset at, DateOnly day) => at - LocalMidnight(day);
+
+    internal static DateTimeOffset NextLocalDay(DateTimeOffset at) => LocalMidnight(LocalDay(at).AddDays(1));
+
+    private static DateTimeOffset LocalMidnight(DateOnly day)
     {
         DateTime midnight = day.ToDateTime(TimeOnly.MinValue);
         TimeZoneInfo zone = TimeZoneInfo.Local;
@@ -67,7 +77,7 @@ public static class StudyRules
             midnight = midnight.AddMinutes(1);
         TimeSpan offset = zone.IsAmbiguousTime(midnight)
             ? zone.GetAmbiguousTimeOffsets(midnight).Max() : zone.GetUtcOffset(midnight);
-        return at - new DateTimeOffset(midnight, offset);
+        return new DateTimeOffset(midnight, offset);
     }
 }
 
@@ -153,6 +163,12 @@ internal static class StudyTracking
         return result;
     }
 
+    public static StudyCategories Categories(GameState state)
+    {
+        StudyProfile profile = state.Study ?? throw new InvalidOperationException("Study tracking is disabled for this save.");
+        return new(profile.Revision, profile.Subjects.ToArray(), profile.Tasks.ToArray());
+    }
+
     public static StudyDashboard Dashboard(ChangeSet changes, DateTimeOffset at, int historyLimit)
     {
         StudyProfile profile = changes.State.Study ?? throw new InvalidOperationException("Study tracking is disabled for this save.");
@@ -165,10 +181,11 @@ internal static class StudyTracking
             var (total, todayTime) = taskTotals.GetValueOrDefault(task.Id);
             return Plan(task, today, total, todayTime);
         }).ToArray();
-        var (history, more) = StudyJournal.History(changes, historyLimit);
+        StudyHistoryPage history = StudyJournal.History(changes, historyLimit);
         return new(profile.Revision, today, profile.WeeklyTargetMinutes, weekMinutes,
             profile.Tasks.Count(task => task.CompletedOn >= monday && task.CompletedOn <= today),
-            weekDays, weekSubjects, profile.Subjects.ToArray(), tasks, Streak(changes, profile, today), history, more);
+            weekDays, weekSubjects, profile.Subjects.ToArray(), tasks, Streak(changes, profile, today),
+            history.Entries, history.Next is not null) { HistoryCursor = history.Next };
     }
 
     private static CommandResult SaveSubject(StudyProfile profile, SaveStudySubject command)

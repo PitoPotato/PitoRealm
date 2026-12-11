@@ -23,9 +23,11 @@ public partial class App : Application
     private RegisteredWaitHandle? showWait;
     private GameService? game;
     private SceneWindow? scene;
+    private DesktopSession? desktopSession;
     private TrayIcon? tray;
     private ControlPanel? panel;
     private WorldDock? dock;
+    private Func<WorldDock>? createDock;
     private StudyBoardWindow? studyBoard;
     private StripPlacement placement = new();
     private DemoRaid? demoRaid;
@@ -35,6 +37,7 @@ public partial class App : Application
     private int lastStudyAwardDays;
     private DateTimeOffset? lastWorldWarning;
     private bool stopped;
+    private int presentationPosted;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -143,11 +146,13 @@ public partial class App : Application
         });
         if (game.UsesUnified)
         {
-            dock = new WorldDock(game, appName, demoName is not null, scene.SetDockState, UpdatePlacement);
+            GameService cityGame = game;
+            SceneWindow cityScene = scene;
+            createDock = () => new WorldDock(cityGame, appName, demoName is not null, cityScene.SetDockState, UpdatePlacement);
             scene.PlotSelected += plot => Dispatcher.BeginInvoke(() =>
             {
                 if (!stopped && !placement.Hidden)
-                    dock?.Show(placement, game?.Latest, plot);
+                    GetDock()?.Show(placement, game?.Latest, plot);
             });
             scene.ControlSelected += control => Dispatcher.BeginInvoke(() =>
             {
@@ -156,7 +161,7 @@ public partial class App : Application
                 switch (control)
                 {
                     case StreetControl.Wallet:
-                        dock?.Show(placement, service.Latest, wallet: true);
+                        GetDock()?.Show(placement, service.Latest, wallet: true);
                         break;
                     case StreetControl.City:
                         TogglePanel();
@@ -174,6 +179,7 @@ public partial class App : Application
             });
         }
         scene.Start();
+        desktopSession = new DesktopSession(OnPresentationChanged);
         panel?.SetSceneStatus(scene.Status);
         tray = new TrayIcon(ShowPanel, placement, UpdatePlacement, RequestExit, appName, launch.Profile,
             launch.CanSwitchMode ? SwitchMode : null, game.UsesUnified ? ShowStudy : null,
@@ -198,9 +204,12 @@ public partial class App : Application
 
         PlaceSurfaces();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        SystemEvents.TimeChanged += OnSystemTimeChanged;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
 
         game.Updated += OnUpdated;
+        game.ClockUpdated += QueuePresentation;
         game.Failed += exception => Dispatcher.BeginInvoke(() => Fail(exception));
         game.Start();
         if (launch.OpenMiniTimer)
@@ -209,19 +218,54 @@ public partial class App : Application
             ShowPanel();
     }
 
-    private void OnUpdated(CitySnapshot snapshot)
+    private void OnPresentationChanged(bool available)
+    {
+        scene?.SetPresentationAvailable(available);
+        if (game is { } service)
+        {
+            StudyTimerWindow.SetPresentationAvailable(service, available);
+            service.SetPresentationAvailable(available);
+        }
+    }
+
+    private void OnSystemTimeChanged(object? sender, EventArgs e)
+    {
+        TimeZoneInfo.ClearCachedData();
+        game?.RequestRefresh();
+    }
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+            game?.RequestRefresh();
+    }
+
+    private void QueuePresentation(CitySnapshot snapshot)
     {
         if (!demoEnabled)
             scene?.Show(snapshot);
+        if (Interlocked.Exchange(ref presentationPosted, 1) != 0)
+            return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            Interlocked.Exchange(ref presentationPosted, 0);
+            if (stopped || game?.Latest is not { } current)
+                return;
+            if (demoEnabled)
+                UpdateDemoRaid(current);
+            tray?.Update(current);
+            panel?.Apply(current);
+            dock?.Apply(current, placement);
+        });
+    }
+
+    private void OnUpdated(CitySnapshot snapshot)
+    {
+        QueuePresentation(snapshot);
         Dispatcher.BeginInvoke(() =>
         {
             if (stopped)
                 return;
-            if (demoEnabled)
-                UpdateDemoRaid(snapshot);
-            tray?.Update(snapshot);
-            panel?.Apply(snapshot);
-            dock?.Apply(snapshot, placement);
             AnnounceCompletion(snapshot);
             if (snapshot.World?.Event is { Stage: WorldEventStage.Warning, Drill: false } warning &&
                 lastWorldWarning != warning.WarnedAt)
@@ -280,9 +324,9 @@ public partial class App : Application
     {
         if (stopped)
             return;
-        if (dock is not null)
+        if (GetDock() is { } cityDock)
         {
-            dock.Show(placement, game?.Latest);
+            cityDock.Show(placement, game?.Latest);
             return;
         }
         if (panel is null)
@@ -294,6 +338,8 @@ public partial class App : Application
             panel.WindowState = WindowState.Normal;
         panel.Activate();
     }
+
+    private WorldDock? GetDock() => dock ??= createDock?.Invoke();
 
     private void TogglePanel()
     {
@@ -319,14 +365,14 @@ public partial class App : Application
         if (!stopped && game is { } service)
         {
             dock?.Hide();
-            StudyTimerWindow.ShowFor(service, placement, openMini, task);
+            StudyTimerWindow.ShowFor(service, placement, desktopSession?.CanPresent != false, openMini, task);
         }
     }
 
     private void ShowSettings()
     {
         if (!stopped)
-            dock?.ShowSettings(placement);
+            GetDock()?.ShowSettings(placement);
     }
 
     private void PlaceSurfaces()
@@ -353,7 +399,19 @@ public partial class App : Application
     private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SystemParameters.WorkArea))
-            Dispatcher.BeginInvoke(PlaceSurfaces);
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (stopped)
+                    return;
+                scene?.SetPlacement(placement);
+                PlaceSurfaces();
+            });
+        else if (e.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!stopped)
+                    scene?.SetPlacement(placement);
+            });
     }
 
     private void RequestExit()
@@ -437,9 +495,15 @@ public partial class App : Application
             return;
         stopped = true;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        SystemEvents.TimeChanged -= OnSystemTimeChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         if (game is not null)
+        {
             game.Updated -= OnUpdated;
+            game.ClockUpdated -= QueuePresentation;
+        }
+        desktopSession?.Dispose();
         tray?.Dispose();
         dock?.Dispose();
         scene?.Dispose();

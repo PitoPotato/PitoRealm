@@ -59,7 +59,7 @@ internal sealed class WorldEventData
             EndsAt.HasValue ? WorldEventStage.Resolved : Started ? WorldEventStage.Active : WorldEventStage.Warning,
             WarnedAt, StartsAt, EndsAt, Drill, Tick, CivilianLosses, BuildingsHit.Count, VehiclesHit,
             Units.Count(unit => unit.Team == WorldTeam.Hostile && unit.Health == 0),
-            Units.Select(unit => unit.View()).ToArray(), Timing, now,
+            Array.AsReadOnly(Units.Select(unit => unit.View()).ToArray()), Timing, now,
             Started && !EndsAt.HasValue ? NextStepAt : null, FirstDamageAt, RetreatAt);
     }
 }

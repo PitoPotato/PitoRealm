@@ -80,9 +80,20 @@ internal sealed class PixelCanvas(int width, int height)
     }
 
     /// <summary>The width <see cref="Text"/> would draw.</summary>
-    public static int TextWidth(string text) => text.Sum(character => Glyph(character)[0].Length + 1) - 1;
+    public static int TextWidth(string text)
+    {
+        int width = -1;
+        foreach (char character in text)
+            width += Glyph(character)[0].Length + 1;
+        return width;
+    }
 
-    private static string[] Glyph(char character) => character switch
+    private static readonly string[] UnknownGlyph = ["...", "...", "...", "...", "..."];
+    private static readonly string[][] Glyphs = Enumerable.Range(0, 128).Select(value => CreateGlyph((char)value)).ToArray();
+
+    private static string[] Glyph(char character) => character < Glyphs.Length ? Glyphs[character] : UnknownGlyph;
+
+    private static string[] CreateGlyph(char character) => character switch
     {
         '0' => ["###", "#.#", "#.#", "#.#", "###"],
         '1' => [".#.", "##.", ".#.", ".#.", "###"],
@@ -119,7 +130,7 @@ internal sealed class PixelCanvas(int width, int height)
         '+' => ["...", ".#.", "###", ".#.", "..."],
         'W' => ["#...#", "#...#", "#.#.#", "#.#.#", ".#.#."],
         ' ' => ["..", "..", "..", "..", ".."],
-        _ => ["...", "...", "...", "...", "..."]
+        _ => UnknownGlyph
     };
 }
 

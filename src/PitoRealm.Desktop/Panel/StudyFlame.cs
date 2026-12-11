@@ -32,7 +32,8 @@ internal static class StudyFlame
         (-1, 3), (0, 3), (1, 3), (2, 2)
     ];
 
-    private static readonly Lazy<BitmapSource[][]> Frames = new(() => Palettes.Select(Load).ToArray());
+    private static readonly Lazy<BitmapSource[]>[] Frames = Palettes
+        .Select(palette => new Lazy<BitmapSource[]>(() => Load(palette))).ToArray();
 
     internal static int StageFor(long milliseconds) => milliseconds switch
     {
@@ -44,7 +45,7 @@ internal static class StudyFlame
         _ => 0
     };
 
-    internal static BitmapSource Image(int stage, int frame) => Frames.Value[stage][frame];
+    internal static BitmapSource Image(int stage, int frame) => Frames[stage].Value[frame];
 
     internal static Color Accent(int stage)
     {

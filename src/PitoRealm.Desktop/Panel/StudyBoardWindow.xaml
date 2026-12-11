@@ -128,17 +128,61 @@
                 </ScrollViewer>
             </TabItem>
             <TabItem x:Name="HistoryTab" Header="_History">
-                <ScrollViewer Style="{StaticResource StudyScroll}">
-                    <StackPanel Margin="8,17,8,18">
-                        <DockPanel Margin="0,0,0,8">
-                            <Button DockPanel.Dock="Right" Content="Log study time" Click="OnLogStudy" MinHeight="44" Margin="0" />
-                            <TextBlock Text="Study sessions" Style="{StaticResource StudySection}" VerticalAlignment="Center" Margin="0" />
-                        </DockPanel>
-                        <StackPanel x:Name="SessionHistory" />
-                        <Button x:Name="MoreHistory" Click="OnMoreHistory" Content="Load older sessions" MinHeight="44"
-                                Margin="0,7,0,0" HorizontalAlignment="Left" Visibility="Collapsed" />
-                    </StackPanel>
-                </ScrollViewer>
+                <DockPanel Margin="8,17,8,18">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Content="Log study time" Click="OnLogStudy" MinHeight="44" Margin="0" />
+                        <TextBlock Text="Study sessions" Style="{StaticResource StudySection}" VerticalAlignment="Center" Margin="0" />
+                    </DockPanel>
+                    <Button x:Name="MoreHistory" DockPanel.Dock="Bottom" Click="OnMoreHistory"
+                            Content="Load older sessions" MinHeight="44" Margin="0,7,0,0"
+                            HorizontalAlignment="Left" Visibility="Collapsed" />
+                    <TextBlock x:Name="EmptyHistory" DockPanel.Dock="Top" Style="{StaticResource Muted}" TextWrapping="Wrap"
+                               Text="Use the timer or log time from a study session you’ve already done." Visibility="Collapsed" />
+                    <ListBox x:Name="SessionHistory" Background="Transparent" BorderThickness="0" Padding="0"
+                             ScrollViewer.CanContentScroll="True" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource StreetNav}" Padding="12,8" Margin="0,0,0,6">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="Edit" Click="OnEditHistory"
+                                                MinHeight="44" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" Foreground="{StaticResource PanelText}"
+                                                       TextWrapping="Wrap" Margin="0,2,8,2" />
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}"
+                                                       TextWrapping="Wrap" Margin="0,0,8,2" />
+                                            <TextBlock Text="{Binding Note}" TextWrapping="Wrap" Foreground="{StaticResource PanelText}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Note}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
             </TabItem>
         </TabControl>
     </DockPanel>
