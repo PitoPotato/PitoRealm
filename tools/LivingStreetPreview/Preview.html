@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nhịp phố · PitoRealm</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--dark:#0d141e;--paper:#151f2d;--line:#2c394b;--muted:#a2b1c4;--ink:#f8f5ed;--accent:#ffce81;--mint:#91e3cb}
+body{margin:0;background:var(--dark);color:var(--ink);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+main{width:min(1060px,94%);margin:0 auto;padding:26px 0 44px}
+header,.row,nav,.switches,.playback,.jump{display:flex;align-items:center}
+header{gap:12px;border-bottom:1px solid var(--line);padding-bottom:18px}
+header strong{font-size:19px;letter-spacing:-.5px}
+header .subtitle{font-size:13px;color:var(--muted);padding-left:12px;border-left:1px solid var(--line)}
+#light{margin-left:auto;font-size:12px;color:var(--mint);display:flex;align-items:center;gap:8px}
+#light:before{content:"";height:6px;width:6px;background:currentColor}
+.row{gap:18px;justify-content:space-between;flex-wrap:wrap}
+h1{font-size:clamp(25px,4vw,33px);letter-spacing:-1.1px;line-height:1.25;margin:0;font-weight:650}
+h2{font-size:20px;letter-spacing:-.5px;font-weight:600;margin:0}
+.head{margin:24px 0 17px}
+button,input{font:inherit;cursor:pointer}
+button{border:1px solid transparent;color:var(--muted);background:transparent;min-height:34px;white-space:nowrap;font-size:14px;font-weight:500;padding:6px 11px;border-radius:7px}
+button:focus-visible,input:focus-visible{outline:2px solid white;outline-offset:2px}
+button:disabled{cursor:default;opacity:.45}
+button:enabled:hover{background:#293749;color:white}
+nav{gap:2px;flex-wrap:wrap}
+nav button[aria-pressed=true],nav button[aria-pressed=true]:hover{color:#201e18;background:var(--accent);font-weight:650}
+.screen{background:var(--paper);border:1px solid #364457;border-radius:14px;overflow:hidden;box-shadow:0 14px 44px #0002}
+canvas{display:block;image-rendering:pixelated;width:100%;height:auto}
+#hero{background:#172638}
+.playback{padding:12px 16px;gap:12px;border-top:1px solid #344357}
+#play{background:#243348;padding:0;width:36px;height:34px;display:grid;place-content:center;color:var(--ink)}
+#play:hover{background:#3b506b}
+#play svg{height:15px;width:15px;fill:currentColor}
+input[type=range]{min-width:35px;flex:1;accent-color:var(--accent);margin:0;block-size:5px}
+time{font-variant-numeric:tabular-nums;font-size:13px;color:#c8d4e0}
+#speed{padding:5px;min-width:47px;color:var(--ink);font-variant-numeric:tabular-nums}
+.switches{border-left:1px solid var(--line);padding-left:9px;gap:4px}
+.switches button{display:flex;align-items:center;gap:7px}
+.switches button:before{box-sizing:border-box;content:"";width:12px;height:12px;border:1px solid #6c829b;border-radius:3px}
+.switches [aria-pressed=true]:before{background:var(--mint);border:2px solid var(--paper);outline:1px solid var(--mint)}
+.switches [aria-pressed=true]{color:var(--ink)}
+.jump{gap:6px;margin:12px 0 28px;flex-wrap:wrap}
+.jump button{border-color:var(--line);padding:5px 11px;display:flex;align-items:center;gap:10px}
+.jump button[aria-pressed=true]{color:var(--mint);border-color:#4a7f77;background:#152929}
+.jump .at{font:12px Consolas,monospace;color:#8fa3b9}
+.jump [aria-pressed=true] .at{color:var(--mint)}
+.jump span:first-child:not(.at){font-size:13px;color:var(--muted);margin-right:6px}
+small{color:var(--muted);font-size:13px}
+#sites{margin:15px 0 0;display:grid;gap:12px;grid-template-columns:repeat(var(--n),1fr)}
+article{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#141e2a}
+article canvas{aspect-ratio:42/34;background:#172638}
+article h3{margin:12px 12px 4px;font-size:15px;font-weight:600;letter-spacing:-.1px}
+article p{margin:0 12px 15px;font-size:13px;color:var(--muted);line-height:1.5}
+@media(max-width:930px){.head{gap:12px}nav{margin-left:-6px}.playback{flex-wrap:wrap;gap:8px}.switches{border:0;padding:0;gap:0}.switches button{padding:4px 8px;font-size:13px}#sites{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:650px){main{padding-top:15px}.head{margin-top:18px}nav button{font-size:13px;padding:6px 9px}.switches{width:100%;justify-content:space-between}#sites{grid-template-columns:repeat(2,1fr)}#light{font-size:0}header{gap:8px}.row{gap:10px}.jump .at{display:none}.jump button{font-size:13px;padding:4px 8px}.jump>span{display:none}.playback{padding:9px}.jump{margin-bottom:22px}header .subtitle{font-size:12px}}
+</style>
+<main>
+<header>
+<svg width="28" height="28" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+<path fill="#fa8153" d="M7 0h2v2h2v3h1v2h1V5h1v4h1v4h-2v2h-2v1H5v-1H3v-2H1V9h1V7h1V5h1v2h2V4h1z"/>
+<path fill="#ffcf75" d="M7 5h2v2h2v2h2v4h-2v2H5v-2H3V9h2v1h2z"/>
+<path fill="#263043" d="M4 9h2v1H4zm6 0h2v1h-2zm-3 3h2v-1h2v1h-1v1H7z"/>
+</svg>
+<strong>PitoRealm</strong><span class="subtitle">Bản xem trước</span><div id="light">Đang phát</div>
+</header>
+<div class="row head"><h1>Nhịp phố</h1><nav id="eras" aria-label="Kỷ nguyên"></nav></div>
+<section class="screen" aria-label="Phố mô phỏng">
+<canvas width="256" height="34" id="hero" aria-label="Cư dân và công trình trên dải phố"></canvas>
+<div class="playback">
+<button id="play" aria-label="Tạm dừng"></button><time id="now">00:00</time>
+<input id="progress" aria-label="Vị trí phát" type="range" min="0" max="359" value="0"><time>00:36</time>
+<button id="speed" title="Tốc độ phát">1×</button>
+<div class="switches">
+<button aria-pressed="true" id="people">Cư dân</button>
+<button aria-pressed="true" id="talk">Bong bóng</button>
+<button aria-pressed="true" id="motion">Nhà động</button>
+</div></div>
+</section>
+<div class="jump" id="jump"></div>
+<div class="row"><h2 id="eraTitle">Công trình</h2><small>Phóng to từng công trình</small></div>
+<section id="sites" aria-label="Chi tiết chuyển động"></section>
+</main>
+<script>
+const data=/*DATA*/;
+const names=['Nguyên thủy','Đồ đá','Đồ đồng','Trung cổ','Công nghiệp','Hiện đại','Tương lai'];
+const details=[
+[['Lều da','Tấm rèm hé ra, ánh lửa hắt qua cửa.'],['Bếp lửa','Ngọn lửa đổi dáng, tàn lửa bay lên.'],['Chòi canh','Người gác nhìn qua hai phía.'],['Hang trú','Đôi mắt trong hang chớp nhẹ.'],['Bãi củi','Chim nhỏ nhảy trên đầu cọc.']],
+[['Nhà đá','Khói bếp trôi theo gió.'],['Xưởng đá','Búa gõ xuống, vụn đá bắn lên.'],['Chuồng voi','Voi chớp mắt, vẫy tai và đung đưa vòi.'],['Kho lương','Cửa kho kéo lên rồi hạ xuống.'],['Trại gỗ','Chim đậu trên mái, thỉnh thoảng vỗ cánh.']],
+[['Nhà đất','Khói mỏng bay qua mái.'],['Lò đúc','Than hồng sáng dần, tàn lửa bắn ra.'],['Cổng thành','Cờ đuôi nheo cuộn theo gió.'],['Nhà hội','Chuông đồng đung đưa rồi dừng lại.'],['Lò than','Khói và tàn than lượn trên miệng lò.']],
+[['Nhà gỗ','Mèo ló đầu ở gác mái rồi chớp mắt.'],['Cối xay nước','Guồng gỗ quay, nước lấp lánh dưới chân.'],['Thành trì','Cờ bay trên tháp, cổng từ từ khép mở.'],['Đại sảnh','Ánh sáng lướt qua ô kính trên cao.'],['Xưởng ép dầu','Bàn ép nâng lên, hạ xuống theo nhịp.']],
+[['Dãy nhà thợ','Khói bếp bay lên, từng ô cửa sáng đèn.'],['Nhà máy','Khói cuộn từ ống cao, đèn đổi theo ca.'],['Doanh trại','Cờ bay, đèn hành lang lần lượt sáng.'],['Hầm trú','Hơi thoát từ ống thông gió.']],
+[['Cao ốc','Thang máy lên xuống bên hông tòa nhà.'],['Trạm điện','Dải sáng chạy dọc hai bồn tích điện.'],['Đồn cảnh sát','Đèn trên biển hiệu sáng luân phiên.'],['Trung tâm chỉ huy','Chảo thu xoay quanh trụ đỡ.'],['Khu trú ẩn','Cửa cuốn mở để lộ đèn lối vào.']],
+[['Tháp sinh thái','Ánh sáng chạy dọc các tầng.'],['Lò phản ứng','Hai điểm sáng quay quanh lõi nổi.'],['Nhà chứa tàu','Tàu lơ lửng, động cơ nhấp nháy.'],['Vòm kính','Vệt phản chiếu lướt qua mặt kính.'],['Tháp quỹ đạo','Các hạt sáng xoắn ốc quanh tháp.']]
+];
+const labels={Chat:'Bắt chuyện',Think:'Nghĩ ngợi',Gift:'Chia táo',Hum:'Ngân nga',Stroll:'Đi cùng nhau'};
+const byId=id=>document.getElementById(id);
+const enabled=id=>byId(id).getAttribute('aria-pressed')==='true';
+const set=(el,on)=>el.setAttribute('aria-pressed',String(on));
+const format=t=>'00:'+String(Math.floor(t/10)).padStart(2,'0');
+const ctx=byId('hero').getContext('2d');
+let era=3,position=16,rate=1,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+let source=null,lastTime=0,previous=-1,view=[],request=0;
+function action(){byId('play').innerHTML='<svg viewBox="0 0 16 16"><path d="'+(playing?'M3 1h4v14H3zm6 0h4v14H9z':'M3 1l12 7L3 15z')+'"/></svg>';
+  byId('play').setAttribute('aria-label',playing?'Tạm dừng':'Phát');
+  byId('light').textContent=playing?'Đang phát':'Tạm dừng';lastTime=performance.now()}
+function draw(){
+  if(!source)return;
+  const t=Math.floor(position)%360,f=enabled('motion')?t%120:0;
+  const bg=enabled('motion')?source.town:source.original;
+  const x=f%12*256,y=Math.floor(f/12)*34;
+  ctx.drawImage(bg,x,y,256,34,0,0,256,34);
+  for(const [i,c] of view.entries()){
+    const center=Math.floor((2*i+1)*256/(view.length*2));
+    c.drawImage(bg,x+center-21,y,42,34,0,0,42,34);
+  }
+  if(enabled('people')){
+    const layer=img=>ctx.drawImage(img,t%12*256,Math.floor(t/12)*34,256,34,0,0,256,34);
+    layer(source.actors);
+    if(enabled('talk'))layer(source.bubbles);
+  }
+  byId('now').textContent=format(t);
+  byId('progress').value=t;
+  for(const [i,button] of Array.from(byId('jump').querySelectorAll('button')).entries()){
+    const m=data[era].moments[i];set(button,enabled('people') && t>=m.start && t<m.end);
+  }
+  previous=t;
+}
+function toggle(){
+  playing=!playing;action();
+}
+function seek(frame){position=frame;lastTime=performance.now();draw()}
+async function select(index){
+  const ticket=++request;
+  const item=data[index], images={};
+  await Promise.all(['town','actors','bubbles','original'].map(async key=>{
+    const image=new Image();
+    image.src=item[key];
+    await image.decode();
+    images[key]=image;
+  }));
+  if(ticket!==request)return;
+  source=images;era=index;
+  Array.from(byId('eras').children).forEach((b,i)=>set(b,i===era));
+  byId('eraTitle').textContent='Công trình · '+names[era];
+  const panel=byId('sites');
+  panel.replaceChildren();
+  panel.style.setProperty('--n',details[era].length);
+  view=details[era].map(([name,desc])=>{
+    const article=document.createElement('article');
+    article.innerHTML='<canvas width="42" height="34"></canvas><h3>'+name+'</h3><p>'+desc+'</p>';
+    panel.append(article);return article.firstChild.getContext('2d')
+  });
+  const jumps=byId('jump');jumps.innerHTML='<span>Tới cảnh</span>';
+  item.moments.forEach(m=>{
+    const b=document.createElement('button');
+    b.innerHTML='<span class="at">'+format(m.start)+'</span>'+labels[m.type];
+    b.onclick=()=>{
+      set(byId('people'),true);byId('talk').disabled=false;
+      set(byId('talk'),true);seek(playing?m.start:m.at+4);
+    };
+    jumps.append(b);
+  });
+  seek(playing?0:18);
+}
+names.forEach((name,i)=>{
+  const b=document.createElement('button');
+  b.textContent=name;b.onclick=()=>select(i);byId('eras').append(b);
+});
+byId('play').onclick=toggle;
+byId('progress').oninput=e=>seek(Number(e.target.value));
+byId('speed').onclick=()=>{
+  rate=rate===1?0.5:rate===0.5?2:1;
+  byId('speed').textContent=String(rate).replace('.',',')+'×';
+};
+for(const id of ['people','talk','motion'])byId(id).onclick=()=>{
+  set(byId(id),!enabled(id));byId('talk').disabled=!enabled('people');draw()
+};
+document.addEventListener('keydown',ev=>{
+ if(ev.code==='Space' && !ev.target.closest('button,input')){ev.preventDefault();toggle()}
+});
+function update(time){
+ if(playing && source && !document.hidden){
+   position=(position+Math.max(0,Math.min(250,time-lastTime))*rate/100)%360;
+   if(Math.floor(position)!==previous)draw();
+ }
+ lastTime=time;
+ requestAnimationFrame(update);
+}
+action();
+select(era).then(()=>requestAnimationFrame(update));
+</script>
+</html>
