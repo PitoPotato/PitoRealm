@@ -69,7 +69,6 @@ internal sealed partial class CityPainter
         }
         if (!ReferenceEquals(city, paintedCity) || raid != paintedRaid)
         {
-            worldHasMotion = city.World is { } world && (world.Population > 0 || world.Event is not null);
             worldFrameAt = elapsed;
             if (city.World is { } currentWorld)
             {
@@ -82,12 +81,15 @@ internal sealed partial class CityPainter
                     PaintWorld(city, currentWorld);
                     canvas.Pixels.CopyTo(streetFrame, 0);
                 }
+                worldHasMotion = currentWorld.Population > 0 || currentWorld.Event is not null || movingSites.Count != 0;
                 PaintWorldStatus(city.Districts[0], currentWorld);
                 int statusStart = canvas.Width * WorldStatusTop;
                 canvas.Pixels.AsSpan(statusStart).CopyTo(streetFrame.AsSpan(statusStart));
             }
             else
             {
+                worldHasMotion = false;
+                neighbours = null;
                 combatMotion.Observe(null, elapsed);
                 canvas.Clear();
                 PaintStreet(city, raid);
@@ -102,6 +104,7 @@ internal sealed partial class CityPainter
         streetFrame.CopyTo(canvas.Pixels, 0);
         if (city.World is { } timeline)
         {
+            PaintBuildingMotion(elapsed);
             PaintWorldActors(city, timeline, elapsed);
             return canvas.Pixels;
         }

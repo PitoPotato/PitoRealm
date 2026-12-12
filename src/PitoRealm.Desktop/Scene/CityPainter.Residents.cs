@@ -113,13 +113,6 @@ internal sealed partial class CityPainter
         target.Fill(x + 1, y + 5, 3, 1, edge);
         target.Set(x + (stride ? 0 : 1), y + 6, edge);
         target.Set(x + (stride ? 4 : 3), y + 6, edge);
-        if (activity == ResidentActivity.Talking && (seed + step / 2) % 2 == 0)
-        {
-            target.Fill(x, y - 5, 5, 3, 0xFFF3E8CF);
-            target.Set(x + (right ? 3 : 1), y - 2, 0xFFF3E8CF);
-            target.Set(x + 1, y - 4, edge);
-            target.Set(x + 3, y - 4, edge);
-        }
     }
 
     private sealed record ResidentRoute(int Id, int Left, int Distance, int Count);

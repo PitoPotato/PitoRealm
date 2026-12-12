@@ -6,13 +6,19 @@ PitoRealm là ứng dụng học tập và xây thành phố pixel cho Windows. 
 
 ## Cài đặt
 
-1. Tải `PitoRealm-v1.4.1-win-x64.zip` từ [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
+1. Tải `PitoRealm-v1.5.0-win-x64.zip` từ [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
 2. Giải nén toàn bộ ZIP vào một thư mục cố định rồi mở `PitoRealm.Desktop.exe`. Bản Windows x64 đã kèm .NET Runtime.
 3. Bấm **MINI** trên dải phố để mở đồng hồ thu gọn. Menu chuột phải của biểu tượng PitoRealm trong khay hệ thống cũng có **Mini study timer** và **Open study dashboard**.
 
 Để mở Mini Timer ngay khi khởi động ứng dụng, chạy `PitoRealm.Desktop.exe --mini-timer`. Để ứng dụng chạy khi đăng nhập Windows, tạo shortcut trỏ tới EXE trong thư mục `shell:startup` và thêm `--background` vào cuối trường **Target**.
 
 Cơ sở dữ liệu mặc định nằm ở `%LOCALAPPDATA%\PitoRealm\city.db`. Khi cập nhật, thoát PitoRealm từ khay hệ thống và sao lưu tệp lưu trước khi chạy bản mới. PitoRealm 1.3.0 chuyển dự trữ theo giờ của thành phố sang hệ thống nhiên liệu và điện theo đơn vị. Khi quay về bản cũ, dùng bản sao lưu được tạo trước khi mở save bằng bản mới. Có thể chuyển sang thành phố demo trong menu **Switch city** để thử tính năng trên tệp lưu riêng.
+
+## Nhịp phố
+
+Trên dải phố, cư dân có thể dừng lại chào nhau, trò chuyện bằng biểu tượng trong bóng thoại trắng, chia táo hoặc đi dạo cùng nhau. Khi đi một mình, họ có thể mải nghĩ hoặc ngân nga. Các tương tác tạm dừng khi thành phố có biến cố.
+
+Mỗi kỷ nguyên có chuyển động riêng trên các công trình nguyên vẹn đang hoạt động, từ khói bếp, cờ bay và guồng nước đến thang máy và tàu bay. Dải phố tôn trọng tùy chọn hiệu ứng động của Windows. Các hoạt cảnh này chỉ dùng để hiển thị, không tiêu hao tài nguyên trong game.
 
 ## Ảnh giao diện
 

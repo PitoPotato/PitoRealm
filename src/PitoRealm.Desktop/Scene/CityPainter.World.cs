@@ -128,12 +128,20 @@ internal sealed partial class CityPainter
         }
 
         DistrictView district = city.Districts[0];
+        movingSites.Clear();
+        lastSiteFrame = -2;
         ResetBuildingGlow();
         foreach (BuildingView building in district.Buildings)
         {
-            if (building.Lot is { } lot)
-                PaintWorldBuilding(canvas, building, street.Left + lot * street.Pitch,
-                    Math.Max(1, street.Pitch * building.Lots - 1), WorldGround, building.Operational);
+            if (building.Lot is not { } lot)
+                continue;
+            int left = street.Left + lot * street.Pitch;
+            int available = Math.Max(1, street.Pitch * building.Lots - 1);
+            if (building.Operational && building.Condition == Condition.Intact &&
+                WorldRules.Profile(building.CatalogId) is { } site)
+                movingSites.Add(new(building, site, left, available));
+            else
+                PaintWorldBuilding(canvas, building, left, available, WorldGround, building.Operational);
         }
         CompositeBuildingGlow();
     }
@@ -223,6 +231,8 @@ internal sealed partial class CityPainter
     private void PaintWorldActors(CitySnapshot city, WorldView world, TimeSpan elapsed)
     {
         WorldStreet street = Street(canvas.Width, world);
+        if (world.Event != null || elapsed == TimeSpan.Zero || world.Residents.Count == 0)
+            neighbours = null;
         if (world.Event is { } alert)
             PaintThreatSignal(alert, elapsed);
         if (world.Event is { Stage: WorldEventStage.Active } incident)
@@ -261,13 +271,18 @@ internal sealed partial class CityPainter
         }
 
         int distance = Math.Max(1, street.Pitch * world.OwnedPlots - 6);
-        DateTimeOffset at = world.ObservedAt + (elapsed == TimeSpan.Zero ? TimeSpan.Zero : elapsed - worldFrameAt);
-        foreach (WorldResidentView resident in world.Residents)
+        if (elapsed > TimeSpan.Zero && world.Event is null && world.Residents.Count != 0)
+            PaintNeighbours(world, street, elapsed);
+        else
         {
-            ResidentPose pose = resident.PoseAt(at);
-            DrawResident(street.At(pose.Position) - 2, WorldGround - 7, resident.Id, pose.FacingRight,
-                (int)(elapsed.TotalMilliseconds / (pose.Activity == ResidentActivity.Running ? 84 : 170) + resident.Id) % 4,
-                resident.KindId, pose.Activity);
+            DateTimeOffset at = world.ObservedAt + (elapsed == TimeSpan.Zero ? TimeSpan.Zero : elapsed - worldFrameAt);
+            foreach (WorldResidentView resident in world.Residents)
+            {
+                ResidentPose pose = resident.PoseAt(at);
+                DrawResident(street.At(pose.Position) - 2, WorldGround - 7, resident.Id, pose.FacingRight,
+                    (int)(elapsed.TotalMilliseconds / (pose.Activity == ResidentActivity.Running ? 84 : 170) + resident.Id) % 4,
+                    resident.KindId, pose.Activity);
+            }
         }
         if (world.Era >= Era.Industrial)
         {

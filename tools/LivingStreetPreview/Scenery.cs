@@ -31,6 +31,16 @@ internal sealed partial class CityPainter
 
     private int Center(int index) => (2*index+1)*W/(2*sites.Length);
 
+    private StreetLife Population(int seed)
+    {
+        StreetLife.Walker Person(int id, int x, int direction) =>
+            new(id, x, direction, WorldRules.ResidentKinds[2*(int)era + id%2].Id);
+        return new StreetLife(era, W, [
+            Person(1,14,1), Person(2,49,-1), Person(3,94,1), Person(4,110,-1),
+            Person(5,149,1), Person(6,186,1), Person(7,227,-1)
+        ], seed);
+    }
+
     private void Scenery(int tick, bool animate=true, bool powered=true)
     {
         landscape.Pixels.CopyTo(canvas.Pixels,0);
@@ -110,8 +120,39 @@ internal sealed partial class CityPainter
     {
         string folder=args[0];
         Directory.CreateDirectory(folder);
+        CheckResidents();
         CheckSites(folder);
         Export(folder);
         SaveSample(folder);
+    }
+
+    private static void CheckResidents()
+    {
+        foreach (int count in new[] { 0, 1, 2, 24 })
+        {
+            int width = count == 24 ? 480 : 78;
+            var walkers = Enumerable.Range(0, count).Select(i =>
+                new StreetLife.Walker(i + 1, 18 + i * 12, i % 2 == 0 ? 1 : -1, "camp_gatherer")).ToArray();
+            var life = new StreetLife(Era.Stone, width, walkers, 42, 10);
+            var seen = new HashSet<StreetLife.Moment>();
+            var bubble = new PixelCanvas(width + 20, H);
+            for (int tick = 0; tick < 2400; tick++)
+            {
+                life.Step(tick);
+                if (walkers.Any(person => person.X < 10 || person.X >= 10 + width))
+                    throw new Exception("Resident left the street");
+                if (life.Current is not { } interaction || interaction.Signal(tick) is not { } signal)
+                    continue;
+                seen.Add(interaction.Kind);
+                bubble.Clear();
+                StreetSpeech.Draw(bubble, signal.Person.Pixel, signal.Symbol, signal.Age, interaction.Solo);
+                if (bubble.Pixels.Count(pixel => pixel == StreetSpeech.Paper) < 45)
+                    throw new Exception("Icon missing white speech bubble");
+            }
+            int expected = count switch { 0 => 0, 1 => 2, _ => 5 };
+            if (seen.Count != expected)
+                throw new Exception($"Unexpected interactions for {count} residents: {string.Join(", ",seen)}");
+        }
+        Console.WriteLine("Resident routes and bubbles passed for 0, 1, 2 and 24 residents");
     }
 }

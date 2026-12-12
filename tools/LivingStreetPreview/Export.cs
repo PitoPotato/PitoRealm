@@ -16,14 +16,15 @@ internal sealed partial class CityPainter
         {
             int score=0;
             var population=Population(seed+161*(int)era);
+            var events=new List<StreetLife.Exchange>();
+            population.Started+=events.Add;
             for(int t=0;t<Frames;t++)
             {
-                population.Step(t,population.Events.Count<5);
+                population.Step(t,events.Count<5);
                 if(population.Current is not { } current) continue;
                 foreach(var p in population.People)
                     if(p!=current.Lead && p!=current.Other && Math.Abs(p.Pixel-current.Center)<10) score-=2;
             }
-            var events=population.Events;
             if(events.Count!=5 || events[^1].End>=Frames ||
                 events.Select(e=>e.Kind).Distinct().Count()!=5) continue;
             score+=events.SelectMany(e=>new[] {e.Lead.Id,e.Other?.Id??0}).Distinct().Count()*35;
@@ -42,11 +43,13 @@ internal sealed partial class CityPainter
         var bubbles = new PixelCanvas(W*12,H*(Frames/12));
         var proof = new PixelCanvas(W*4,H*4*8);
         var population = Population(ChooseTake());
+        var events=new List<StreetLife.Exchange>();
+        population.Started+=events.Add;
         int row=0;
         for(int t=0;t<Frames;t++)
         {
             int dx=t%12*W, dy=t/12*H;
-            population.Step(t,population.Events.Count<5);
+            population.Step(t,events.Count<5);
             if(t<120)
             {
                 Scenery(t);
@@ -67,7 +70,7 @@ internal sealed partial class CityPainter
                 Place(proof,canvas,0,H*4*row++,4);
             }
         }
-        var moments=population.Events.Select(e=>new {
+        var moments=events.Select(e=>new {
             type=e.Kind.ToString(), start=e.Start, end=Math.Min(Frames,e.End), focus=e.Center,
             lead=e.Lead.Id, other=e.Other?.Id, at=e.Start+e.SpeakAt
         }).ToArray();

@@ -12,6 +12,7 @@
     <Using Include="System.IO"/>
     <ProjectReference Include="../../src/PitoRealm.Core/PitoRealm.Core.csproj" />
     <Compile Include="$(Scene)/PixelCanvas.cs;$(Scene)/CityPainter.EraArt.cs;$(Scene)/CityPainter.Glow.cs;$(Scene)/CityPainter.Landscape.cs;$(Scene)/CityPainter.Residents.cs" LinkBase="Scene" />
+    <Compile Include="$(Scene)/StreetLife.cs;$(Scene)/StreetSpeech.cs;$(Scene)/CityPainter.Neighbours.cs;$(Scene)/CityPainter.BuildingMotion.cs" LinkBase="Scene" />
     <None Update="Preview.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
