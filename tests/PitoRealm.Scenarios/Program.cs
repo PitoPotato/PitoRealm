@@ -22,6 +22,8 @@ using PitoRealm.Host;
     ("scheduled clocks project break time and wake for warnings and transitions", ScheduledStudyBreaks),
     ("old focus history migrates once and excess work reduces the remaining daily goal", StudyPlanning),
     ("study history uses exclusive cursors for entries on the same day and earlier dates", StudyHistoryPages),
+    ("study analytics use exact time, rolling dates and paged history filters", StudyAnalytics),
+    ("the study calendar tracks a full local year and preserves the journal day", StudyYearCalendar),
     ("study summary backfill and task reassignment preserve streaks and time totals", StudySummaryMigration),
     ("timer sessions track a subject with or without a goal", StudyTimerCategories),
     ("one-hour local streaks combine sessions, reset on missed dates, and award coins once", StudyStreakRewards),
@@ -147,6 +149,114 @@ static void StudyHistoryPages()
     Equal(all.Revision, categories.Revision);
     Equal(task, categories.Tasks.Single().Id);
     Equal(subject, categories.Subjects.Single().Id);
+}
+
+static void StudyAnalytics()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 14, 8));
+    world.ReopenForStudy();
+    StudyDashboard empty = world.Engine.GetStudyDashboard();
+    DateOnly today = empty.Today;
+    Equal(0L, empty.TodayPeriod!.ElapsedMilliseconds);
+    Equal(0, empty.LastSevenDays!.Subjects.Count);
+    Equal(7, empty.LastSevenDays.Days.Count);
+
+    string math = world.Ok(new SaveStudySubject("Math")).EntityId!;
+    string english = world.Ok(new SaveStudySubject("English")).EntityId!;
+    world.Ok(new LogStudy(today.AddDays(-7), 100, math, null, null));
+    world.Ok(new LogStudy(today.AddDays(-6), 10, math, null, null));
+    world.Ok(new LogStudy(today.AddDays(-1), 20, math, null, null));
+    world.Ok(new LogStudy(today.AddDays(-1), 15, null, null, null));
+    string running = world.Ok(new StartStudySession { StudySubjectId = math }).EntityId!;
+    world.Clock.Pass(TimeSpan.FromSeconds(45));
+    Equal(0L, world.Engine.GetStudyDashboard().TodayPeriod!.SessionCount);
+    world.Ok(new SaveFocus(running));
+    string englishSession = world.Ok(new StartStudySession { StudySubjectId = english }).EntityId!;
+    world.Clock.Pass(TimeSpan.FromSeconds(45));
+    world.Ok(new SaveFocus(englishSession));
+    string discarded = world.Ok(new StartStudySession { StudySubjectId = english }).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(1));
+    world.Ok(new CancelFocus(discarded));
+
+    StudyDashboard data = world.Engine.GetStudyDashboard();
+    StudyPeriod day = data.TodayPeriod!;
+    Equal(90_000L, day.ElapsedMilliseconds);
+    Equal(2L, day.SessionCount);
+    True(day.Subjects.All(subject => subject.ElapsedMilliseconds == 45_000 && subject.Share == 0.5));
+    Equal(2, day.Subjects.Count);
+    Equal(90_000L, data.CalendarWeek!.ElapsedMilliseconds);
+    Equal(1L, data.WeekMinutes);
+
+    StudyPeriod recent = data.LastSevenDays!;
+    Equal(today.AddDays(-6), recent.Start);
+    Equal(today, recent.End);
+    Equal(5L, recent.SessionCount);
+    Equal(2_790_000L, recent.ElapsedMilliseconds);
+    Equal(recent.ElapsedMilliseconds, recent.Days.Sum(bucket => bucket.ElapsedMilliseconds));
+    True(recent.Subjects.Select(subject => subject.SubjectId).SequenceEqual(new[] { math, null, english }));
+
+    var mathFilter = new StudyHistoryFilter(recent.Start, recent.End, MatchSubject: true, SubjectId: math);
+    StudyDashboard first = world.Engine.GetStudyDashboard(1, mathFilter);
+    Equal(englishSession, first.LastSessionToday!.Id);
+    var mathEntries = new List<StudyEntry>(first.History);
+    StudyHistoryCursor? next = first.HistoryCursor;
+    while (next is { } cursor && mathEntries.Count <= recent.SessionCount)
+    {
+        StudyHistoryPage page = world.Engine.GetStudyHistory(cursor, 1, mathFilter);
+        mathEntries.AddRange(page.Entries);
+        next = page.Next;
+    }
+    Equal(null, next);
+    Equal(3, mathEntries.Select(entry => entry.Id).Distinct().Count());
+    True(mathEntries.All(entry => entry.SubjectId == math && entry.Day >= recent.Start));
+    Equal(recent.Subjects[0].ElapsedMilliseconds, mathEntries.Sum(entry => entry.ElapsedMilliseconds));
+
+    var uncategorized = new StudyHistoryFilter(recent.Start, recent.End, MatchSubject: true);
+    Equal(900_000L, world.Engine.GetStudyHistory(null, 40, uncategorized).Entries.Single().ElapsedMilliseconds);
+    DateOnly yesterday = today.AddDays(-1);
+    Equal(2, world.Engine.GetStudyHistory(null, 40, new(yesterday, yesterday)).Entries.Count);
+    world.Ok(new UpdateStudyEntry(englishSession, null, null, "Reclassified"));
+    StudyDashboard updated = world.Engine.GetStudyDashboard(40, uncategorized);
+    Equal(2, updated.History.Count);
+    Equal(0.5, updated.TodayPeriod!.Subjects.Single(subject => subject.SubjectId is null).Share);
+}
+
+static void StudyYearCalendar()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2028, 2, 29, 23, 58));
+    world.ReopenForStudy();
+    DateOnly leapDay = new(2028, 2, 29);
+    DateOnly first = new(2027, 3, 1);
+    var historyFilter = new StudyHistoryFilter(leapDay, leapDay);
+    IReadOnlyList<StudyDayTotal> empty = world.Engine.GetStudyDashboard().YearDays;
+    Equal(366, empty.Count);
+    Equal(first, empty[0].Day);
+    Equal(leapDay, empty[^1].Day);
+    True(empty.All(day => day.ElapsedMilliseconds == 0));
+
+    string math = world.Ok(new SaveStudySubject("Math")).EntityId!;
+    world.Ok(new LogStudy(first.AddDays(-1), 120, null, null, null));
+    world.Ok(new LogStudy(first, 40, math, null, null));
+    world.Ok(new LogStudy(first, 20, null, null, null));
+    world.Ok(new LogStudy(leapDay, 30, math, null, null));
+    IReadOnlyList<StudyDayTotal> logged = world.Engine.GetStudyDashboard(1, historyFilter).YearDays;
+    Equal(3_600_000L, logged[0].ElapsedMilliseconds);
+    Equal(0L, logged[1].ElapsedMilliseconds);
+    Equal(1_800_000L, logged[^1].ElapsedMilliseconds);
+    Equal(5_400_000L, logged.Sum(day => day.ElapsedMilliseconds));
+
+    world.Ok(new StartStudySession(4) { StudySubjectId = math });
+    world.Clock.Pass(TimeSpan.FromMinutes(4));
+    Equal(FocusStatus.Completed, world.Snapshot().LastFocus!.Status);
+    StudyDashboard afterMidnight = world.Engine.GetStudyDashboard();
+    DateOnly today = leapDay.AddDays(1);
+    Equal(first.AddDays(1), afterMidnight.YearDays[0].Day);
+    Equal(new StudyDayTotal(leapDay, 1_800_000L), afterMidnight.YearDays[^2]);
+    Equal(new StudyDayTotal(today, 240_000L), afterMidnight.YearDays[^1]);
+    Equal(afterMidnight.YearDays[^1].ElapsedMilliseconds,
+        world.Engine.GetStudyHistory(null, 40, new(today, today)).Entries.Single().ElapsedMilliseconds);
 }
 
 static void CompactFocusCheckpoint()
@@ -698,6 +808,8 @@ static void StudyPlanning()
     Equal(StudySource.Imported, data.History.Single().Source);
     Equal(null, data.History.Single().SubjectId);
     Equal(30L, data.WeekMinutes);
+    Equal(1d, data.LastSevenDays!.Subjects.Single(subject => subject.SubjectId is null).Share);
+    Equal(1_800_000L, data.YearDays[^1].ElapsedMilliseconds);
     Equal(0L, data.Streak.TodayMinutes);
     Equal(new Coins(1), world.Snapshot().Wallet);
     string subject = world.Ok(new SaveStudySubject("Algorithms")).EntityId!;
@@ -787,6 +899,7 @@ static void StudyStreakRewards()
     Equal(new Coins(1), world.Snapshot().Wallet);
     StudyDashboard data = world.Engine.GetStudyDashboard();
     Equal(firstDay, data.History.First().Day);
+    Equal(2_400_000L, data.TodayPeriod!.ElapsedMilliseconds);
     Equal(40L, data.Streak.TodayMinutes);
     Equal(0, data.Streak.Current);
 

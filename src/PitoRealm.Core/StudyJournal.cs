@@ -8,6 +8,8 @@ internal static class StudyJournal
 {
     private const long Minute = 60_000;
 
+    internal sealed record DailySubjectTotal(DateOnly Day, string? SubjectId, long ElapsedMilliseconds, long SessionCount);
+
     public static void Import(ChangeSet changes)
     {
         using SqliteCommand command = changes.Command("""
@@ -80,20 +82,36 @@ internal static class StudyJournal
         return command.ExecuteNonQuery() == 1;
     }
 
-    public static StudyHistoryPage History(ChangeSet changes, int limit, StudyHistoryCursor? before = null)
+    public static StudyHistoryPage History(ChangeSet changes, int limit, StudyHistoryCursor? before = null,
+        StudyHistoryFilter? filter = null)
     {
         const string select = """
             SELECT s.id, s.day, s.elapsed_ms, s.subject_id, s.task_id, s.note, s.source, s.rowid, summary.payload
             FROM study_session s LEFT JOIN study_timer_summary summary ON summary.session_id = s.id
             """;
-        const string order = " ORDER BY s.day DESC, s.rowid DESC LIMIT $limit;";
-        using SqliteCommand command = changes.Command(before is null ? select + order :
-            select + " WHERE (s.day, s.rowid) < ($day, $rowid)" + order);
+        using SqliteCommand command = changes.Command(select);
+        var conditions = new List<string>();
+        if (filter is { } scope)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(scope.Start, scope.End, nameof(filter));
+            conditions.Add("s.day BETWEEN $start AND $end");
+            command.Parameters.AddWithValue("$start", StoreDay(scope.Start));
+            command.Parameters.AddWithValue("$end", StoreDay(scope.End));
+            if (scope.MatchSubject)
+            {
+                conditions.Add("s.subject_id IS $subject");
+                command.Parameters.AddWithValue("$subject", (object?)scope.SubjectId ?? DBNull.Value);
+            }
+        }
         if (before is { } cursor)
         {
+            conditions.Add("(s.day, s.rowid) < ($day, $rowid)");
             command.Parameters.AddWithValue("$day", StoreDay(cursor.Day));
             command.Parameters.AddWithValue("$rowid", cursor.RowId);
         }
+        if (conditions.Count > 0)
+            command.CommandText += " WHERE " + string.Join(" AND ", conditions);
+        command.CommandText += " ORDER BY s.day DESC, s.rowid DESC LIMIT $limit;";
         command.Parameters.AddWithValue("$limit", (long)limit + 1);
         using SqliteDataReader rows = command.ExecuteReader();
         var entries = new List<StudyEntry>();
@@ -111,29 +129,62 @@ internal static class StudyJournal
         return new(changes.State.Study!.Revision, entries, rows.Read() ? next : null);
     }
 
-    public static (long Minutes, StudyDay[] Days, StudySubjectTime[] Subjects) WeekTotals(
-        ChangeSet changes, DateOnly monday, DateOnly today)
+    public static List<DailySubjectTotal> ReadDailyTotals(ChangeSet changes, DateOnly start, DateOnly end)
     {
         using SqliteCommand command = changes.Command("""
-            SELECT day, subject_id, SUM(elapsed_ms)
-            FROM study_session WHERE day BETWEEN $monday AND $today GROUP BY day, subject_id;
+            SELECT day, subject_id, SUM(elapsed_ms), COUNT(*)
+            FROM study_session WHERE day BETWEEN $start AND $end GROUP BY day, subject_id;
             """);
-        command.Parameters.AddWithValue("$monday", StoreDay(monday));
+        command.Parameters.AddWithValue("$start", StoreDay(start));
+        command.Parameters.AddWithValue("$end", StoreDay(end));
+        using SqliteDataReader rows = command.ExecuteReader();
+        var totals = new List<DailySubjectTotal>();
+        while (rows.Read())
+            totals.Add(new(ReadDay(rows, 0), NullableString(rows, 1), rows.GetInt64(2), rows.GetInt64(3)));
+        return totals;
+    }
+
+    public static StudyDayTotal[] CalendarDays(ChangeSet changes, DateOnly today)
+    {
+        DateOnly start = today.Year > 1 ? today.AddYears(-1).AddDays(1) : DateOnly.MinValue;
+        StudyDayTotal[] days = Enumerable.Range(0, today.DayNumber - start.DayNumber + 1)
+            .Select(offset => new StudyDayTotal(start.AddDays(offset), 0)).ToArray();
+
+        using SqliteCommand command = changes.Command("""
+            SELECT day, SUM(elapsed_ms)
+            FROM study_session WHERE day BETWEEN $start AND $today GROUP BY day;
+            """);
+        command.Parameters.AddWithValue("$start", StoreDay(start));
         command.Parameters.AddWithValue("$today", StoreDay(today));
         using SqliteDataReader rows = command.ExecuteReader();
-        long[] days = new long[7];
-        var subjects = new Dictionary<string, long>(StringComparer.Ordinal);
         while (rows.Read())
         {
-            long duration = rows.GetInt64(2);
-            string subject = NullableString(rows, 1) ?? "";
-            days[ReadDay(rows, 0).DayNumber - monday.DayNumber] += duration;
-            subjects[subject] = subjects.GetValueOrDefault(subject) + duration;
+            DateOnly day = ReadDay(rows, 0);
+            days[day.DayNumber - start.DayNumber] = new(day, rows.GetInt64(1));
         }
-        return (days.Sum() / Minute,
-            days.Select((duration, day) => new StudyDay(monday.AddDays(day), duration / Minute)).ToArray(),
+        return days;
+    }
+
+    public static StudyPeriod Summarize(List<DailySubjectTotal> totals, DateOnly start, DateOnly end)
+    {
+        long[] days = new long[end.DayNumber - start.DayNumber + 1];
+        var subjects = new Dictionary<string, long>(StringComparer.Ordinal);
+        long sessions = 0;
+        foreach (DailySubjectTotal total in totals)
+        {
+            if (total.Day < start || total.Day > end)
+                continue;
+            string subject = total.SubjectId ?? "";
+            days[total.Day.DayNumber - start.DayNumber] += total.ElapsedMilliseconds;
+            subjects[subject] = subjects.GetValueOrDefault(subject) + total.ElapsedMilliseconds;
+            sessions += total.SessionCount;
+        }
+        long elapsed = days.Sum();
+        return new(start, end, elapsed, sessions,
+            days.Select((duration, day) => new StudyDayTotal(start.AddDays(day), duration)).ToArray(),
             subjects.OrderByDescending(pair => pair.Value)
-                .Select(pair => new StudySubjectTime(pair.Key.Length > 0 ? pair.Key : null, pair.Value / Minute)).ToArray());
+                .Select(pair => new StudySubjectTotal(pair.Key.Length > 0 ? pair.Key : null, pair.Value,
+                    elapsed > 0 ? (double)pair.Value / elapsed : 0)).ToArray());
     }
 
     public static Dictionary<string, (long Total, long Today)> TaskTotals(ChangeSet changes, DateOnly today)
