@@ -23,6 +23,7 @@ internal sealed partial class StudyBoard : UserControl
     private const int HistoryPageSize = 40;
     private readonly ObservableCollection<StudyHistoryRow> historyRows = [];
     private StudyHistoryCursor? historyCursor;
+    private StudyHistoryFilter? historyFilter;
     private bool loadingHistory;
 
     public StudyBoard(GameService game, Window owner, Action openMini, Action openSettings)
@@ -85,9 +86,12 @@ internal sealed partial class StudyBoard : UserControl
             do
             {
                 refreshAgain = false;
-                StudyDashboard next = await game.StudyDashboardAsync(Math.Max(HistoryPageSize, historyRows.Count));
+                StudyHistoryFilter? filter = historyFilter;
+                StudyDashboard next = await game.StudyDashboardAsync(Math.Max(HistoryPageSize, historyRows.Count), filter);
                 if (closed || !IsVisible)
                     return;
+                if (filter != historyFilter)
+                    continue;
                 dashboard = next;
                 Render(next);
                 UpdateTimerButton(game.Latest);
@@ -140,10 +144,8 @@ internal sealed partial class StudyBoard : UserControl
         }
         while (historyRows.Count > data.History.Count)
             historyRows.RemoveAt(historyRows.Count - 1);
-        EmptyHistory.Visibility = historyRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SessionHistory.Visibility = historyRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         historyCursor = data.HistoryCursor;
-        MoreHistory.Visibility = historyCursor is not null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateHistoryPresentation();
     }
 
     private void RenderPlan(StudyDashboard data)
@@ -165,7 +167,7 @@ internal sealed partial class StudyBoard : UserControl
             TodayTasks.Children.Add(TaskCard(data, row, showSubject: true));
 
         RecentSession.Children.Clear();
-        if (data.History.FirstOrDefault(entry => entry.Day == data.Today) is { } recent)
+        if (data.LastSessionToday is { } recent)
         {
             RecentSession.Children.Add(Heading("Last session today"));
             RecentSession.Children.Add(SessionCard(data, recent));
@@ -204,33 +206,8 @@ internal sealed partial class StudyBoard : UserControl
     {
         WeekSummary.Text = $"{data.WeekMinutes:N0} / {data.WeeklyTargetMinutes:N0} min · " +
             $"{data.TasksCompletedThisWeek} {Plural(data.TasksCompletedThisWeek, "task")} completed";
-        WeekChart.Children.Clear();
-        double maximum = Math.Max(1, data.WeekDays.Max(day => day.Minutes));
-        foreach (StudyDay day in data.WeekDays)
-        {
-            var bar = new ProgressBar
-            {
-                Maximum = maximum, Value = day.Minutes, Orientation = Orientation.Vertical, Height = 58, Width = 13,
-                Foreground = (Brush)FindResource("PanelAccent"), Background = (Brush)FindResource("PanelSurface"),
-                Margin = new Thickness(0, 3, 0, 4)
-            };
-            AutomationProperties.SetName(bar, $"{DisplayDate(day.Day, "dddd")}, {day.Minutes} minutes");
-            var column = new StackPanel();
-            TextBlock minutes = Body(day.Minutes.ToString(CultureInfo.CurrentCulture));
-            minutes.TextAlignment = TextAlignment.Center;
-            minutes.Margin = new Thickness(0);
-            column.Children.Add(minutes);
-            column.Children.Add(bar);
-            var label = Muted(DisplayDate(day.Day, "ddd"));
-            label.TextAlignment = TextAlignment.Center;
-            column.Children.Add(label);
-            WeekChart.Children.Add(column);
-        }
-        SubjectTime.Children.Clear();
-        foreach (StudySubjectTime subject in data.WeekSubjects)
-            SubjectTime.Children.Add(Card(Row(Body(SubjectName(data, subject.SubjectId)), Body(Duration(subject.Minutes)))));
-        if (data.WeekSubjects.Count == 0)
-            SubjectTime.Children.Add(Muted("Your saved sessions will appear here this week."));
+        RenderPeriod(data);
+        RenderStudyCalendar(data.YearDays);
 
         StudyMilestone? next = StudyRules.Milestones.FirstOrDefault(item => !data.Streak.UnlockedDays.Contains(item.Days));
         string nextText = next is null ? "All milestones earned." : $"Next reward at {next.Days} {Plural(next.Days, "day")}.";
@@ -255,6 +232,101 @@ internal sealed partial class StudyBoard : UserControl
             Milestones.Children.Add(card);
         }
     }
+
+    private void OnStudyRangeChanged(object sender, RoutedEventArgs args)
+    {
+        if (dashboard is { } data)
+            RenderPeriod(data);
+    }
+
+    private void RenderPeriod(StudyDashboard data)
+    {
+        bool showDays = TodayRange.IsChecked != true;
+        StudyPeriod? period = !showDays ? data.TodayPeriod :
+            CalendarRange.IsChecked == true ? data.CalendarWeek : data.LastSevenDays;
+        if (period is null)
+            return;
+
+        PeriodDates.Text = DateRange(period.Start, period.End);
+        PeriodDuration.Text = StudyDuration(period.ElapsedMilliseconds);
+        PeriodSessions.Text = $"{period.SessionCount:N0} saved {(period.SessionCount == 1 ? "session" : "sessions")}";
+        PeriodChart.Children.Clear();
+        PeriodChart.Visibility = showDays ? Visibility.Visible : Visibility.Collapsed;
+        if (showDays)
+        {
+            double maximum = Math.Max(1, period.Days.Max(day => day.ElapsedMilliseconds));
+            foreach (StudyDayTotal day in period.Days)
+                PeriodChart.Children.Add(DayColumn(day, maximum, data.Today));
+        }
+
+        SubjectTime.Children.Clear();
+        foreach (StudySubjectTotal subject in period.Subjects)
+        {
+            string name = SubjectName(data, subject.SubjectId);
+            string amount = $"{StudyDuration(subject.ElapsedMilliseconds)} · {ShareText(subject.Share)}";
+            var labels = new DockPanel();
+            TextBlock value = Body(amount);
+            value.Foreground = (Brush)FindResource("PanelAccent");
+            value.Margin = new Thickness(8, 2, 0, 2);
+            DockPanel.SetDock(value, Dock.Right);
+            labels.Children.Add(value);
+            labels.Children.Add(Body(name));
+            var row = new StackPanel();
+            row.Children.Add(labels);
+            var bar = StudyBar(subject.Share, 1);
+            bar.Height = 4;
+            bar.Margin = new Thickness(0, 5, 0, 2);
+            row.Children.Add(bar);
+
+            var button = new Button
+            {
+                Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 44,
+                Background = (Brush)FindResource("StreetNav"), Margin = new Thickness(0, 0, 0, 6),
+                ToolTip = $"View sessions for {name}"
+            };
+            AutomationProperties.SetName(button, $"{name}, {amount}. View sessions");
+            button.Click += (_, _) => ShowHistory(new(period.Start, period.End, MatchSubject: true, SubjectId: subject.SubjectId));
+            SubjectTime.Children.Add(button);
+        }
+        if (period.Subjects.Count == 0)
+            SubjectTime.Children.Add(Muted("No saved sessions in this period."));
+    }
+
+    private Button DayColumn(StudyDayTotal day, double maximum, DateOnly today)
+    {
+        var column = new StackPanel();
+        column.Children.Add(new TextBlock
+        {
+            Text = Text.Clock(day.ElapsedMilliseconds), FontSize = 11, TextAlignment = TextAlignment.Center
+        });
+        var bar = StudyBar(day.ElapsedMilliseconds, maximum);
+        bar.Orientation = Orientation.Vertical;
+        bar.Height = 53;
+        bar.Width = 12;
+        bar.Margin = new Thickness(0, 4, 0, 4);
+        column.Children.Add(bar);
+        column.Children.Add(new TextBlock
+        {
+            Text = DisplayDate(day.Day, "ddd"), FontSize = 12, TextAlignment = TextAlignment.Center,
+            Foreground = (Brush)FindResource(day.Day == today ? "PanelAccent" : "PanelMuted")
+        });
+
+        string label = $"{DisplayDate(day.Day, "dddd, MMMM d, yyyy")} · {StudyDuration(day.ElapsedMilliseconds)}";
+        var button = new Button
+        {
+            Content = column, Background = (Brush)FindResource("CityInset"), IsEnabled = day.Day <= today,
+            Padding = new Thickness(2, 6, 2, 6), Margin = new Thickness(0, 0, 4, 0), ToolTip = label
+        };
+        AutomationProperties.SetName(button, $"{label}. View sessions");
+        button.Click += (_, _) => ShowHistory(new(day.Day, day.Day));
+        return button;
+    }
+
+    private ProgressBar StudyBar(double value, double maximum) => new()
+    {
+        Maximum = maximum, Value = value, IsHitTestVisible = false,
+        Foreground = (Brush)FindResource("PanelAccent"), Background = (Brush)FindResource("PanelSurface")
+    };
 
     private Border TaskCard(StudyDashboard data, StudyTaskProgress row, bool showSubject)
     {
@@ -300,7 +372,7 @@ internal sealed partial class StudyBoard : UserControl
         string subject = SubjectName(data, entry.SubjectId);
         string duration = entry.TimerSummary is { } timer
             ? StudyTimerDisplay.Progress(entry.ElapsedMilliseconds, timer.TargetMinutes)
-            : Duration(entry.ElapsedMilliseconds / 60_000, entry.ElapsedMilliseconds > 0);
+            : StudyDuration(entry.ElapsedMilliseconds);
         string dateAndSource = $"{DisplayDate(entry.Day, "MMM d, yyyy")} · {source}";
         string summary = entry.TimerSummary is { } details ? StudyTimerDisplay.SummaryDetails(details) : "";
         return new(entry, $"{duration} · {subject}", task is null ? dateAndSource : $"{task.Title} · {dateAndSource}",
@@ -446,16 +518,49 @@ internal sealed partial class StudyBoard : UserControl
             EditSession(row.Entry);
     }
 
+    private void OnClearHistoryFilter(object sender, RoutedEventArgs args) => ShowHistory(null);
+
+    private void ShowHistory(StudyHistoryFilter? filter)
+    {
+        Pages.SelectedItem = HistoryTab;
+        HistoryTab.Focus();
+        if (historyFilter == filter)
+            return;
+        historyFilter = filter;
+        historyCursor = null;
+        historyRows.Clear();
+        UpdateHistoryPresentation(loading: true);
+        _ = Refresh();
+    }
+
+    private void UpdateHistoryPresentation(bool loading = false)
+    {
+        HistoryFilterBanner.Visibility = historyFilter is null ? Visibility.Collapsed : Visibility.Visible;
+        if (historyFilter is { } filter)
+        {
+            string dates = DateRange(filter.Start, filter.End);
+            HistoryFilterText.Text = filter.MatchSubject && dashboard is { } data
+                ? $"{SubjectName(data, filter.SubjectId)} · {dates}" : dates;
+        }
+        EmptyHistory.Text = loading ? "Loading sessions…" : historyFilter is not null
+            ? "No saved sessions match this filter."
+            : "Use the timer or log time from a study session you’ve already done.";
+        EmptyHistory.Visibility = historyRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SessionHistory.Visibility = historyRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MoreHistory.Visibility = historyCursor is not null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private async void OnMoreHistory(object sender, RoutedEventArgs args)
     {
         if (loadingHistory || refreshing || dashboard is not { } data || historyCursor is not { } cursor)
             return;
+        StudyHistoryFilter? filter = historyFilter;
         loadingHistory = true;
         MoreHistory.IsEnabled = false;
         try
         {
-            StudyHistoryPage page = await game.StudyHistoryAsync(cursor, HistoryPageSize);
-            if (closed || !IsVisible || !ReferenceEquals(dashboard, data))
+            StudyHistoryPage page = await game.StudyHistoryAsync(cursor, HistoryPageSize, filter);
+            if (closed || !IsVisible || !ReferenceEquals(dashboard, data) || historyFilter != filter || historyCursor != cursor)
                 return;
             if (page.Revision != data.Revision)
             {
@@ -528,7 +633,21 @@ internal sealed partial class StudyBoard : UserControl
         data.Subjects.FirstOrDefault(subject => subject.Id == id)?.Name ?? "Uncategorized";
 
     private static string DisplayDate(DateOnly day, string format) => day.ToString(format, CultureInfo.CurrentUICulture);
+
+    private static string DateRange(DateOnly start, DateOnly end) => start == end
+        ? DisplayDate(start, "dddd, MMM d, yyyy")
+        : $"{DisplayDate(start, start.Year == end.Year ? "MMM d" : "MMM d, yyyy")} – {DisplayDate(end, "MMM d, yyyy")}";
+
+    private static string ShareText(double share) => share switch
+    {
+        > 0 and < 0.001 => $"<{0.001:0.#%}",
+        > 0.999 and < 1 => $">{0.999:0.#%}",
+        _ => $"{share:0.#%}"
+    };
+
     private static string Plural(int count, string word) => count == 1 ? word : word + "s";
+
+    private static string StudyDuration(long milliseconds) => Duration(milliseconds / 60_000, milliseconds > 0);
 
     private static string Duration(long minutes, bool underMinute = false)
     {

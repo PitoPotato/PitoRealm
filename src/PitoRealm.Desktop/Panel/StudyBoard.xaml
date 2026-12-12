@@ -33,6 +33,61 @@
                 <Setter Property="TextWrapping" Value="Wrap" />
                 <Setter Property="Margin" Value="0,4,0,6" />
             </Style>
+            <Style x:Key="StudyRange" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{StaticResource PanelText}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="Margin" Value="0,0,4,4" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Range" Background="{StaticResource PanelSurface}" Padding="10,4"
+                                    BorderBrush="Transparent" BorderThickness="1">
+                                <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Range" Property="Background" Value="{StaticResource PanelHover}" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource PanelAccent}" />
+                                    <Setter TargetName="Range" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Range" Property="Background" Value="{StaticResource PanelHover}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <SolidColorBrush x:Key="StudyCalendarLevel1" Color="#655741" />
+            <SolidColorBrush x:Key="StudyCalendarLevel2" Color="#977443" />
+            <SolidColorBrush x:Key="StudyCalendarLevel3" Color="#C69C62" />
+            <Style x:Key="StudyCalendarDay" TargetType="Button">
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Margin" Value="1" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="ToolTipService.InitialShowDelay" Value="250" />
+                <Setter Property="AutomationProperties.HelpText" Value="Open study sessions for this date" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Cell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1" CornerRadius="2" />
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Cell" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Cell" Property="BorderBrush" Value="{StaticResource PanelText}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <DockPanel>
@@ -124,16 +179,47 @@
             <TabItem Header="_Progress">
                 <ScrollViewer Style="{StaticResource StudyScroll}">
                     <StackPanel Margin="8,17,8,18">
-                        <DockPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <WrapPanel DockPanel.Dock="Right">
+                                <RadioButton x:Name="TodayRange" Content="Today" Style="{StaticResource StudyRange}"
+                                             GroupName="StudyRanges" Checked="OnStudyRangeChanged" />
+                                <RadioButton Content="Last 7 days" IsChecked="True" Style="{StaticResource StudyRange}"
+                                             GroupName="StudyRanges" Checked="OnStudyRangeChanged" />
+                                <RadioButton x:Name="CalendarRange" Content="This week" Style="{StaticResource StudyRange}"
+                                             GroupName="StudyRanges" Checked="OnStudyRangeChanged" Margin="0,0,0,4" />
+                            </WrapPanel>
+                            <TextBlock Text="Study time" Style="{StaticResource StudySection}" VerticalAlignment="Center" Margin="0" />
+                        </DockPanel>
+                        <Border Style="{StaticResource StudyMetric}" Margin="0">
+                            <StackPanel>
+                                <TextBlock x:Name="PeriodDates" Style="{StaticResource Muted}" />
+                                <TextBlock x:Name="PeriodDuration" Style="{StaticResource StudyValue}" />
+                                <TextBlock x:Name="PeriodSessions" Style="{StaticResource Muted}" />
+                            </StackPanel>
+                        </Border>
+                        <UniformGrid x:Name="PeriodChart" Columns="7" Margin="0,12,0,0" />
+                        <TextBlock Text="Time by subject" Style="{StaticResource StudySection}" Margin="0,18,0,9" />
+                        <StackPanel x:Name="SubjectTime" />
+                        <Border x:Name="StudyCalendarCard" Style="{StaticResource StudyMetric}" Padding="12,10" Margin="0,16,0,0">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock x:Name="StudyCalendarDates" DockPanel.Dock="Right" Style="{StaticResource Muted}"
+                                               TextAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                    <TextBlock Text="Study calendar" Style="{StaticResource StudySection}" Margin="0" />
+                                </DockPanel>
+                                <Grid x:Name="StudyCalendarGrid" MaxWidth="930" SizeChanged="OnStudyCalendarSizeChanged"
+                                      KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained"
+                                      AutomationProperties.Name="Daily study time for the last 12 months" />
+                                <WrapPanel x:Name="StudyCalendarLegend" HorizontalAlignment="Right" Margin="0,7,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <DockPanel Margin="0,20,0,0">
                             <Button DockPanel.Dock="Right" Content="Edit weekly goal" Click="OnWeeklyGoal" MinHeight="44" Margin="8,0,0,0" />
                             <StackPanel>
-                                <TextBlock Text="This week" Style="{StaticResource StudySection}" Margin="0,0,0,4" />
+                                <TextBlock Text="Weekly goal" Style="{StaticResource StudySection}" Margin="0,0,0,4" />
                                 <TextBlock x:Name="WeekSummary" Style="{StaticResource Muted}" />
                             </StackPanel>
                         </DockPanel>
-                        <UniformGrid x:Name="WeekChart" Columns="7" Margin="0,12,0,16" />
-                        <TextBlock Text="Time by subject" Style="{StaticResource StudySection}" />
-                        <StackPanel x:Name="SubjectTime" />
                         <TextBlock Text="Streak rewards" Style="{StaticResource StudySection}" Margin="0,23,0,6" />
                         <TextBlock x:Name="StreakSummary" Style="{StaticResource Muted}" Margin="0,0,0,10" />
                         <WrapPanel x:Name="Milestones" />
@@ -146,6 +232,14 @@
                         <Button DockPanel.Dock="Right" Content="Log study time" Click="OnLogStudy" MinHeight="44" Margin="0" />
                         <TextBlock Text="Study sessions" Style="{StaticResource StudySection}" VerticalAlignment="Center" Margin="0" />
                     </DockPanel>
+                    <Border x:Name="HistoryFilterBanner" DockPanel.Dock="Top" Background="{StaticResource CityInset}"
+                            BorderBrush="{StaticResource CityEdge}" BorderThickness="1" Margin="0,0,0,8" Padding="10,6"
+                            Visibility="Collapsed">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Clear filter" Click="OnClearHistoryFilter" Margin="8,0,0,0" />
+                            <TextBlock x:Name="HistoryFilterText" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
                     <Button x:Name="MoreHistory" DockPanel.Dock="Bottom" Click="OnMoreHistory"
                             Content="Load older sessions" MinHeight="44" Margin="0,7,0,0"
                             HorizontalAlignment="Left" Visibility="Collapsed" />

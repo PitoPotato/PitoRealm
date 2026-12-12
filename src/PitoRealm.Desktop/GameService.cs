@@ -199,11 +199,11 @@ internal sealed class GameService : IDisposable
 
     public Task<StudyCategories> StudyCategoriesAsync() => Task.Run(engine.GetStudyCategories);
 
-    public Task<StudyHistoryPage> StudyHistoryAsync(StudyHistoryCursor before, int limit) =>
-        Task.Run(() => engine.GetStudyHistory(before, limit));
+    public Task<StudyHistoryPage> StudyHistoryAsync(StudyHistoryCursor before, int limit, StudyHistoryFilter? filter) =>
+        Task.Run(() => engine.GetStudyHistory(before, limit, filter));
 
-    public Task<StudyDashboard> StudyDashboardAsync(int historyLimit) =>
-        Task.Run(() => engine.GetStudyDashboard(historyLimit));
+    public Task<StudyDashboard> StudyDashboardAsync(int historyLimit, StudyHistoryFilter? historyFilter) =>
+        Task.Run(() => engine.GetStudyDashboard(historyLimit, historyFilter));
 
     private void Publish(CitySnapshot snapshot, Action<CitySnapshot>? listeners)
     {

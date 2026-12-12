@@ -28,6 +28,10 @@ public sealed record StudyTaskProgress(StudyTask Task, long Minutes, int? TodayM
     int? RemainingTodayMinutes, int? TomorrowMinutes);
 public sealed record StudyDay(DateOnly Day, long Minutes);
 public sealed record StudySubjectTime(string? SubjectId, long Minutes);
+public sealed record StudyDayTotal(DateOnly Day, long ElapsedMilliseconds);
+public sealed record StudySubjectTotal(string? SubjectId, long ElapsedMilliseconds, double Share);
+public sealed record StudyPeriod(DateOnly Start, DateOnly End, long ElapsedMilliseconds, long SessionCount,
+    IReadOnlyList<StudyDayTotal> Days, IReadOnlyList<StudySubjectTotal> Subjects);
 public sealed record StudyMilestone(int Days, string Name, Coins Reward);
 public sealed record StudyAward(int Days, DateOnly Day, Coins Reward);
 public sealed record StudyStreak(int Current, int Best, long TodayMinutes, bool QualifiedToday,
@@ -35,6 +39,7 @@ public sealed record StudyStreak(int Current, int Best, long TodayMinutes, bool 
 public sealed record StudyTimerProgress(long TodayMilliseconds, int CurrentStreak, int HighestMilestone);
 public sealed record StudyCategories(long Revision, IReadOnlyList<StudySubject> Subjects, IReadOnlyList<StudyTask> Tasks);
 public readonly record struct StudyHistoryCursor(DateOnly Day, long RowId);
+public sealed record StudyHistoryFilter(DateOnly Start, DateOnly End, bool MatchSubject = false, string? SubjectId = null);
 public sealed record StudyHistoryPage(long Revision, IReadOnlyList<StudyEntry> Entries, StudyHistoryCursor? Next);
 public sealed record StudyDashboard(long Revision, DateOnly Today, int WeeklyTargetMinutes, long WeekMinutes,
     int TasksCompletedThisWeek, IReadOnlyList<StudyDay> WeekDays, IReadOnlyList<StudySubjectTime> WeekSubjects,
@@ -42,6 +47,11 @@ public sealed record StudyDashboard(long Revision, DateOnly Today, int WeeklyTar
     IReadOnlyList<StudyEntry> History, bool HasMoreHistory)
 {
     public StudyHistoryCursor? HistoryCursor { get; init; }
+    public StudyEntry? LastSessionToday { get; init; }
+    public StudyPeriod? TodayPeriod { get; init; }
+    public StudyPeriod? LastSevenDays { get; init; }
+    public StudyPeriod? CalendarWeek { get; init; }
+    public IReadOnlyList<StudyDayTotal> YearDays { get; init; } = [];
 }
 
 public static class StudyRules
@@ -179,23 +189,38 @@ internal static class StudyTracking
         return new(profile.Revision, profile.Subjects.ToArray(), profile.Tasks.ToArray());
     }
 
-    public static StudyDashboard Dashboard(ChangeSet changes, DateTimeOffset at, int historyLimit)
+    public static StudyDashboard Dashboard(ChangeSet changes, DateTimeOffset at, int historyLimit, StudyHistoryFilter? historyFilter)
     {
         StudyProfile profile = changes.State.Study ?? throw new InvalidOperationException("Study tracking is disabled for this save.");
         DateOnly today = StudyRules.LocalDay(at);
         DateOnly monday = today.AddDays(-((int)today.DayOfWeek + 6) % 7);
-        var (weekMinutes, weekDays, weekSubjects) = StudyJournal.WeekTotals(changes, monday, today);
+        DateOnly sunday = monday.AddDays(Math.Min(6, DateOnly.MaxValue.DayNumber - monday.DayNumber));
+        DateOnly recentStart = today.AddDays(-Math.Min(6, today.DayNumber));
+        var totals = StudyJournal.ReadDailyTotals(changes, recentStart, today);
+        StudyPeriod calendarWeek = StudyJournal.Summarize(totals, monday, sunday);
         var taskTotals = StudyJournal.TaskTotals(changes, today);
         var tasks = profile.Tasks.Select(task =>
         {
             var (total, todayTime) = taskTotals.GetValueOrDefault(task.Id);
             return Plan(task, today, total, todayTime);
         }).ToArray();
-        StudyHistoryPage history = StudyJournal.History(changes, historyLimit);
-        return new(profile.Revision, today, profile.WeeklyTargetMinutes, weekMinutes,
+        StudyHistoryPage history = StudyJournal.History(changes, historyLimit, filter: historyFilter);
+        StudyEntry? lastSessionToday = historyFilter is null
+            ? history.Entries.FirstOrDefault(entry => entry.Day == today)
+            : StudyJournal.History(changes, 1, filter: new(today, today)).Entries.FirstOrDefault();
+        return new(profile.Revision, today, profile.WeeklyTargetMinutes, calendarWeek.ElapsedMilliseconds / Minute,
             profile.Tasks.Count(task => task.CompletedOn >= monday && task.CompletedOn <= today),
-            weekDays, weekSubjects, profile.Subjects.ToArray(), tasks, Streak(changes, profile, today),
-            history.Entries, history.Next is not null) { HistoryCursor = history.Next };
+            calendarWeek.Days.Select(day => new StudyDay(day.Day, day.ElapsedMilliseconds / Minute)).ToArray(),
+            calendarWeek.Subjects.Select(subject => new StudySubjectTime(subject.SubjectId, subject.ElapsedMilliseconds / Minute)).ToArray(),
+            profile.Subjects.ToArray(), tasks, Streak(changes, profile, today), history.Entries, history.Next is not null)
+        {
+            HistoryCursor = history.Next,
+            LastSessionToday = lastSessionToday,
+            TodayPeriod = StudyJournal.Summarize(totals, today, today),
+            LastSevenDays = StudyJournal.Summarize(totals, recentStart, today),
+            CalendarWeek = calendarWeek,
+            YearDays = StudyJournal.CalendarDays(changes, today)
+        };
     }
 
     private static CommandResult SaveSubject(StudyProfile profile, SaveStudySubject command)
