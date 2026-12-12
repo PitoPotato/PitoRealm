@@ -41,6 +41,7 @@ internal static class Native
     public const uint PM_NOREMOVE = 0;
     public static readonly IntPtr HwndBottom = new(1);
 
+    public const uint LWA_COLORKEY = 0x00000001;
     public const uint LWA_ALPHA = 0x00000002;
     public const uint ULW_ALPHA = 0x00000002;
     public const byte AC_SRC_ALPHA = 0x01;
@@ -162,6 +163,17 @@ internal static class Native
 
     [DllImport("user32.dll")]
     public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, in int value, int size);
+
+    public static void PreferSquareCorners(IntPtr hwnd)
+    {
+        const int windowCornerPreference = 33;
+        const int doNotRound = 1;
+        // Older Windows versions can ignore this hint and keep their native frame.
+        _ = DwmSetWindowAttribute(hwnd, windowCornerPreference, doNotRound, sizeof(int));
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct BITMAPINFOHEADER

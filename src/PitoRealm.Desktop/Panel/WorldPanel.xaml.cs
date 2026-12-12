@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using PitoRealm.Core;
 using PitoRealm.Desktop.Scene;
@@ -12,7 +11,6 @@ namespace PitoRealm.Desktop.Panel;
 internal sealed partial class WorldPanel : UserControl
 {
     private readonly GameService game;
-    private readonly Action hide;
     private readonly bool allowDrills;
     private CitySnapshot? snapshot;
     private long historyVersion = -1;
@@ -20,10 +18,9 @@ internal sealed partial class WorldPanel : UserControl
     private bool loadingHistory;
     private Era? residentCatalogueEra;
 
-    public WorldPanel(GameService game, string title, bool allowDrills, Action hide)
+    public WorldPanel(GameService game, string title, bool allowDrills)
     {
         this.game = game;
-        this.hide = hide;
         this.allowDrills = allowDrills;
         InitializeComponent();
         TitleText.Text = title == "PitoRealm" ? "City management" : title;
@@ -388,18 +385,6 @@ internal sealed partial class WorldPanel : UserControl
             StreetSelectionChanged?.Invoke(new(building?.Lot ?? plot, building?.Lots ?? 1));
     }
 
-    protected override void OnPreviewKeyDown(KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape)
-        {
-            if (!CancelPlotAction())
-                hide();
-            e.Handled = true;
-            return;
-        }
-        base.OnPreviewKeyDown(e);
-    }
-
     private async Task<bool> Run(GameCommand command, string success)
     {
         if (busy)
@@ -460,7 +445,6 @@ internal sealed partial class WorldPanel : UserControl
         }
     }
 
-    private void OnHide(object sender, RoutedEventArgs e) => hide();
     private void OnWalletShortcut(object sender, RoutedEventArgs e) => OpenWallet();
     private void OnPopulationShortcut(object sender, RoutedEventArgs e) => ResidentsTab.IsSelected = true;
     internal void OpenWallet() => WalletTab.IsSelected = true;

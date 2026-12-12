@@ -582,7 +582,7 @@ internal sealed partial class WorldPanel
         removalCandidate = null;
     }
 
-    private bool CancelPlotAction()
+    internal bool CancelPlotAction()
     {
         if (!StreetTab.IsSelected || placement is null && !choosingUpgrade && removalCandidate is null)
             return false;

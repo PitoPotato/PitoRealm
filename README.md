@@ -6,7 +6,7 @@ PitoRealm là ứng dụng học tập và xây thành phố pixel cho Windows. 
 
 ## Cài đặt
 
-1. Tải `PitoRealm-v1.3.0-win-x64.zip` từ [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
+1. Tải `PitoRealm-v1.3.1-win-x64.zip` từ [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
 2. Giải nén toàn bộ ZIP vào một thư mục cố định rồi mở `PitoRealm.Desktop.exe`. Bản Windows x64 đã kèm .NET Runtime.
 3. Bấm **MINI** trên dải phố để mở đồng hồ thu gọn. Menu chuột phải của biểu tượng PitoRealm trong khay hệ thống cũng có **Mini study timer** và **Open study dashboard**.
 
@@ -41,7 +41,7 @@ Trên máy đã cài SDK cục bộ để phát triển PitoRealm, có thể tha
 
 ## Ứng dụng Desktop
 
-`src/PitoRealm.Desktop` là ứng dụng WPF cho Windows 10 và 11. Giao diện mặc định dùng tiếng Anh. Bấm **City** hoặc một ô đất trên dải để mở bảng thành phố. Dùng **Esc** hoặc nút **×** để đóng bảng. Nút **SET** trên dải và mục **Settings** trong khay hệ thống mở cài đặt hiển thị và bộ đếm học. Lựa chọn hiển thị được lưu trong `desktop.json` cạnh tệp lưu.
+`src/PitoRealm.Desktop` là ứng dụng WPF cho Windows 10 và 11. Giao diện mặc định dùng tiếng Anh. Bấm **City**, **Study** hoặc một ô đất trên dải để mở cửa sổ PitoRealm. Thanh bên cho phép chuyển giữa **City** và **Study**. Dùng **Esc** hoặc nút **×** để ẩn cửa sổ. Nút **SET** trên dải và mục **Settings** trong khay hệ thống mở cài đặt hiển thị và bộ đếm học. Lựa chọn hiển thị được lưu trong `desktop.json` cạnh tệp lưu.
 
 ```powershell
 dotnet run --project src/PitoRealm.Desktop
@@ -75,18 +75,18 @@ Hiển thị dải phố
 
 - Dải phố nằm sát taskbar và phủ từ mép trái đến mép phải của màn hình đã chọn. Công trình nằm trên một tuyến đất chung. Các ô được mua theo thứ tự từ trái sang phải.
 - Dải phố thuộc lớp desktop của Explorer, ngay trên wallpaper và dưới icon, widget desktop và các cửa sổ ứng dụng. Dải phố hiện ở phần desktop được lộ.
-- Bấm trực tiếp ô đất trên dải sát taskbar để mở khay theo ngữ cảnh. Ô trống mở danh mục mẫu. Chọn một mẫu để xem công trình, giá và toàn bộ phần đất dự kiến ngay trên dải. Chọn ô có nhà để xem hư hại, sửa, dời hoặc nâng cấp. Có thể dùng dãy nút ô đất trong khay bằng chuột hoặc bàn phím. Nâng cấp dùng mẫu cùng loại thuộc kỷ nguyên mới hơn đã mở, tính giá của mẫu mới và giữ mức hư hại hiện tại.
+- Bấm trực tiếp ô đất trên dải sát taskbar để mở ô đó trong phần **City**. Ô trống mở danh mục mẫu. Chọn một mẫu để xem công trình, giá và toàn bộ phần đất dự kiến ngay trên dải. Chọn ô có nhà để xem hư hại, sửa, dời hoặc nâng cấp. Có thể dùng dãy nút ô đất trong cửa sổ bằng chuột hoặc bàn phím. Nâng cấp dùng mẫu cùng loại thuộc kỷ nguyên mới hơn đã mở, tính giá của mẫu mới và giữ mức hư hại hiện tại.
 - Mở **Residents** để chọn loại cư dân và tuyển riêng bằng xu đồng. Mỗi kỷ nguyên mở hai loại với giá 1 hoặc 2 đồng. Cư dân đã tuyển giữ trang phục của kỷ nguyên họ xuất thân. Mỗi công trình còn đứng tăng ít nhất một chỗ, nhà ở tăng theo loại nhà. Chỉ số **POP** trên dải theo dạng dân hiện có/sức chứa. Nếu sức chứa giảm sau khi dỡ nhà hoặc công trình sập, thành phố giữ dân hiện tại và chỉ tuyển thêm khi có chỗ trống.
 - Góc phải của dải hiện số xu đồng, bạc và vàng. Bấm số xu để mở **Wallet**, **City** để mở hoặc thu bảng thành phố và **Study** để mở bảng Học tập.
-- Bảng thành phố có kích thước tối đa 880 × 336 DIP và nằm ngay trên dải phố. Nội dung danh mục và nâng cấp cuộn trong bảng. Bảng nhận tiêu điểm khi mở và tự ẩn khi chuyển sang cửa sổ khác.
+- Cửa sổ PitoRealm có thể di chuyển và thay đổi kích thước. Chọn **City** hoặc **Study** ở thanh bên để chuyển phần đang xem.
 - Trong **Settings**, chọn **Display 1**, **Display 2** hoặc màn hình khác có kết nối. Khi màn hình đã chọn bị ngắt kết nối, thành phố hiện trên màn hình chính.
 - Bấm **Start study** để mở tab **Timer** trong bảng Học tập. Chọn **Subject** và **Task / goal** để gắn phiên vào môn và mục tiêu. Có thể chọn riêng môn hoặc học tự do. Bấm **Study** trên một đầu việc sẽ chọn sẵn cả hai. Timer có mốc 30/60/180 phút, thời lượng tùy chỉnh từ 1 đến 720 phút, chế độ bấm giờ tự do và **Focus guard**.
-- Mở đồng hồ nhỏ bằng nút **MINI** trên dải phố, nút **Mini** trong Study hoặc mục **Mini study timer** ở khay hệ thống. Mini hiển thị thời gian đã học so với mục tiêu và đếm tới lượt nghỉ tiếp theo. Nút **⋯** mở tùy chọn của đồng hồ, còn nút **↗** mở tab **Timer** trong Study. Kéo ngọn lửa hoặc mặt đồng hồ để di chuyển.
+- Mở đồng hồ nhỏ bằng nút **MINI** trên dải phố, nút **Mini** trong Study hoặc mục **Mini study timer** ở khay hệ thống. Mini hiển thị một đồng hồ chính. Thông báo nghỉ tự động xuất hiện trong 5 phút cuối và cập nhật theo phút. Nút **⋯** mở tùy chọn của đồng hồ, còn nút **↗** mở tab **Timer** trong Study. Kéo ngọn lửa hoặc mặt đồng hồ để di chuyển.
 - Trong **Settings → Study timer**, mặc định cứ 45 phút học thì nghỉ 15 phút. Với **Automatic breaks**, nút **Skip break** bỏ lượt nghỉ hiện tại và học tiếp. Với **Accumulate break time**, dùng **Take break** khi có phút nghỉ và **Resume study** để giữ lại phần chưa dùng. Bật **Wait for me to resume when a break ends** để đồng hồ chờ bạn bấm học tiếp sau khi hết giờ nghỉ. Phút nghỉ đã tích lũy được giữ qua các phiên và lần mở app. Thời gian nghỉ dừng bộ đếm học và không được tính thưởng.
 - Dùng **Save & end** ở Mini hoặc Study để lưu số phút đã học và nhận xu theo mốc thực tế, kể cả khi chưa đạt mục tiêu đếm ngược. **Discard session** bỏ phiên. Tóm tắt trong **Timer** và **History** ghi giờ học, giờ nghỉ đã dùng, số dư nghỉ lúc kết thúc và xu của timer.
 - Trong **Plan**, tạo môn và đầu việc. Thêm số phút mục tiêu cùng hạn chót để thấy số phút cần học hôm nay và dự kiến mỗi ngày từ ngày mai. Thời lượng học vượt kế hoạch hôm nay giảm số phút cần chia cho những ngày còn lại. **Progress** tổng kết từ thứ Hai đến Chủ nhật với mục tiêu mặc định 150 phút, có thể chỉnh.
 - **History** hiển thị các phiên đồng hồ đã hoàn tất và các buổi nhập tay. Có thể gắn lại môn, việc và ghi chú cho cả phiên cũ của thành phố chính. Một ngày streak cần 60 phút từ các phiên mới hoặc thời gian nhập trong ngày theo giờ địa phương. Nhập bù cập nhật thống kê. Phần thưởng tự cộng vào ví một lần ở mỗi mốc 1, 2, 3, 5, 7, 10, 14, 21, 30, 45, 60 và 90 ngày. Huy chương MINI hiển thị số ngày liên tiếp hiện tại. Màu viền và huy chương theo mốc cao nhất đã mở. Từ mốc 14 ngày, viền dày hơn.
-- Tinh linh đổi màu theo tổng thời gian học trong ngày, gồm thời gian nhập tay và phần đã chạy của phiên hiện tại. Qua 0 giờ địa phương, thời gian tích lũy tính lại từ đầu. Các mốc 0, 45, 90, 180, 270 và 360 phút lần lượt có màu vàng, đỏ, tím, lam, xanh lá và trắng. Khi nghỉ, tinh linh dùng biến thể xám của ngọn lửa vàng. Tất cả dùng sprite cỡ số 2 (32×32 pixel) của Devkidd, có thêm khuôn mặt trong PitoRealm. [Pixel Art Fire Asset Pack 2](https://devkidd.itch.io/pixel-fire-asset-pack-2)
+- Tinh linh đổi màu ngay khi tổng thời gian học trong ngày chạm mốc, gồm thời gian đã lưu và phần đã học của phiên đang chạy. Qua 0 giờ địa phương, thời gian tích lũy tính lại từ đầu. Các mốc 0, 30, 60, 180, 270 và 360 phút lần lượt có màu vàng, đỏ, tím, lam, xanh lá và trắng. Khi nghỉ, tinh linh dùng biến thể xám của ngọn lửa vàng. Tất cả dùng sprite cỡ số 2 (32×32 pixel) của Devkidd, có thêm khuôn mặt trong PitoRealm. [Pixel Art Fire Asset Pack 2](https://devkidd.itch.io/pixel-fire-asset-pack-2)
 - Phiên tùy chỉnh phải chạy đủ thời lượng. Phiên tự do tính các khối hoàn tất từ lớn xuống nhỏ, mỗi 180 phút được 1 vàng, 60 phút được 1 bạc và 30 phút được 1 đồng. Phút dư dưới 30 không đổi thành xu. **Hỗ trợ tập trung** có thể tạm dừng tích thời gian khi ứng dụng trong danh sách đang ở phía trước. Nhận diện theo tên tiến trình trên máy; nếu chọn trình duyệt thì áp dụng cho cả trình duyệt, kể cả trang học.
 - Trong **Ví → Đổi xu**, chọn vàng sang bạc hoặc bạc sang đồng. Bảng hiện số xu nhận và số dư dự kiến trước khi xác nhận. Nút **Dùng tối đa** điền lượng xu có thể đổi.
 - Mỗi lần mở một thành phố trên desktop. Mở lần hai với cùng tệp sẽ bật bảng của bản đang chạy. Tại khay hệ thống, dùng **Đổi thành phố** để chọn bản. Đóng bảng chỉ ẩn bảng, timer và thành phố vẫn chạy.

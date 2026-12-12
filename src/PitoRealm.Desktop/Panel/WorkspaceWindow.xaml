@@ -1,0 +1,78 @@
+<Window x:Class="PitoRealm.Desktop.Panel.WorkspaceWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:panel="clr-namespace:PitoRealm.Desktop.Panel"
+        Width="1080" Height="700" MinWidth="730" MinHeight="460"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        Background="{DynamicResource PanelBackground}" Foreground="{DynamicResource PanelText}"
+        FontFamily="{DynamicResource PanelFont}" FontSize="14">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="StreetTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="WorkspaceTab" TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabItem">
+                            <Grid>
+                                <Border x:Name="Tab" Background="Transparent" Padding="12,0"
+                                        BorderThickness="2,0,0,0" BorderBrush="Transparent" MinHeight="44">
+                                    <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                                </Border>
+                                <Border x:Name="FocusOutline" Margin="4" BorderThickness="1"
+                                        BorderBrush="{StaticResource PanelAccent}" Visibility="Collapsed" IsHitTestVisible="False" />
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Tab" Property="Background" Value="{StaticResource PanelHover}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource PanelAccent}" />
+                                    <Setter TargetName="Tab" Property="Background" Value="{StaticResource PanelSurface}" />
+                                    <Setter TargetName="Tab" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="FocusOutline" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid>
+        <TabControl x:Name="WorkspaceTabs" SelectedIndex="0" TabStripPlacement="Left" AutomationProperties.Name="PitoRealm sections">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="122" Padding="8,10" Background="{StaticResource CityInset}"
+                                BorderBrush="{StaticResource CityEdge}" BorderThickness="0,0,1,0">
+                            <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+                        </Border>
+                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+                    </DockPanel>
+                </ControlTemplate>
+            </TabControl.Template>
+            <TabItem x:Name="CityPage" Style="{StaticResource WorkspaceTab}" AutomationProperties.Name="City">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <panel:CityGlyph FontFamily="Segoe MDL2 Assets" Text="&#xE913;" Margin="0,0,9,0" VerticalAlignment="Center" />
+                        <TextBlock Text="City" VerticalAlignment="Center" />
+                    </StackPanel>
+                </TabItem.Header>
+            </TabItem>
+            <TabItem x:Name="StudyPage" Style="{StaticResource WorkspaceTab}" AutomationProperties.Name="Study">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <panel:CityGlyph FontFamily="Segoe MDL2 Assets" Text="&#xE823;" Margin="0,0,9,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Study" VerticalAlignment="Center" />
+                    </StackPanel>
+                </TabItem.Header>
+            </TabItem>
+        </TabControl>
+        <ContentControl x:Name="SettingsContent" Visibility="Collapsed" HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch" IsTabStop="False" />
+    </Grid>
+</Window>
