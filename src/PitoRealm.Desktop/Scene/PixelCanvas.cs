@@ -147,6 +147,15 @@ internal static class Rgba
     public static uint Fade(uint color, double factor) =>
         ((uint)Math.Round((color >> 24) * factor) << 24) | (color & 0x00FFFFFF);
 
+    public static uint Premultiply(uint color)
+    {
+        uint alpha = color >> 24;
+        if (alpha is 0 or 255)
+            return alpha == 0 ? 0 : color;
+        uint Channel(int shift) => (((color >> shift) & 0xFF) * alpha + 127) / 255;
+        return (alpha << 24) | (Channel(16) << 16) | (Channel(8) << 8) | Channel(0);
+    }
+
     public static uint Over(uint foreground, uint background)
     {
         uint alpha = foreground >> 24;

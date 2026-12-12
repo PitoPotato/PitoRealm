@@ -63,7 +63,10 @@ public readonly record struct ScheduledCitySnapshot(CitySnapshot City, TimeSpan 
             world = world with
             {
                 ObservedAt = world.ObservedAt + since,
-                Event = world.Event is { } episode ? episode with { ObservedAt = episode.ObservedAt + since } : null
+                Event = world.Event is { } episode ? episode with { ObservedAt = episode.ObservedAt + since } : null,
+                PowerGrid = world.PowerGrid is { } grid
+                    ? grid with { StoredUnits = Math.Max(0, grid.StoredUnits - since.Ticks * (decimal)grid.DrawPerHour / TimeSpan.TicksPerHour) }
+                    : null
             };
         }
 

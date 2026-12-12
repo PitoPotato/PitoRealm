@@ -177,7 +177,7 @@ internal static class Simulation
         GameState state = changes.State;
         if (state.World is not null)
         {
-            if (state.AutoTopUp && WorldCity.City(state).ReserveAt(at) <= Rules.LowReserve.Ticks)
+            if (state.AutoTopUp)
                 WorldCity.AddPack(changes, at, automatic: true);
             return;
         }

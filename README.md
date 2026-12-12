@@ -61,7 +61,7 @@ dotnet run --project src/PitoRealm.Desktop -- --preview 'C:\path\preview.png'
 | `--seed <giá-trị>` | Seed khi tạo thành phố mới |
 | `--background` | Khởi động với dải phố và icon khay. Chọn trực tiếp một ô đất hoặc bấm **City** để mở bảng |
 | `--mini-timer` | Mở Mini Timer khi khởi động |
-| `--preview <ảnh.png>` | Xuất ảnh mọi công trình ở các trạng thái và một dải phố mẫu trên nền sáng và tối, rồi thoát. Không đụng tệp lưu |
+| `--preview <ảnh.png>` | Xuất ảnh mọi công trình ở các trạng thái, phông nền từng kỷ nguyên và các dải phố mẫu trên nền sáng và tối, rồi thoát. Không đụng tệp lưu |
 
 Dùng **Switch city** trong menu chuột phải của icon khay hệ thống để chuyển giữa các thành phố. Mỗi thành phố ghi tiến độ vào tệp lưu riêng.
 
@@ -105,8 +105,8 @@ Dân đi dạo, dừng nghỉ, chạy và gặp nhau trên phố. Trong biến c
 | Đồ đá | 14 | 2 nhà đá, xưởng đẽo đá, bãi voi ma mút | 4 đồng + 1 bạc |
 | Đồ đồng | 21 | 2 nhà gạch đất, lò đúc đồng, cổng thành đồng | 5 đồng + 2 bạc |
 | Trung cổ | 30 | 2 nhà khung gỗ, cối xay nước, thành lũy | 6 đồng + 3 bạc |
-| Công nghiệp | 42 | 2 dãy nhà công nhân, nhà máy điện, doanh trại bộ binh, hầm trú ẩn | 8 đồng + 4 bạc + 1 vàng |
-| Hiện đại | 58 | 2 cao ốc dân cư, trạm điện, bộ chỉ huy, trạm sơ tán | 10 đồng + 5 bạc + 2 vàng |
+| Công nghiệp | 42 | 2 dãy nhà công nhân, nhà máy điện than, doanh trại bộ binh, hầm trú ẩn | 8 đồng + 4 bạc + 1 vàng |
+| Hiện đại | 58 | 2 cao ốc dân cư, nhà máy điện dầu khí, bộ chỉ huy, trạm sơ tán | 10 đồng + 5 bạc + 2 vàng |
 | Tương lai | 72 | Kỷ nguyên cuối | — |
 
 | Biến cố | Báo trước | Từ lúc bắt đầu đến khi có thể phá hoại | Cách ít nhất giữa hai lần hư hại trên cùng công trình | Kéo dài tối đa |
@@ -118,7 +118,9 @@ Dân đi dạo, dừng nghỉ, chạy và gặp nhau trên phố. Trong biến c
 
 Mọi mốc ở bảng tính theo giờ thực. Đột kích nhẹ, vừa và nặng có thể đánh hỏng tối đa 2, 4 và 8 công trình. Người chơi vẫn học để lấy xu, xây, sửa nhà, nạp điện và mua tiếp tế trong biến cố. Chốt mới và tiếp tế được tính vào lượt mô phỏng tiếp theo, mỗi lượt cách 10 phút. Một công trình đi qua năm mức **Nguyên vẹn → Hư → Hư nặng → Sắp sập → Phế tích** và được sửa từng mức. Công trình bị tấn công liên tục có thể sập sớm nhất sau 4 giờ kể từ khi đột kích bắt đầu. Khi còn điện, cửa sổ hắt quầng sáng ra xung quanh.
 
-Dân chạy vào nhà hoặc nơi trú ẩn khi có đột kích. Sau 45 phút mất điện, thành phố cảnh báo bạo động. Từ mốc 90 phút, một số cư dân đang đi trên phố tiến tới các căn nhà. Thiệt hại đầu tiên có thể xuất hiện sau 2 giờ mất điện, và nhà có thể sập sớm nhất ở mốc 4 giờ. Một gói điện 72 giờ giá 3 xu đồng, kiếm được qua ba phiên học 30 phút. Khôi phục dịch vụ dừng hoặc ngăn bạo động. Khi tải biến cố đang diễn ra từ bản cũ, game cấp lại thời gian cảnh báo và giữ thiệt hại đã có.
+Dân chạy vào nhà hoặc nơi trú ẩn khi có đột kích. Sau 45 phút mất điện, thành phố cảnh báo bạo động. Từ mốc 90 phút, một số cư dân đang đi trên phố tiến tới các căn nhà. Thiệt hại đầu tiên có thể xuất hiện sau 2 giờ mất điện, và nhà có thể sập sớm nhất ở mốc 4 giờ. Khôi phục dịch vụ dừng hoặc ngăn bạo động. Khi tải biến cố đang diễn ra từ bản cũ, game cấp lại thời gian cảnh báo và giữ thiệt hại đã có.
+
+Trước Công nghiệp, 3 xu đồng mua một gói tiếp tế 72 giờ. Từ Công nghiệp, số tiền đó mua 1.440 đơn vị điện (EU) vào kho có sức chứa 5.760 EU. Mỗi loại công trình có mức tiêu thụ riêng. Nhà máy điện than, dầu khí và hạt nhân phát lần lượt 56, 96 và 168 EU/giờ khi nguyên vẹn. Điện tại chỗ có thể đáp ứng 40 EU/giờ đầu tiên và tối đa 75% phần nhu cầu vượt mốc đó. Kho điện chi trả phần còn thiếu. Tab **Services** hiển thị điện dự trữ, nhu cầu, mức phát tại chỗ, tốc độ rút điện từ kho và thời gian còn lại. Điện dư của nhà máy không được tích vào kho. Save cũ chuyển giờ dự trữ còn lại thành EU theo nhu cầu rút điện lúc chuyển.
 
 Khi mở một save bốn khu, game sao lưu tệp gốc với đuôi `.classic` rồi nhập công trình, ví, nhật ký và quyền mẫu vào bản đồ chung. Đất dưới công trình nhập được ghi nhận là đã sở hữu. Save trống bắt đầu ở Nguyên thủy. Thành phố cũ đã xây được nhập vào Công nghiệp hoặc Hiện đại theo công trình hiện có. Hai demo cũ vẫn nằm trong các thư mục `demo` và `demo-large`.
 

@@ -109,12 +109,39 @@ internal sealed partial class WorldPanel : UserControl
 
     private void UpdateServices(CitySnapshot city, WorldView world, DistrictView district, CitySnapshot? previous)
     {
-        string service = world.Era >= Era.Industrial ? "Power" : "Supplies";
+        PowerGridView? grid = world.PowerGrid;
+        string service = grid is not null ? "Electricity" : "Supplies";
         UtilityLine.Text = district.HasPower ? service : $"{service} interrupted";
-        ReserveLabel.Text = $"Reserve · {Text.Duration(district.ReserveMilliseconds)} left";
-        SetMeter(ReserveMeter, district.ReserveMilliseconds, Rules.MaximumReserve.TotalMilliseconds, district.LowReserve || !district.HasPower);
-        UtilityDetails.Text = $"Demand · {district.ReservedLoad} / {district.OperatingCapacity}";
-        SetMeter(DemandMeter, district.ReservedLoad, district.OperatingCapacity, district.ReservedLoad > district.OperatingCapacity);
+        bool showPower = grid is not null;
+        RuntimeLabel.Visibility = GenerationLimit.Visibility = showPower ? Visibility.Visible : Visibility.Collapsed;
+        bool packFits;
+        if (grid is not null)
+        {
+            ReserveLabel.Text = $"Stored · {grid.StoredUnits:N1} / {WorldRules.EnergyStorageUnits:N0} EU";
+            RuntimeLabel.Text = !district.HasPower ? "Power reserve depleted" : grid.DrawPerHour > 0
+                ? $"Time remaining · {Duration(TimeSpan.FromMilliseconds(district.ReserveMilliseconds))}"
+                : grid.DemandPerHour > 0 ? "Fully powered by local plants" : "No electricity demand";
+            SetMeter(ReserveMeter, (double)grid.StoredUnits, WorldRules.EnergyStorageUnits, district.LowReserve || !district.HasPower);
+            UtilityDetails.Text = $"Demand · {grid.DemandPerHour:N0} EU/h\n" +
+                $"Local supply · {grid.LocalSupplyPerHour:N0} / {grid.AvailableGenerationPerHour:N0} EU/h available\n" +
+                $"Reserve draw · {grid.DrawPerHour:N0} EU/h";
+            SetMeter(DemandMeter, grid.LocalSupplyPerHour, grid.DemandPerHour);
+            GenerationLimit.Text = $"Local plants can cover the first {WorldRules.LocalBaseLoadPerHour} EU/h and up to " +
+                $"{WorldRules.LocalAdditionalLoadPercent}% of additional demand.";
+            PowerPurchaseLabel.Text = $"Buy {WorldRules.EnergyPackUnits:N0} EU · {Text.Price(WorldRules.UtilityPackPrice)}";
+            AutoTopUpLabel.Text = "Buy one power pack after studying when 24 hours or less remain";
+            packFits = grid.StoredUnits <= WorldRules.EnergyStorageUnits - WorldRules.EnergyPackUnits;
+        }
+        else
+        {
+            ReserveLabel.Text = $"Reserve · {Text.Duration(district.ReserveMilliseconds)} left";
+            SetMeter(ReserveMeter, district.ReserveMilliseconds, Rules.MaximumReserve.TotalMilliseconds, district.LowReserve || !district.HasPower);
+            UtilityDetails.Text = $"Demand · {district.ReservedLoad} / {district.OperatingCapacity}";
+            SetMeter(DemandMeter, district.ReservedLoad, district.OperatingCapacity, district.ReservedLoad > district.OperatingCapacity);
+            PowerPurchaseLabel.Text = $"Buy 72 hours of supplies · {Text.Price(WorldRules.UtilityPackPrice)}";
+            AutoTopUpLabel.Text = "Refill supplies after studying when 24 hours or less remain";
+            packFits = district.ReserveMilliseconds <= Rules.Pack.TotalMilliseconds;
+        }
         UnrestNotice.Text = world.UnrestAt is { } unrest && world.Event is null ? $"Unrest may begin at {Text.When(unrest)}." : "";
         UnrestNotice.Visibility = UnrestNotice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (previous?.World is not { } oldWorld || previous.Districts[0].PolicePoints != district.PolicePoints ||
@@ -129,9 +156,8 @@ internal sealed partial class WorldPanel : UserControl
         }
         SupplyLabel.Text = $"Supply crates · {district.Supplies} / {WorldRules.MaximumSupplies}";
         SetMeter(SupplyMeter, district.Supplies, WorldRules.MaximumSupplies);
-        PowerButton.Content = $"Refill 72 hours · {Text.Price(WorldRules.UtilityPackPrice)}";
         PowerButton.IsEnabled = !IsDrill && (world.ResidentCapacity > 0 || world.Population > 0) &&
-            district.ReserveMilliseconds <= Rules.Pack.TotalMilliseconds && city.Wallet.Covers(WorldRules.UtilityPackPrice);
+            packFits && city.Wallet.Covers(WorldRules.UtilityPackPrice);
         DefenseKit kit = WorldRules.Kit(world.Era);
         SupplyButton.Content = $"{kit.Name} · {Text.Price(kit.Price)}";
         SupplyButton.IsEnabled = !IsDrill && district.Supplies < WorldRules.MaximumSupplies && city.Wallet.Covers(kit.Price);
@@ -395,6 +421,7 @@ internal sealed partial class WorldPanel : UserControl
                 "drill_controls_unavailable" => "Time controls are available only in Test mode.",
                 "drill_active" => "End the drill before changing the city.",
                 "drill_unavailable" => "This drill needs a populated demo city.",
+                "reserve_limit" when snapshot?.World?.PowerGrid is not null => "There is not enough room in the electricity reserve for another pack.",
                 _ => Text.Error(result.Code)
             });
             return result.Success;
@@ -458,7 +485,8 @@ internal sealed partial class WorldPanel : UserControl
     }
 
     private async void OnAdvance(object sender, RoutedEventArgs e) => await Run(new AdvanceEra(), "Unlocked the next era.");
-    private async void OnPower(object sender, RoutedEventArgs e) => await Run(new BuyUtilityPack(1), "Refilled 72 hours.");
+    private async void OnPower(object sender, RoutedEventArgs e) => await Run(new BuyUtilityPack(1),
+        snapshot?.World?.PowerGrid is not null ? $"Added {WorldRules.EnergyPackUnits:N0} EU." : "Added 72 hours of supplies.");
     private async void OnSupply(object sender, RoutedEventArgs e) => await Run(new BuySupplies(1), "Added one supply crate.");
     private async void OnVehicle(object sender, RoutedEventArgs e) => await Run(new RepairVehicle(), "Repaired one vehicle.");
     private async void OnTestEvent(object sender, RoutedEventArgs e)

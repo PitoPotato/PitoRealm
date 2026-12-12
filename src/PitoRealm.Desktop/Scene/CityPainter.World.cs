@@ -15,16 +15,6 @@ internal sealed partial class CityPainter
     private PixelCanvas? placementArt;
     private bool worldHasMotion;
     private TimeSpan worldFrameAt;
-    private static readonly (uint Sky, uint Hills)[] EraColors =
-    [
-        (0xFF343044, 0xFF5E4B54),
-        (0xFF263B48, 0xFF405553),
-        (0xFF303648, 0xFF605253),
-        (0xFF243A45, 0xFF465B52),
-        (0xFF303946, 0xFF4D525C),
-        (0xFF1F3242, 0xFF354A59),
-        (0xFF1A2741, 0xFF344267)
-    ];
 
     internal const int PlotPickingHeight = WorldGround + 4;
 
@@ -153,7 +143,10 @@ internal sealed partial class CityPainter
         canvas.Fill(0, WorldStatusTop, canvas.Width, Height - WorldStatusTop, StatusBackground);
         canvas.Fill(0, WorldStatusTop, canvas.Width, 1, alert ? WarningInk : StatusBorder);
         Shape(canvas, 7, 35, Bolt, district.HasPower ? PowerInk : WarningInk);
-        canvas.Text(15, 35, district.HasPower ? PowerRemaining(district.ReserveMilliseconds) : "OFF", district.HasPower ? Ink : WarningInk);
+        string status = !district.HasPower ? "OFF" : world.PowerGrid is { DrawPerHour: 0 } grid
+            ? grid.DemandPerHour > 0 ? "LOCAL" : "IDLE"
+            : PowerRemaining(district.ReserveMilliseconds);
+        canvas.Text(15, 35, status, district.HasPower ? Ink : WarningInk);
         canvas.Text(49, 35, $"PD {district.PolicePoints}", PoliceInk);
         canvas.Text(77, 35, $"MIL {district.ArmyPoints}", ArmyInk);
         if (world.Event is { } episode)
@@ -162,20 +155,6 @@ internal sealed partial class CityPainter
             long remaining = Math.Max(0, (long)(deadline - episode.ObservedAt).TotalMilliseconds);
             string time = remaining < 60_000 ? Clock(remaining) : PowerRemaining(remaining);
             canvas.Text(114, 35, $"! {time}", WarningInk);
-        }
-    }
-
-    internal static void PaintWorldLandscape(PixelCanvas target, Era era, int ground)
-    {
-        var (sky, hills) = EraColors[(int)era];
-        target.Fill(0, 0, target.Width, target.Height, sky);
-        for (int x = 0; x < target.Width; x += 116)
-        {
-            target.Fill(x, ground - 8, 116, 10, hills);
-            target.Fill(x + 11, ground - 14, 26, 8, hills);
-            target.Fill(x + 63, ground - 11, 35, 7, hills);
-            if (era >= Era.Modern)
-                target.Set(x + 77, ground - 23, 0xFF9EBED6);
         }
     }
 
@@ -305,7 +284,7 @@ internal sealed partial class CityPainter
             {
                 var (x, right) = Cruise(18, 139);
                 PaintVehicle(Helicopter, x, 3, right, inSky: true, (int)(elapsed.TotalMilliseconds / 160) % 2 == 0,
-                    EraColors[(int)world.Era].Sky);
+                    translucentSky: true);
             }
         }
 

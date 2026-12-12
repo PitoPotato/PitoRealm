@@ -450,6 +450,8 @@ internal sealed partial class WorldPanel
             : IconText("\uE716", Text.Quantity(WorldRules.ResidentSlots(item), "resident slot"));
         benefit.Margin = new Thickness(0, 6, 0, 0);
         content.Children.Add(benefit);
+        if (EnergyEffect(item) is { } energy)
+            content.Children.Add(Label(energy, size: 11));
         if (era is { } targetEra)
             content.Children.Add(Label(WorldRules.For(targetEra).Name, size: 11));
         var button = new Button
@@ -659,20 +661,30 @@ internal sealed partial class WorldPanel
         SelectionStats.Children.Add(IconText("\uE716", Text.Quantity(condition == Condition.Ruined ? 0 : WorldRules.ResidentSlots(item), "resident slot")));
         if (condition != Condition.Ruined && BuildingPerk(item) is { } perk)
             SelectionStats.Children.Add(IconText(icon, perk, ink));
+        if (EnergyEffect(item, condition) is { } energy)
+            SelectionStats.Children.Add(IconText("\uE7E8", energy, "#FFD48F"));
     }
 
-    private static string BuildingEffect(CatalogItem item, Condition condition = Condition.Intact)
+    private string BuildingEffect(CatalogItem item)
     {
-        if (condition == Condition.Ruined)
-            return "0 resident slots";
         string slots = Text.Quantity(WorldRules.ResidentSlots(item), "resident slot");
-        string? perk = BuildingPerk(item);
-        return perk is null ? slots : $"{slots} · {perk}";
+        return string.Join(" · ", new[] { slots, BuildingPerk(item), EnergyEffect(item) }.OfType<string>());
     }
 
-    private static string? BuildingPerk(CatalogItem item) => item.Kind switch
+    private string? EnergyEffect(CatalogItem item, Condition condition = Condition.Intact)
+    {
+        if (snapshot?.World?.PowerGrid is null)
+            return null;
+        if (WorldRules.EnergyGeneration(item) > 0)
+            return $"Generates {WorldRules.EnergyGeneration(item, condition):N0} EU/h";
+        int demand = WorldRules.EnergyDemand(item, condition);
+        return demand > 0 ? $"Uses {demand:N0} EU/h" : null;
+    }
+
+    private string? BuildingPerk(CatalogItem item) => item.Kind switch
         {
-            BuildingKind.Power or BuildingKind.Capacity => $"+{item.ServiceLevel} utility capacity",
+            BuildingKind.Power or BuildingKind.Capacity when snapshot?.World?.PowerGrid is null =>
+                $"+{item.ServiceLevel} supply capacity",
             BuildingKind.Army => $"+{item.ServiceLevel} military",
             BuildingKind.Police => $"+{item.ServiceLevel} police",
             _ when WorldRules.Profile(item.Id)?.ShelterCapacity is > 0 and var capacity => $"{capacity} shelter spaces",

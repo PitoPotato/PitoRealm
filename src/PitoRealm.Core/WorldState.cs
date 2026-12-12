@@ -13,6 +13,10 @@ internal sealed class WorldData
     public int NextResidentId { get; set; } = 1;
     public int CivilianLosses { get; set; }
     public int DamagedVehicles { get; set; }
+    public long EnergyUnitTicks { get; set; }
+    public DateTimeOffset? EnergyAccountedAt { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool DrillPowerCut { get; set; }
     public Dictionary<Era, int> DefenseKits { get; set; } = [];
     public DateTimeOffset? RiotAllowedAt { get; set; }
     public WorldEventData? Event { get; set; }

@@ -54,12 +54,15 @@ internal static class WorldSimulation
                 }
                 if (episode.Started && episode.NextStepAt <= cursor)
                 {
+                    WorldPower.Account(world, city, cursor);
                     Step(city, world, episode, rule, cursor);
+                    if (!drill)
+                        changed |= Reconcile(state, city, world, cursor, report);
                     changed = true;
                 }
                 if (episode.Started && (cursor >= episode.RetreatAt ||
                     episode.Units.All(unit => unit.Team != WorldTeam.Hostile || unit.Health == 0) ||
-                    !drill && rule.Kind == WorldEventKind.Riot && WorldCity.HasPower(city, cursor)))
+                    !drill && rule.Kind == WorldEventKind.Riot && WorldCity.HasPower(city, world, cursor)))
                 {
                     Close(state, world, episode, rule, cursor, report);
                     changed = true;
@@ -95,7 +98,7 @@ internal static class WorldSimulation
         }
         if (drill || world.Population == 0)
             return next;
-        Add(city.ReserveUntil);
+        Add(world.Era >= Era.Industrial ? WorldPower.Deadline(world, WorldPower.Flow(city)) : city.ReserveUntil);
         if (world.Event is null)
         {
             Add(state.NextNotice);
@@ -115,7 +118,7 @@ internal static class WorldSimulation
         Action<string, DateTimeOffset, object>? report)
     {
         bool residents = world.Population > 0;
-        bool hasUtilities = WorldCity.HasPower(city, at);
+        bool hasUtilities = WorldCity.HasPower(city, world, at);
         bool changed = false;
         if (residents && !hasUtilities && city.OutageSince is null)
         {
@@ -283,7 +286,7 @@ internal static class WorldSimulation
     private static void RefreshDefense(DistrictData city, WorldData world, WorldEventData episode,
         WorldEventKind kind, DateTimeOffset at)
     {
-        bool power = WorldCity.HasPower(city, at);
+        bool power = WorldCity.HasPower(city, world, at);
         var forces = episode.Units.Where(unit => unit.Team == WorldTeam.Defender && unit.TransportId is null)
             .ToDictionary(unit => unit.BuildingId!, StringComparer.Ordinal);
         var posts = city.Buildings.Where(building => building.Item.Kind == BuildingKind.Police ||

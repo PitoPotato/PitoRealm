@@ -41,6 +41,7 @@ using PitoRealm.Host;
     ("five 28-day budgets", Budgets),
     ("JSON bridge keeps request ids and ignores a byte order mark", BridgeProtocol),
     ("unified city buys each plot and advances through all seven eras", EraProgression),
+    ("electricity purchases fund net demand through construction, offline depletion and restoration", ElectricityReserve),
     ("residents cost copper, use building slots and persist independently", ResidentRecruitment),
     ("existing unified saves keep their population through the migration", ResidentMigration),
     ("purchased resident types persist and two walkers meet, greet, talk and run", ResidentTypesAndSocialLife),
@@ -1379,11 +1380,98 @@ static void EraProgression()
         world.Ok(new AdvanceEra(), key);
         Equal(wallet - era.AdvancePrice, world.Snapshot().Wallet);
         Equal(era.Era + 1, world.Snapshot().World!.Era);
+        Equal(era.Era + 1 >= Era.Industrial, world.Snapshot().World!.PowerGrid is not null);
     }
     world.Reopen();
     Equal(Era.Future, world.Snapshot().World!.Era);
     Equal(plot, world.Snapshot().World!.OwnedPlots);
     Equal("final_era", world.Engine.Execute(new AdvanceEra()).Code);
+}
+
+static void ElectricityReserve()
+{
+    using var world = new World();
+    for (int i = 0; i < 90; i++)
+        world.Earn(30);
+    for (int i = 0; i < 16; i++)
+        world.Earn(60);
+    world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0));
+    world.ReopenUnified();
+
+    PowerGridView Grid() => world.Snapshot().World!.PowerGrid!;
+    Equal(Era.Industrial, world.Snapshot().World!.Era);
+    Equal(17 * 72m, Grid().StoredUnits);
+    Equal(72 * 3_600_000L, world.District(1).ReserveMilliseconds);
+    world.Engine.Dispose();
+    using (var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        { DataSource = world.Options.DatabasePath, Pooling = false }.ToString()))
+    {
+        db.Open();
+        using SqliteCommand query = db.CreateCommand();
+        query.CommandText = "SELECT payload FROM city_state WHERE id = 1";
+        JsonObject saved = JsonNode.Parse((string)query.ExecuteScalar()!)!.AsObject();
+        saved["rulesVersion"] = 4;
+        saved["districts"]![0]!["reserveUntil"] = world.Clock.UtcNow.AddHours(60);
+        saved["world"]!.AsObject().Remove("energyUnitTicks");
+        saved["world"]!.AsObject().Remove("energyAccountedAt");
+        query.CommandText = "UPDATE city_state SET payload = $state WHERE id = 1";
+        query.Parameters.AddWithValue("$state", saved.ToJsonString());
+        Equal(1, query.ExecuteNonQuery());
+    }
+    world.Reopen();
+    decimal migratedStock = 17 * 60m;
+    Equal(migratedStock, Grid().StoredUnits);
+    Equal(60 * 3_600_000L, world.District(1).ReserveMilliseconds);
+
+    for (int i = 3; i < 13; i++)
+        world.Ok(new BuyLand(i));
+    string coal = world.Ok(new PurchaseBuilding("industrial_plant", 1, 3)).EntityId!;
+    Equal(0, Grid().DrawPerHour);
+    Equal<DateTimeOffset?>(null, world.District(1).ReserveUntil);
+    world.Clock.Pass(TimeSpan.FromHours(1), awake: false);
+    Equal(migratedStock, Grid().StoredUnits);
+
+    world.Ok(new PurchaseBuilding("industrial_row", 1, 5));
+    string coalTwo = world.Ok(new PurchaseBuilding("industrial_plant", 1, 7)).EntityId!;
+    Equal((53, 112, 49, 4), (Grid().DemandPerHour, Grid().AvailableGenerationPerHour, Grid().LocalSupplyPerHour, Grid().DrawPerHour));
+    world.Ok(new PurchaseBuilding("industrial_barracks", 1, 9));
+    Equal(11, Grid().DrawPerHour);
+    ScheduledCitySnapshot scheduled = world.Engine.GetScheduledSnapshot();
+    world.Clock.Pass(TimeSpan.FromHours(2), awake: false);
+    Equal(migratedStock - 22, scheduled.Project(world.Clock.UtcNow, world.Clock.AwakeTime).World!.PowerGrid!.StoredUnits);
+    world.Reopen();
+    Equal(migratedStock - 22, Grid().StoredUnits);
+
+    world.Ok(new DemolishBuilding(coal));
+    world.Ok(new DemolishBuilding(coalTwo));
+    world.Ok(new PurchaseBuilding("industrial_row", 1, 11));
+    Equal(117, Grid().DrawPerHour);
+    Equal(migratedStock - 22, Grid().StoredUnits);
+    DateTimeOffset blackout = world.District(1).ReserveUntil!.Value;
+    world.Clock.GoTo(blackout.AddTicks(-1));
+    True(world.District(1).HasPower);
+    world.Clock.GoTo(blackout + WorldRules.OutageWarning);
+    world.Reopen();
+    Equal(blackout, world.District(1).OutageSince);
+    True(!world.District(1).HasPower);
+    Equal(0m, Grid().StoredUnits);
+    Equal(WorldEventKind.Riot, world.Snapshot().World!.Event!.Kind);
+
+    Coins wallet = world.Snapshot().Wallet;
+    world.Ok(new BuyUtilityPack(1), "power-purchase");
+    world.Ok(new BuyUtilityPack(1), "power-purchase");
+    Equal(wallet - WorldRules.UtilityPackPrice, world.Snapshot().Wallet);
+    Equal((decimal)WorldRules.EnergyPackUnits, Grid().StoredUnits);
+    True(world.District(1).HasPower);
+    Equal<DateTimeOffset?>(null, world.District(1).OutageSince);
+    Equal(WorldEventStage.Resolved, world.Snapshot().World!.LastEvent!.Stage);
+
+    world.Ok(new SetAutoTopUp(true));
+    world.Earn(30);
+    Equal(WorldRules.EnergyPackUnits * 2m - 117 / 2m, Grid().StoredUnits);
+    world.Ok(new BuyUtilityPack(1));
+    world.Ok(new BuyUtilityPack(1));
+    Equal("reserve_limit", world.Engine.Execute(new BuyUtilityPack(1)).Code);
 }
 
 static void ResidentRecruitment()

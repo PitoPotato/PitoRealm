@@ -53,7 +53,7 @@ internal sealed class SceneWindow : IDisposable
     private SceneLayout? preparedLayout;
     private int preparedRevision;
     private uint[]? shown;
-    private Native.RECT dirty;
+    private bool needsPresent;
     private IntPtr memoryDc;
     private IntPtr bitmap;
     private IntPtr bits;
@@ -62,7 +62,6 @@ internal sealed class SceneWindow : IDisposable
     private DateTime nextCreate;
     private DateTime nextLocate;
     private bool disposed;
-    private bool painted;
     private bool covered;
     private uint frameInterval;
     private IntPtr maintenanceTimer;
@@ -280,16 +279,16 @@ internal sealed class SceneWindow : IDisposable
 
             bool motion = SystemParameters.ClientAreaAnimation;
             RefreshPixels(frame.City, frame.Raid, next, moved, motion ? animationClock.Elapsed : TimeSpan.Zero);
+            PresentFrame();
             OrderStrip(desktop, visible: true);
             ShowLauncher(desktop, next, wanted, frame.City, controlsOpen);
-            PresentFrame();
             drawn = frame;
             SetAnimation(!motion || !painter.HasAnimation ? 0 :
                 frame.City.World?.Event?.Stage == WorldEventStage.Active ? CombatFrameInterval : IdleFrameInterval);
             if (moved && (!Native.GetWindowRect(window, out Native.RECT bounds) ||
                           bounds.Right - bounds.Left != next.Width || bounds.Bottom - bounds.Top != next.Height))
                 throw new InvalidOperationException("Windows did not apply the city strip bounds.");
-            SetStatus(painted ? $"Wallpaper strip · {next.Width} px wide" : "Waiting for Windows to paint the city strip");
+            SetStatus($"Wallpaper strip · {next.Width} px wide");
         }
         catch (Exception exception)
         {
@@ -328,10 +327,17 @@ internal sealed class SceneWindow : IDisposable
 
     private void PresentFrame()
     {
-        if (dirty.Right > dirty.Left &&
-            (!Native.InvalidateRect(window, in dirty, false) || !Native.UpdateWindow(window)))
-            throw new System.ComponentModel.Win32Exception();
-        dirty = default;
+        if (!needsPresent)
+            return;
+        var size = new Native.SIZE { Width = bitmapWidth, Height = bitmapHeight };
+        var source = new Native.POINT();
+        var blend = new Native.BLENDFUNCTION { SourceConstantAlpha = 255, AlphaFormat = Native.AC_SRC_ALPHA };
+        if (!Native.UpdateLayeredWindow(window, IntPtr.Zero, IntPtr.Zero, size, memoryDc, source, 0, blend, Native.ULW_ALPHA))
+        {
+            var error = new System.ComponentModel.Win32Exception();
+            throw new InvalidOperationException($"Windows could not present the translucent strip (error {error.NativeErrorCode}).", error);
+        }
+        needsPresent = false;
     }
 
     private void SetMaintenance(bool enabled)
@@ -412,11 +418,6 @@ internal sealed class SceneWindow : IDisposable
             throw new System.ComponentModel.Win32Exception();
         if (Native.GetParent(window) != desktop.Parent)
             throw new InvalidOperationException("Windows did not attach the strip to the wallpaper layer.");
-        // Raised Explorer desktops redirect this child's client painting into the wallpaper
-        // composition. Establish that redirection before supplying frames via WM_PAINT.
-        if (!Native.SetLayeredWindowAttributes(window, 0, 255, Native.LWA_ALPHA))
-            throw new System.ComponentModel.Win32Exception();
-
         host = desktop;
         nextLocate = now + RecheckEvery;
         return true;
@@ -466,7 +467,6 @@ internal sealed class SceneWindow : IDisposable
         bool full = moved || shown?.Length != frame.Length || bitmap == IntPtr.Zero;
         uint[] previous = shown is { Length: var length } && length == frame.Length ? shown : new uint[frame.Length];
         EnsureBitmap(width, target.Height);
-        dirty = new Native.RECT { Left = width, Top = target.Height };
         uint* destination = (uint*)bits;
         for (int y = 0; y < CityPainter.Height; y++)
         {
@@ -492,13 +492,13 @@ internal sealed class SceneWindow : IDisposable
             if (downsample)
             {
                 for (int x = left; x < right; x++)
-                    row[x] = source[x * logicalWidth / width];
+                    row[x] = Rgba.Premultiply(source[x * logicalWidth / width]);
             }
             else
             {
                 for (int x = left, pixel = start; x < right; pixel++)
                 {
-                    uint color = source[pixel];
+                    uint color = Rgba.Premultiply(source[pixel]);
                     for (int limit = Math.Min(x + scale, right); x < limit; x++)
                         row[x] = color;
                 }
@@ -508,35 +508,9 @@ internal sealed class SceneWindow : IDisposable
                 long bytes = (right - left) * sizeof(uint);
                 Buffer.MemoryCopy(row + left, row + (long)copy * width + left, bytes, bytes);
             }
-            dirty.Left = Math.Min(dirty.Left, left);
-            dirty.Top = Math.Min(dirty.Top, top);
-            dirty.Right = Math.Max(dirty.Right, right);
-            dirty.Bottom = top + scale;
+            needsPresent = true;
         }
         shown = previous;
-    }
-
-    private bool CopyFrame(IntPtr dc, Native.RECT? area = null)
-    {
-        var region = area ?? new Native.RECT { Right = bitmapWidth, Bottom = bitmapHeight };
-        return dc != IntPtr.Zero && memoryDc != IntPtr.Zero && bitmap != IntPtr.Zero &&
-            region.Right > region.Left && region.Bottom > region.Top &&
-            Native.BitBlt(dc, region.Left, region.Top, region.Right - region.Left, region.Bottom - region.Top,
-                memoryDc, region.Left, region.Top, Native.SRCCOPY);
-    }
-
-    private void Paint(IntPtr hwnd)
-    {
-        IntPtr dc = Native.BeginPaint(hwnd, out Native.PAINTSTRUCT region);
-        try
-        {
-            if (CopyFrame(dc, region.Paint))
-                painted = true;
-        }
-        finally
-        {
-            Native.EndPaint(hwnd, ref region);
-        }
     }
 
     private void EnsureBitmap(int width, int height)
@@ -586,8 +560,7 @@ internal sealed class SceneWindow : IDisposable
         occlusion?.Clear();
         drawn = null;
         shown = null;
-        dirty = default;
-        painted = false;
+        needsPresent = false;
     }
 
     private void SetStatus(string value)
@@ -603,13 +576,6 @@ internal sealed class SceneWindow : IDisposable
 
     private static IntPtr WindowProc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam)
     {
-        if (message == Native.WM_PAINT && paintOwner is { } scene)
-        {
-            scene.Paint(hwnd);
-            return IntPtr.Zero;
-        }
-        if (message == Native.WM_PRINTCLIENT && paintOwner?.CopyFrame(wParam) == true)
-            return IntPtr.Zero;
         if (message == Native.WM_TIMER && wParam == MotionTimer && paintOwner is { } owner)
         {
             owner.Animate(hwnd);

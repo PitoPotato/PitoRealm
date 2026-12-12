@@ -239,7 +239,7 @@ internal sealed class SqliteStore : IDisposable
             }
         }
         bool supported = state.World is null ? state.RulesVersion == Rules.Version
-            : state.RulesVersion is WorldRules.PopulationlessVersion or WorldRules.PopulationCountVersion or WorldRules.Version;
+            : state.RulesVersion is >= WorldRules.PopulationlessVersion and <= WorldRules.Version;
         if (!supported)
             throw new InvalidDataException($"Unsupported PitoRealm rules version {state.RulesVersion}.");
 

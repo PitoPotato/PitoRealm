@@ -22,7 +22,8 @@ internal static class ScenePreview
         ];
         int sheetWidth = Math.Max(CityPainter.Width, 4 + CityPainter.EraArtCell * WorldRules.Catalog.Count);
         int worldStart = variants.Length;
-        int cityStart = worldStart + variants.Length;
+        int landscapeStart = worldStart + variants.Length;
+        int cityStart = landscapeStart + WorldRules.Eras.Count;
         var sheet = new PixelCanvas(sheetWidth, CityPainter.Height * (cityStart + 2));
         var painter = new CityPainter();
         for (int variant = 0; variant < variants.Length; variant++)
@@ -32,6 +33,15 @@ internal static class ScenePreview
                 variants[variant], world: true);
         }
         sheet.Outline(0x59000000);
+
+        foreach (EraRule era in WorldRules.Eras)
+        {
+            var landscape = new PixelCanvas(sheet.Width, CityPainter.Height);
+            const int ground = 30;
+            CityPainter.PaintWorldLandscape(landscape, era.Era, ground);
+            CityPainter.Road(landscape, 0, sheet.Width - 1, ground);
+            CopyCityRow(landscape.Pixels, landscapeStart + (int)era.Era);
+        }
 
         CopyCityRow(painter.Paint(DemoCity.Create(), sheet.Width), cityStart);
         CopyCityRow(painter.Paint(DemoCity.Fresh(), sheet.Width), cityStart + 1);
