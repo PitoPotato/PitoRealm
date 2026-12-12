@@ -42,6 +42,8 @@ internal static class Native
     public static readonly IntPtr HwndBottom = new(1);
 
     public const uint LWA_ALPHA = 0x00000002;
+    public const uint ULW_ALPHA = 0x00000002;
+    public const byte AC_SRC_ALPHA = 0x01;
     public const uint SRCCOPY = 0x00CC0020;
     public const uint SMTO_NORMAL = 0x0000;
     public const int MDT_EFFECTIVE_DPI = 0;
@@ -54,6 +56,22 @@ internal static class Native
     {
         public int X;
         public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SIZE
+    {
+        public int Width;
+        public int Height;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BLENDFUNCTION
+    {
+        public byte BlendOp;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -238,6 +256,11 @@ internal static class Native
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint colorKey, byte alpha, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr destinationDc, IntPtr position, in SIZE size,
+        IntPtr sourceDc, in POINT source, uint colorKey, in BLENDFUNCTION blend, uint flags);
 
     [DllImport("user32.dll")]
     public static extern IntPtr BeginPaint(IntPtr hwnd, out PAINTSTRUCT paint);

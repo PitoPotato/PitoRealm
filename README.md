@@ -6,13 +6,13 @@ PitoRealm là ứng dụng học tập và xây thành phố pixel cho Windows. 
 
 ## Cài đặt
 
-1. Tải `PitoRealm-v1.2.0-win-x64.zip` từ [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
+1. Tải `PitoRealm-v1.3.0-win-x64.zip` từ [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
 2. Giải nén toàn bộ ZIP vào một thư mục cố định rồi mở `PitoRealm.Desktop.exe`. Bản Windows x64 đã kèm .NET Runtime.
 3. Bấm **MINI** trên dải phố để mở đồng hồ thu gọn. Menu chuột phải của biểu tượng PitoRealm trong khay hệ thống cũng có **Mini study timer** và **Open study dashboard**.
 
 Để mở Mini Timer ngay khi khởi động ứng dụng, chạy `PitoRealm.Desktop.exe --mini-timer`. Để ứng dụng chạy khi đăng nhập Windows, tạo shortcut trỏ tới EXE trong thư mục `shell:startup` và thêm `--background` vào cuối trường **Target**.
 
-Cơ sở dữ liệu mặc định nằm ở `%LOCALAPPDATA%\PitoRealm\city.db`. Khi cập nhật, thoát PitoRealm từ khay hệ thống trước khi chạy bản mới. Sao lưu tệp lưu trước khi cập nhật. PitoRealm 1.1.0 nâng schema SQLite lên phiên bản 5. Nếu quay về PitoRealm 1.0.0, dùng bản sao lưu được tạo trước khi mở save bằng bản mới. Có thể chuyển sang thành phố demo trong menu **Switch city** để thử tính năng trên tệp lưu riêng.
+Cơ sở dữ liệu mặc định nằm ở `%LOCALAPPDATA%\PitoRealm\city.db`. Khi cập nhật, thoát PitoRealm từ khay hệ thống và sao lưu tệp lưu trước khi chạy bản mới. PitoRealm 1.3.0 chuyển dự trữ theo giờ của thành phố sang hệ thống nhiên liệu và điện theo đơn vị. Khi quay về bản cũ, dùng bản sao lưu được tạo trước khi mở save bằng bản mới. Có thể chuyển sang thành phố demo trong menu **Switch city** để thử tính năng trên tệp lưu riêng.
 
 ## Ảnh giao diện
 
@@ -61,7 +61,7 @@ dotnet run --project src/PitoRealm.Desktop -- --preview 'C:\path\preview.png'
 | `--seed <giá-trị>` | Seed khi tạo thành phố mới |
 | `--background` | Khởi động với dải phố và icon khay. Chọn trực tiếp một ô đất hoặc bấm **City** để mở bảng |
 | `--mini-timer` | Mở Mini Timer khi khởi động |
-| `--preview <ảnh.png>` | Xuất ảnh mọi công trình ở các trạng thái và một dải phố mẫu trên nền sáng và tối, rồi thoát. Không đụng tệp lưu |
+| `--preview <ảnh.png>` | Xuất ảnh mọi công trình ở các trạng thái, phông nền từng kỷ nguyên và các dải phố mẫu trên nền sáng và tối, rồi thoát. Không đụng tệp lưu |
 
 Dùng **Switch city** trong menu chuột phải của icon khay hệ thống để chuyển giữa các thành phố. Mỗi thành phố ghi tiến độ vào tệp lưu riêng.
 
@@ -105,8 +105,8 @@ Dân đi dạo, dừng nghỉ, chạy và gặp nhau trên phố. Trong biến c
 | Đồ đá | 14 | 2 nhà đá, xưởng đẽo đá, bãi voi ma mút | 4 đồng + 1 bạc |
 | Đồ đồng | 21 | 2 nhà gạch đất, lò đúc đồng, cổng thành đồng | 5 đồng + 2 bạc |
 | Trung cổ | 30 | 2 nhà khung gỗ, cối xay nước, thành lũy | 6 đồng + 3 bạc |
-| Công nghiệp | 42 | 2 dãy nhà công nhân, nhà máy điện, doanh trại bộ binh, hầm trú ẩn | 8 đồng + 4 bạc + 1 vàng |
-| Hiện đại | 58 | 2 cao ốc dân cư, trạm điện, bộ chỉ huy, trạm sơ tán | 10 đồng + 5 bạc + 2 vàng |
+| Công nghiệp | 42 | 2 dãy nhà công nhân, nhà máy điện than, doanh trại bộ binh, hầm trú ẩn | 8 đồng + 4 bạc + 1 vàng |
+| Hiện đại | 58 | 2 cao ốc dân cư, nhà máy điện dầu khí, bộ chỉ huy, trạm sơ tán | 10 đồng + 5 bạc + 2 vàng |
 | Tương lai | 72 | Kỷ nguyên cuối | — |
 
 | Biến cố | Báo trước | Từ lúc bắt đầu đến khi có thể phá hoại | Cách ít nhất giữa hai lần hư hại trên cùng công trình | Kéo dài tối đa |
@@ -118,13 +118,19 @@ Dân đi dạo, dừng nghỉ, chạy và gặp nhau trên phố. Trong biến c
 
 Mọi mốc ở bảng tính theo giờ thực. Đột kích nhẹ, vừa và nặng có thể đánh hỏng tối đa 2, 4 và 8 công trình. Người chơi vẫn học để lấy xu, xây, sửa nhà, nạp điện và mua tiếp tế trong biến cố. Chốt mới và tiếp tế được tính vào lượt mô phỏng tiếp theo, mỗi lượt cách 10 phút. Một công trình đi qua năm mức **Nguyên vẹn → Hư → Hư nặng → Sắp sập → Phế tích** và được sửa từng mức. Công trình bị tấn công liên tục có thể sập sớm nhất sau 4 giờ kể từ khi đột kích bắt đầu. Khi còn điện, cửa sổ hắt quầng sáng ra xung quanh.
 
-Dân chạy vào nhà hoặc nơi trú ẩn khi có đột kích. Sau 45 phút mất điện, thành phố cảnh báo bạo động. Từ mốc 90 phút, một số cư dân đang đi trên phố tiến tới các căn nhà. Thiệt hại đầu tiên có thể xuất hiện sau 2 giờ mất điện, và nhà có thể sập sớm nhất ở mốc 4 giờ. Một gói điện 72 giờ giá 3 xu đồng, kiếm được qua ba phiên học 30 phút. Khôi phục dịch vụ dừng hoặc ngăn bạo động. Khi tải biến cố đang diễn ra từ bản cũ, game cấp lại thời gian cảnh báo và giữ thiệt hại đã có.
+Dân chạy vào nhà hoặc nơi trú ẩn khi có đột kích. Sau 45 phút gián đoạn vì thiếu nhiên liệu hoặc mất điện, thành phố cảnh báo bạo động. Từ mốc 90 phút, một số cư dân đang đi trên phố tiến tới các căn nhà. Thiệt hại đầu tiên có thể xuất hiện sau 2 giờ gián đoạn, và nhà có thể sập sớm nhất ở mốc 4 giờ. Khôi phục dịch vụ dừng hoặc ngăn bạo động. Khi tải biến cố đang diễn ra từ bản cũ, game cấp lại thời gian cảnh báo và giữ thiệt hại đã có.
+
+Trước Công nghiệp, 3 xu đồng mua một gói nhiên liệu. Nguyên thủy và Đồ đá dùng củi, Đồ đồng dùng than củi, Trung cổ dùng dầu đèn. Thành phố có một điểm sản xuất nhiên liệu và có thể nâng cấp nó từ bãi gom củi lên trại đốn củi, lò than củi rồi xưởng ép dầu đèn. Nguồn tại chỗ đáp ứng một phần hoặc toàn bộ nhu cầu và kho bổ sung phần thiếu.
+
+Từ Công nghiệp, 3 xu đồng mua 1.440 đơn vị điện (EU) vào kho có sức chứa 5.760 EU. Nhà máy điện than, dầu khí và hạt nhân phát lần lượt 56, 96 và 168 EU/giờ khi nguyên vẹn. Điện tại chỗ có thể đáp ứng 40 EU/giờ đầu tiên và tối đa 75% phần nhu cầu vượt mốc đó. Điện dư của nhà máy không được tích vào kho.
+
+Các công trình cùng dùng tài nguyên của kỷ nguyên hiện tại. Phần dự trữ giữ nguyên giá trị tính theo số gói khi đổi tài nguyên. Công trình đời cũ giảm 20% mức tiêu thụ cho mỗi kỷ nguyên chênh lệch, với mức tối thiểu 40% trước khi làm tròn. Tab **Services** hiển thị dự trữ, nhu cầu, sản lượng tại chỗ, mức rút từ kho mỗi giờ và thời gian còn lại. Save dùng dự trữ theo giờ được quy đổi theo mức rút tại thời điểm chuyển.
 
 Khi mở một save bốn khu, game sao lưu tệp gốc với đuôi `.classic` rồi nhập công trình, ví, nhật ký và quyền mẫu vào bản đồ chung. Đất dưới công trình nhập được ghi nhận là đã sở hữu. Save trống bắt đầu ở Nguyên thủy. Thành phố cũ đã xây được nhập vào Công nghiệp hoặc Hiện đại theo công trình hiện có. Hai demo cũ vẫn nằm trong các thư mục `demo` và `demo-large`.
 
 ## Tích hợp giao diện
 
-Trên bản đồ chung, đọc phần `world` của snapshot để lấy kỷ nguyên, đất, dân số theo loại, điều kiện tiến cấp và trạng thái từng đơn vị của biến cố. Dùng lệnh `buyLand` với `plot` tính từ 0, `advanceEra` để tiến cấp, và `purchaseBuilding` với `districtId: 1`. Dùng `recruitResidents` với `quantity` và `residentKindId` từ `unified.residentKinds`. Khi bỏ qua loại cư dân, lệnh tuyển loại phổ thông của kỷ nguyên hiện tại. Dùng `upgradeBuilding` với `buildingId` và `catalogId` để nâng cấp tại chỗ, hoặc `repairVehicle` để khôi phục một xe. Gọi `catalog` để đọc `unified.eras`, `unified.catalog` và `unified.events`. Các mục theo khu bên dưới dùng cho chế độ classic.
+Trên bản đồ chung, đọc phần `world` của snapshot để lấy kỷ nguyên, đất, dân số theo loại, điều kiện tiến cấp và trạng thái từng đơn vị của biến cố. Dùng lệnh `buyLand` với `plot` tính từ 0, `advanceEra` để tiến cấp, và `purchaseBuilding` với `districtId: 1`. Dùng `recruitResidents` với `quantity` và `residentKindId` từ `unified.residentKinds`. Khi bỏ qua loại cư dân, lệnh tuyển loại phổ thông của kỷ nguyên hiện tại. Dùng `upgradeBuilding` với `buildingId` và `catalogId` để nâng cấp tại chỗ, hoặc `repairVehicle` để khôi phục một xe. Lệnh `buyUtilityPack` mua tài nguyên của kỷ nguyên hiện tại. Đọc `world.fuelReserve` hoặc `world.powerGrid` để hiển thị dự trữ và mức sử dụng. Gọi `catalog` để đọc `unified.eras`, `unified.catalog`, `unified.events`, `unified.fuel` và `unified.powerGrid`. Các mục theo khu bên dưới dùng cho chế độ classic.
 
 ### Ứng dụng C# hoặc WPF
 

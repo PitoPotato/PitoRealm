@@ -63,7 +63,13 @@ public readonly record struct ScheduledCitySnapshot(CitySnapshot City, TimeSpan 
             world = world with
             {
                 ObservedAt = world.ObservedAt + since,
-                Event = world.Event is { } episode ? episode with { ObservedAt = episode.ObservedAt + since } : null
+                Event = world.Event is { } episode ? episode with { ObservedAt = episode.ObservedAt + since } : null,
+                PowerGrid = world.PowerGrid is { } grid
+                    ? grid with { StoredUnits = ProjectStock(grid.StoredUnits, grid.DrawPerHour) }
+                    : null,
+                FuelReserve = world.FuelReserve is { } fuel
+                    ? fuel with { StoredUnits = ProjectStock(fuel.StoredUnits, fuel.DrawPerHour) }
+                    : null
             };
         }
 
@@ -72,5 +78,7 @@ public readonly record struct ScheduledCitySnapshot(CitySnapshot City, TimeSpan 
             Now = now, ActiveFocus = focus, StudyTimer = study, StudyBreakBankMilliseconds = breakBank,
             Districts = districts, World = world
         };
+
+        decimal ProjectStock(decimal stock, int draw) => Math.Max(0, stock - since.Ticks * (decimal)draw / TimeSpan.TicksPerHour);
     }
 }

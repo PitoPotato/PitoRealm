@@ -39,8 +39,12 @@ public sealed class PitoRealmEngine : IDisposable
                 DateTimeOffset now = ReadUtc(changes.State);
                 if (options.Unified && changes.State.World is null)
                     WorldCity.Upgrade(changes, now);
-                else if (changes.State.RulesVersion is WorldRules.PopulationlessVersion or WorldRules.PopulationCountVersion)
-                    WorldCity.MigratePopulation(changes);
+                else if (changes.State.World is not null && changes.State.RulesVersion < WorldRules.Version)
+                {
+                    if (changes.State.RulesVersion < WorldRules.TimedUtilityVersion)
+                        WorldCity.MigratePopulation(changes);
+                    WorldCity.MigrateUtilities(changes);
+                }
                 Simulation.Advance(changes, now);
                 if (changes.State.Focus is { } abandoned)
                     CityCommands.FinishFocus(changes, abandoned, FocusStatus.Interrupted, now, abandoned.ElapsedTicks);
@@ -194,7 +198,8 @@ public sealed class PitoRealmEngine : IDisposable
         // In the outage drill, the temporary city starts with its utilities cut.
         if (rule.Kind == WorldEventKind.Riot)
         {
-            WorldCity.City(drill).ReserveUntil = now;
+            drill.World!.DrillUtilitiesCut = true;
+            drill.World.UtilityUnitTicks = 0;
             WorldCity.City(drill).OutageSince = now - WorldRules.OutageWarning;
         }
         WorldSimulation.BeginDrill(drill, rule, now);

@@ -13,7 +13,12 @@ public sealed record DefenseKit(string Name, Coins Price, int Bonus);
 public sealed record EraRule(Era Era, string Name, int PlotLimit, Coins AdvancePrice,
     IReadOnlyList<EraRequirement> Requirements);
 public sealed record WorldCatalogItem(Era Era, CatalogItem Building, BuildingArt Art,
-    WorldUnitKind? Defender = null, int ShelterCapacity = 0);
+    WorldUnitKind? Defender = null, int ShelterCapacity = 0, int EnergyDemandPerHour = 0, int EnergyGenerationPerHour = 0,
+    int FuelDemandPerHour = 0, int FuelProductionPerHour = 0);
+public sealed record FuelRule(string Name, string Unit, int PackUnits)
+{
+    public int StorageUnits => PackUnits * WorldRules.UtilityStoragePacks;
+}
 public sealed record WorldEventTiming(TimeSpan Step, TimeSpan DamageDelay, TimeSpan DamageInterval, TimeSpan Duration);
 public sealed record WorldEventRule(string Id, Era Era, string Name, WorldEventKind Kind,
     Severity Severity, TimeSpan Warning, WorldEventTiming Timing, int Units, int Strength, int MaximumBuildings,
@@ -86,22 +91,41 @@ public sealed record WorldView(Era Era, int OwnedPlots, int PlotLimit, int Popul
     DateTimeOffset? UnrestAt, WorldEventView? Event, WorldEventView? LastEvent, DateTimeOffset ObservedAt,
     IReadOnlyList<WorldResidentView> Residents)
 {
+    public PowerGridView? PowerGrid { get; init; }
+    public FuelReserveView? FuelReserve { get; init; }
     public int ResidentCapacity { get; init; }
     public IReadOnlyDictionary<string, int> ResidentCounts { get; init; } = new Dictionary<string, int>();
     public int FreeResidentSlots => Math.Max(0, ResidentCapacity - Population);
+}
+
+public sealed record PowerGridView(decimal StoredUnits, int DemandPerHour, int AvailableGenerationPerHour, int LocalSupplyPerHour)
+{
+    public int DrawPerHour => DemandPerHour - LocalSupplyPerHour;
+}
+public sealed record FuelReserveView(decimal StoredUnits, int DemandPerHour, int AvailableProductionPerHour, int LocalSupplyPerHour)
+{
+    public int DrawPerHour => DemandPerHour - LocalSupplyPerHour;
 }
 
 public static class WorldRules
 {
     internal const int PopulationlessVersion = 2;
     internal const int PopulationCountVersion = 3;
-    public const int Version = 4;
+    internal const int TimedUtilityVersion = 4;
+    public const int Version = 6;
     public const int UnitsPerPlot = 100;
     public const long ResidentCopperCost = 1;
     internal const int VisibleResidents = 24;
     public const int MaximumSupplies = 6;
     public const int RoadVehicles = 4;
     public static readonly Coins UtilityPackPrice = new(3);
+    public const int UtilityStoragePacks = 4;
+    public const int EnergyPackUnits = 1440;
+    public const int EnergyStorageUnits = EnergyPackUnits * UtilityStoragePacks;
+    public const int LocalBaseLoadPerHour = 40;
+    public const int LocalAdditionalLoadPercent = 75;
+    private const int LegacyDemandDiscountPerEra = 20;
+    private const int LegacyMinimumDemandPercent = 40;
     public static int ResidentSlots(CatalogItem item) => Math.Max(1, item.Households);
     public static IReadOnlyList<ResidentKind> ResidentKinds { get; } = Array.AsReadOnly<ResidentKind>(
     [
@@ -134,6 +158,14 @@ public static class WorldRules
         new(Era.Future, "Future", 72, default, [])
     ]);
 
+    private static readonly FuelRule[] Fuel =
+    [
+        new("Firewood", "bundles", 720),
+        new("Firewood", "bundles", 720),
+        new("Charcoal", "sacks", 1440),
+        new("Lamp Oil", "flasks", 1800)
+    ];
+
     private static readonly DefenseKit[] Kits =
     [
         new("Wooden Spear Bundle", new(1), 1), new("Stone Spear Bundle", new(1), 1),
@@ -144,36 +176,40 @@ public static class WorldRules
 
     public static IReadOnlyList<WorldCatalogItem> Catalog { get; } = Array.AsReadOnly<WorldCatalogItem>(
     [
-        Item(Era.Primitive, "camp_shelter", "Hide Tent", new(1), BuildingKind.Housing, BuildingArt.Shelter, homes: 2),
-        Item(Era.Primitive, "camp_hearth", "Communal Hearth", new(1), BuildingKind.Power, BuildingArt.Power, level: 4),
-        Item(Era.Primitive, "camp_watch", "Wooden Watchtower", new(1), BuildingKind.Army, BuildingArt.Fortress, level: 1, unit: WorldUnitKind.Scout),
-        Item(Era.Primitive, "camp_cave", "Shelter Cave", new(2), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 4),
-        Item(Era.Stone, "stone_home", "Stone House", new(2), BuildingKind.Housing, BuildingArt.House, homes: 3),
-        Item(Era.Stone, "stone_workshop", "Stone Workshop", new(3), BuildingKind.Civic, BuildingArt.Workshop),
-        Item(Era.Stone, "stone_mammoth", "Mammoth Pen", new(3, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Mammoth),
-        Item(Era.Stone, "stone_store", "Granary", new(2), BuildingKind.Power, BuildingArt.Store, level: 6),
-        Item(Era.Bronze, "bronze_home", "Mudbrick House", new(3), BuildingKind.Housing, BuildingArt.House, homes: 4, load: 1),
-        Item(Era.Bronze, "bronze_foundry", "Bronze Foundry", new(4, 1), BuildingKind.Power, BuildingArt.Workshop, level: 10),
-        Item(Era.Bronze, "bronze_wall", "Bronze City Gate", new(2, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Sentinel),
-        Item(Era.Bronze, "bronze_hall", "Meeting Hall", new(2, 1), BuildingKind.Civic, BuildingArt.Hall, shelter: 7),
-        Item(Era.Medieval, "medieval_home", "Timber House", new(3, 1), BuildingKind.Housing, BuildingArt.House, homes: 6, load: 1),
-        Item(Era.Medieval, "medieval_mill", "Watermill", new(4, 1), BuildingKind.Power, BuildingArt.Power, level: 14),
-        Item(Era.Medieval, "medieval_keep", "Keep", new(3, 2), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 4, unit: WorldUnitKind.Guard),
-        Item(Era.Medieval, "medieval_hall", "Refuge Hall", new(4), BuildingKind.Civic, BuildingArt.Hall, shelter: 9),
-        Item(Era.Industrial, "industrial_row", "Workers' Row Houses", new(3, 2), BuildingKind.Housing, BuildingArt.House, lots: 2, homes: 9, load: 2),
-        Item(Era.Industrial, "industrial_plant", "Steam Power Plant", new(4, 2), BuildingKind.Power, BuildingArt.Power, lots: 2, level: 20),
-        Item(Era.Industrial, "industrial_barracks", "Infantry Barracks", new(2, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 5, unit: WorldUnitKind.Gunner),
-        Item(Era.Industrial, "industrial_shelter", "Shelter Bunker", new(3, 1), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 12),
-        Item(Era.Modern, "modern_tower", "Residential Tower", new(0, 2, 1), BuildingKind.Housing, BuildingArt.Tower, lots: 2, homes: 16, load: 3),
-        Item(Era.Modern, "modern_grid", "City Power Station", new(0, 4), BuildingKind.Power, BuildingArt.Power, lots: 2, level: 30),
-        Item(Era.Modern, "modern_police", "Police Headquarters", new(0, 3), BuildingKind.Police, BuildingArt.Hall, level: 4, unit: WorldUnitKind.PoliceCar),
-        Item(Era.Modern, "modern_command", "Command Center", new(0, 3, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 6, unit: WorldUnitKind.Helicopter),
-        Item(Era.Modern, "modern_shelter", "Evacuation Center", new(4, 2), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 16),
-        Item(Era.Future, "future_arcology", "Arcology Tower", new(0, 2, 3), BuildingKind.Housing, BuildingArt.Tower, lots: 3, homes: 26, load: 5),
-        Item(Era.Future, "future_reactor", "Ring Reactor", new(0, 4, 2), BuildingKind.Power, BuildingArt.Power, lots: 2, level: 45),
-        Item(Era.Future, "future_hangar", "Defense Drone Hangar", new(0, 4, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 8, unit: WorldUnitKind.Drone),
-        Item(Era.Future, "future_dome", "Shelter Dome", new(0, 3, 1), BuildingKind.Civic, BuildingArt.ShelterBunker, lots: 2, shelter: 24),
-        Item(Era.Future, "future_spire", "Horizon Spire", new(0, 0, 10), BuildingKind.Civic, BuildingArt.Landmark, lots: 4, load: 4)
+        Item(Era.Primitive, "camp_shelter", "Hide Tent", new(1), BuildingKind.Housing, BuildingArt.Shelter, homes: 2, fuel: 10),
+        Item(Era.Primitive, "camp_hearth", "Communal Hearth", new(1), BuildingKind.Power, BuildingArt.Power, fuel: 4),
+        Item(Era.Primitive, "camp_watch", "Wooden Watchtower", new(1), BuildingKind.Army, BuildingArt.Fortress, level: 1, unit: WorldUnitKind.Scout, fuel: 1),
+        Item(Era.Primitive, "camp_cave", "Shelter Cave", new(2), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 4, fuel: 1),
+        Item(Era.Primitive, "camp_woodpile", "Wood Gathering Yard", new(2), BuildingKind.Power, BuildingArt.Store, fuelProduction: 8),
+        Item(Era.Stone, "stone_home", "Stone House", new(2), BuildingKind.Housing, BuildingArt.House, homes: 3, fuel: 12),
+        Item(Era.Stone, "stone_workshop", "Stone Workshop", new(3), BuildingKind.Civic, BuildingArt.Workshop, fuel: 10),
+        Item(Era.Stone, "stone_mammoth", "Mammoth Pen", new(3, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Mammoth, fuel: 5),
+        Item(Era.Stone, "stone_store", "Granary", new(2), BuildingKind.Power, BuildingArt.Store, fuel: 4),
+        Item(Era.Stone, "stone_woodcamp", "Woodcutters' Camp", new(3), BuildingKind.Power, BuildingArt.Workshop, fuelProduction: 14),
+        Item(Era.Bronze, "bronze_home", "Mudbrick House", new(3), BuildingKind.Housing, BuildingArt.House, homes: 4, load: 1, fuel: 15),
+        Item(Era.Bronze, "bronze_foundry", "Bronze Foundry", new(4, 1), BuildingKind.Power, BuildingArt.Workshop, fuel: 24),
+        Item(Era.Bronze, "bronze_wall", "Bronze City Gate", new(2, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Sentinel, fuel: 8),
+        Item(Era.Bronze, "bronze_hall", "Meeting Hall", new(2, 1), BuildingKind.Civic, BuildingArt.Hall, shelter: 7, fuel: 10),
+        Item(Era.Bronze, "bronze_charcoal_kiln", "Charcoal Kiln", new(3, 1), BuildingKind.Power, BuildingArt.Workshop, fuelProduction: 22),
+        Item(Era.Medieval, "medieval_home", "Timber House", new(3, 1), BuildingKind.Housing, BuildingArt.House, homes: 6, load: 1, fuel: 18),
+        Item(Era.Medieval, "medieval_mill", "Watermill", new(4, 1), BuildingKind.Power, BuildingArt.Power, fuel: 14),
+        Item(Era.Medieval, "medieval_keep", "Keep", new(3, 2), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 4, unit: WorldUnitKind.Guard, fuel: 13),
+        Item(Era.Medieval, "medieval_hall", "Refuge Hall", new(4), BuildingKind.Civic, BuildingArt.Hall, shelter: 9, fuel: 11),
+        Item(Era.Medieval, "medieval_oil_press", "Lamp Oil Press", new(4, 1), BuildingKind.Power, BuildingArt.Workshop, fuelProduction: 30),
+        Item(Era.Industrial, "industrial_row", "Workers' Row Houses", new(3, 2), BuildingKind.Housing, BuildingArt.House, lots: 2, homes: 9, load: 2, demand: 36),
+        Item(Era.Industrial, "industrial_plant", "Coal Power Plant", new(4, 2), BuildingKind.Power, BuildingArt.Power, lots: 2, generation: 56),
+        Item(Era.Industrial, "industrial_barracks", "Infantry Barracks", new(2, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 5, unit: WorldUnitKind.Gunner, demand: 28),
+        Item(Era.Industrial, "industrial_shelter", "Shelter Bunker", new(3, 1), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 12, demand: 12),
+        Item(Era.Modern, "modern_tower", "Residential Tower", new(0, 2, 1), BuildingKind.Housing, BuildingArt.Tower, lots: 2, homes: 16, load: 3, demand: 62),
+        Item(Era.Modern, "modern_grid", "Oil and Gas Power Plant", new(0, 4), BuildingKind.Power, BuildingArt.Power, lots: 2, generation: 96),
+        Item(Era.Modern, "modern_police", "Police Headquarters", new(0, 3), BuildingKind.Police, BuildingArt.Hall, level: 4, unit: WorldUnitKind.PoliceCar, demand: 25),
+        Item(Era.Modern, "modern_command", "Command Center", new(0, 3, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 6, unit: WorldUnitKind.Helicopter, demand: 55),
+        Item(Era.Modern, "modern_shelter", "Evacuation Center", new(4, 2), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 16, demand: 24),
+        Item(Era.Future, "future_arcology", "Arcology Tower", new(0, 2, 3), BuildingKind.Housing, BuildingArt.Tower, lots: 3, homes: 26, load: 5, demand: 115),
+        Item(Era.Future, "future_reactor", "Nuclear Ring Reactor", new(0, 4, 2), BuildingKind.Power, BuildingArt.Power, lots: 2, generation: 168),
+        Item(Era.Future, "future_hangar", "Defense Drone Hangar", new(0, 4, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 8, unit: WorldUnitKind.Drone, demand: 92),
+        Item(Era.Future, "future_dome", "Shelter Dome", new(0, 3, 1), BuildingKind.Civic, BuildingArt.ShelterBunker, lots: 2, shelter: 24, demand: 44),
+        Item(Era.Future, "future_spire", "Horizon Spire", new(0, 0, 10), BuildingKind.Civic, BuildingArt.Landmark, lots: 4, load: 4, demand: 140)
     ]);
 
     internal static readonly IReadOnlyDictionary<string, WorldCatalogItem> Items =
@@ -184,6 +220,8 @@ public static class WorldRules
         Events.ToDictionary(item => item.Id, StringComparer.Ordinal);
 
     public static EraRule For(Era era) => Eras[(int)era];
+    public static FuelRule? FuelFor(Era era) => era < Era.Industrial ? Fuel[(int)era] : null;
+    public static int UtilityPackUnits(Era era) => FuelFor(era)?.PackUnits ?? EnergyPackUnits;
     public static DefenseKit Kit(Era era) => Kits[(int)era];
     public static Coins LandPrice(int plot) => new(1 + plot / 8);
     public static Coins RepairPrice(Condition condition) => condition switch
@@ -214,9 +252,45 @@ public static class WorldRules
     internal static int Footprint(CatalogItem item) => Math.Max(1, item.Lots);
     public static WorldCatalogItem? Profile(string id) => Items.GetValueOrDefault(id);
 
+    public static int UtilityDemand(CatalogItem item, Era era, Condition condition = Condition.Intact)
+    {
+        if (condition == Condition.Ruined)
+            return 0;
+        if (Profile(item.Id) is { } profile)
+        {
+            int demand = era < Era.Industrial ? profile.FuelDemandPerHour : profile.Era >= Era.Industrial
+                ? profile.EnergyDemandPerHour : Math.Max(1, (profile.FuelDemandPerHour + 1) / 2);
+            int percent = Math.Max(LegacyMinimumDemandPercent,
+                100 - Math.Max(0, era - profile.Era) * LegacyDemandDiscountPerEra);
+            return (demand * percent + 99) / 100;
+        }
+        return item.Id switch
+        {
+            "street_lamps" => 8,
+            "basic_water" => 5,
+            _ when item.Kind is BuildingKind.Police or BuildingKind.Army => 5 + item.ServiceLevel * 5,
+            _ => item.Load * 12
+        };
+    }
+
+    public static int UtilityProduction(CatalogItem item, Era era, Condition condition = Condition.Intact)
+    {
+        WorldCatalogItem? profile = Profile(item.Id);
+        int output = (era < Era.Industrial ? profile?.FuelProductionPerHour : profile?.EnergyGenerationPerHour) ?? 0;
+        return condition switch
+        {
+            Condition.Intact => output,
+            Condition.Damaged => output * 3 / 4,
+            Condition.Severe => output / 3,
+            _ => 0
+        };
+    }
+
     public static bool IsUpgrade(string sourceId, WorldCatalogItem target, Era unlocked) =>
         Profile(sourceId) is { } source && source.Building.Kind == target.Building.Kind &&
-        target.Era > source.Era && target.Era <= unlocked;
+        target.Era > source.Era && target.Era <= unlocked &&
+        (target.FuelProductionPerHour == 0 || source.FuelProductionPerHour > 0) &&
+        (source.FuelProductionPerHour == 0 || target.FuelProductionPerHour > 0 || target.EnergyGenerationPerHour > 0);
 
     private static WorldEventTiming SiegeTiming(int graceMinutes, int damageIntervalMinutes, int durationHours) =>
         new(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(graceMinutes), TimeSpan.FromMinutes(damageIntervalMinutes),
@@ -224,8 +298,9 @@ public static class WorldRules
 
     private static WorldCatalogItem Item(Era era, string id, string name, Coins price, BuildingKind kind,
         BuildingArt art, int lots = 1, int homes = 0, int load = 0, int level = 0,
-        WorldUnitKind? unit = null, int shelter = 0) =>
-        new(era, new(id, name, price, kind, lots, load, homes, 0, ServiceLevel: level), art, unit, shelter);
+        WorldUnitKind? unit = null, int shelter = 0, int demand = 0, int generation = 0, int fuel = 0, int fuelProduction = 0) =>
+        new(era, new(id, name, price, kind, lots, load, homes, 0, ServiceLevel: level), art, unit, shelter, demand, generation,
+            fuel, fuelProduction);
 
     private static WorldEventRule[] CreateEvents()
     {
@@ -250,7 +325,7 @@ public static class WorldRules
                 TimeSpan.FromHours(12), MajorTiming, 5, 2, 4, row.Heavy));
             events.Add(new($"era_{index}_critical", era, row.Critical, WorldEventKind.Raid, Severity.Critical,
                 TimeSpan.FromHours(24), CriticalTiming, 8, 3, 8, row.Crisis));
-            events.Add(new($"era_{index}_riot", era, index >= (int)Era.Industrial ? "Blackout Riot" : "Supply Shortage Riot",
+            events.Add(new($"era_{index}_riot", era, index >= (int)Era.Industrial ? "Blackout Riot" : "Fuel Shortage Riot",
                 WorldEventKind.Riot, Severity.Major, OutageToRiot - OutageWarning, RiotTiming, 5, 1, 4, WorldUnitKind.Rioter));
         }
         return events.ToArray();

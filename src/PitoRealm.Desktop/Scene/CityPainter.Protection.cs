@@ -121,7 +121,7 @@ internal sealed partial class CityPainter
         return (route.Left + (right ? current : cycle - current), right);
     }
 
-    private void PaintVehicle(string[] art, int x, int y, bool right, bool inSky, bool alternate, uint? sky = null,
+    private void PaintVehicle(string[] art, int x, int y, bool right, bool inSky, bool alternate, bool translucentSky = false,
         bool occlude = true)
     {
         int width = art[0].Length;
@@ -131,8 +131,12 @@ internal sealed partial class CityPainter
             {
                 int px = x + (right ? column : width - 1 - column);
                 int py = y + row;
-                if (inSky && occlude && canvas.Get(px, py) != (sky ?? stripBackdrop.Get(px, py)))
-                    continue;
+                if (inSky && occlude)
+                {
+                    uint scenery = canvas.Get(px, py);
+                    if (translucentSky ? scenery >> 24 >= 0xC0 : scenery != stripBackdrop.Get(px, py))
+                        continue;
+                }
 
                 uint color = art[row][column] switch
                 {

@@ -78,8 +78,12 @@ internal static class DemoSave
         if (end == Era.Modern)
         {
             Build("modern_police");
+            Execute(city, new BuyUtilityPack(1));
+            Execute(city, new BuyUtilityPack(1));
             Execute(city, new BuySupplies(1, 3));
         }
+        else
+            Build("camp_woodpile");
         Execute(city, new BuyLand(nextPlot));
         Execute(city, new RecruitResidents(city.GetSnapshot().World!.ResidentCapacity));
 

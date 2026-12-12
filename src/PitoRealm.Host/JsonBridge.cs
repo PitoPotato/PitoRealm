@@ -34,7 +34,11 @@ public static class JsonBridge
         defenseSupply = new { price = new Coins(1), cap = Rules.SupplyCapacity, points = Rules.SupplyBonus },
         unified = new { WorldRules.Version, WorldRules.Eras, WorldRules.Catalog, WorldRules.Events, WorldRules.ResidentKinds,
             WorldRules.OutageWarning, WorldRules.OutageToRiot, WorldRules.MaximumSupplies,
-            utilityPack = new { price = WorldRules.UtilityPackPrice, hours = Rules.Pack.TotalHours },
+            utilityPack = new { price = WorldRules.UtilityPackPrice },
+            fuel = new { price = WorldRules.UtilityPackPrice, eras = WorldRules.Eras
+                .Where(era => era.Era < Era.Industrial).Select(era => new { era.Era, fuel = WorldRules.FuelFor(era.Era) }) },
+            powerGrid = new { price = WorldRules.UtilityPackPrice, WorldRules.EnergyPackUnits, WorldRules.EnergyStorageUnits,
+                WorldRules.LocalBaseLoadPerHour, WorldRules.LocalAdditionalLoadPercent },
             kits = WorldRules.Eras.Select(era => new { era.Era, kit = WorldRules.Kit(era.Era) }) }
     };
 

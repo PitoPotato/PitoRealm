@@ -325,12 +325,16 @@
                                     </DockPanel>
                                     <TextBlock x:Name="ReserveLabel" Style="{StaticResource Body}" />
                                     <ProgressBar x:Name="ReserveMeter" Style="{StaticResource CityMeter}" AutomationProperties.Name="Utility reserve" />
+                                    <TextBlock x:Name="RuntimeLabel" Style="{StaticResource Body}" Margin="0,0,0,8" />
                                     <TextBlock x:Name="UtilityDetails" Style="{StaticResource Body}" />
-                                    <ProgressBar x:Name="DemandMeter" Style="{StaticResource CityMeter}" AutomationProperties.Name="Utility demand" />
+                                    <ProgressBar x:Name="DemandMeter" Style="{StaticResource CityMeter}" AutomationProperties.Name="Demand covered locally" />
+                                    <TextBlock x:Name="GenerationLimit" Style="{StaticResource Muted}" Margin="0,0,0,8" />
                                     <TextBlock x:Name="UnrestNotice" Style="{StaticResource Muted}" Margin="0,0,0,8" />
-                                    <Button x:Name="PowerButton" Content="Refill power" Click="OnPower" HorizontalAlignment="Left" Style="{StaticResource PrimaryButton}" />
+                                    <Button x:Name="PowerButton" Click="OnPower" HorizontalAlignment="Stretch" Style="{StaticResource PrimaryButton}">
+                                        <TextBlock x:Name="PowerPurchaseLabel" TextWrapping="Wrap" />
+                                    </Button>
                                     <CheckBox x:Name="AutoTopUp" Click="OnAutoTopUp">
-                                        <TextBlock Text="Auto-refill after studying when less than 24 hours remain" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="AutoTopUpLabel" TextWrapping="Wrap" />
                                     </CheckBox>
                                 </StackPanel>
                             </Border>
@@ -387,7 +391,7 @@
                                         <Button Content="Minor attack" Tag="raid:Minor" Click="OnTestEvent" />
                                         <Button Content="Major attack" Tag="raid:Major" Click="OnTestEvent" />
                                         <Button Content="Critical attack" Tag="raid:Critical" Click="OnTestEvent" />
-                                        <Button Content="Blackout and riot" Tag="riot" Click="OnTestEvent" />
+                                        <Button x:Name="RiotTestButton" Tag="riot" Click="OnTestEvent" />
                                         <Button Content="Armed robbery" Tag="era_5_minor" Click="OnTestEvent" />
                                         <Button Content="Medieval siege" Tag="era_3_critical" Click="OnTestEvent" />
                                         <Button Content="Runaway steam engine" Tag="era_4_minor" Click="OnTestEvent" />
