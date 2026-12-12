@@ -35,7 +35,7 @@ internal sealed partial class StudyTimerPanel : UserControl
         this.game = game;
         this.showSettings = showSettings;
         InitializeComponent();
-        animation = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = StudyFlame.FrameInterval };
+        animation = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
         animation.Tick += (_, _) =>
         {
             flameFrame = StudyFlame.NextFrame(flameFrame, restingFlame);
@@ -448,6 +448,7 @@ internal sealed partial class StudyTimerPanel : UserControl
         if (restingFlame != resting)
             flameFrame = 0;
         restingFlame = resting;
+        animation.Interval = StudyFlame.FrameInterval(resting);
         ClockFace.Foreground = StudyFlame.ClockBrush(stage, resting);
         AutomationProperties.SetName(FullFlame, StudyFlame.MascotName(stage, resting));
         DrawFlame();

@@ -1,73 +1,38 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using PitoRealm.Desktop.Scene;
 
 namespace PitoRealm.Desktop.Panel;
 
-/// <summary>Devkidd's animated fires with a pixel face inside their bright centers.</summary>
+/// <summary>32-pixel study flames and the sleeping spirit, shared by both timers.</summary>
 internal static class StudyFlame
 {
     private const int Size = 32;
     private const int Stride = Size * sizeof(uint);
     private const string ResourcePrefix = "PitoRealm.Desktop.Assets.StudyFlame.";
-    private const int FrameCount = 14;
-    private const int SleepCycleFrames = FrameCount * 5;
-    private const int FirstSleepGlyphFrame = 16;
-    private const int SleepGlyphLifetime = 18;
-    private const int SleepGlyphSpacing = 7;
-    private const int SleepGlyphCount = 3;
-    internal static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(100);
+    private const int Columns = 14;
+    private const int StudyFrames = Columns * 6;
+    private const int RestFrames = StudyFrames * 2;
 
-    private sealed record Palette(string Sheet, string Name, uint Accent, uint Face, int FaceX, int FaceY);
+    private sealed record Palette(string Sheet, string Name, uint Accent, uint Ink, int X, int Y, int Phase, int Direction);
 
     private static readonly Palette[] Palettes =
     [
-        new("Yellow", "Golden", 0xFFEFD8A6, 0xFF42252C, 15, 25), // Group 6 - 2
-        new("Red", "Scarlet", 0xFFFFA493, 0xFF491D32, 16, 25), // Group 4 - 2
-        new("Purple", "Violet", 0xFFF3DAFF, 0xFF321B48, 16, 25), // Group 5 - 2
-        new("Blue", "Blue", 0xFFE0F3FF, 0xFF152144, 15, 24), // Group 7 - 2
-        new("Green", "Green", 0xFFD5FCEA, 0xFF193D31, 16, 25), // Group 4 - 2
-        new("White", "White", 0xFFF0EFFF, 0xFF363745, 15, 24) // Group 7 - 2
+        new("Yellow", "Golden", 0xFFEFD8A6, 0xFF42252C, 15, 25, 0, 1),
+        new("Red", "Scarlet", 0xFFFFA493, 0xFF491D32, 16, 25, 21, -1),
+        new("Purple", "Violet", 0xFFF3DAFF, 0xFF321B48, 16, 25, 55, 1),
+        new("Blue", "Blue", 0xFFE0F3FF, 0xFF152144, 15, 24, 36, -1),
+        new("Green", "Green", 0xFFD5FCEA, 0xFF193D31, 16, 25, 68, 1),
+        new("White", "White", 0xFFF0EFFF, 0xFF363745, 15, 24, 12, -1)
     ];
 
-    private static readonly Palette RestPalette = Palettes[0] with
-    {
-        Name = "Sleeping gray",
-        Accent = 0xFFD2D2D2,
-        Face = 0xFF333333
-    };
+    private static readonly Lazy<BitmapSource[]>[] Flames = Palettes
+        .Select(palette => new Lazy<BitmapSource[]>(() => Load(palette.Sheet, palette))).ToArray();
+    private static readonly Lazy<BitmapSource[]> Sleeping = new(() => Load("Rest", null));
 
-    private static readonly (int X, int Y)[] FacePixels =
-    [
-        (-4, -2), (-4, -1), (-3, -1), (-3, 0), (-2, 0),
-        (4, -2), (4, -1), (3, -1), (3, 0), (2, 0),
-        (-1, 3), (0, 3), (1, 3), (2, 2)
-    ];
-
-    private static readonly (int X, int Y)[] SleepingFacePixels =
-    [
-        (-5, -2), (-4, -1), (-3, -1), (-2, -2),
-        (2, -2), (3, -1), (4, -1), (5, -2),
-        (0, 1), (-1, 2), (1, 2), (0, 3)
-    ];
-
-    private static readonly (int X, int Y)[] SmallSleepGlyph =
-    [
-        (0, 0), (1, 0), (2, 0),
-        (1, 1),
-        (0, 2), (1, 2), (2, 2)
-    ];
-
-    private static readonly (int X, int Y)[] LargeSleepGlyph =
-    [
-        (0, 0), (1, 0), (2, 0), (3, 0),
-        (2, 1), (3, 1), (1, 2), (2, 2), (0, 3), (1, 3),
-        (0, 4), (1, 4), (2, 4), (3, 4)
-    ];
-
-    private static readonly Lazy<BitmapSource[]>[] Frames = Palettes
-        .Select(palette => new Lazy<BitmapSource[]>(() => Load(palette))).ToArray();
-    private static readonly Lazy<BitmapSource[]> RestFrames = new(LoadSleepLoop);
+    // Both loops last 8.4 seconds. Only the drifting Zs need the faster cadence.
+    internal static TimeSpan FrameInterval(bool resting) => TimeSpan.FromMilliseconds(resting ? 50 : 100);
 
     internal static int StageFor(long milliseconds) => milliseconds switch
     {
@@ -80,102 +45,88 @@ internal static class StudyFlame
     };
 
     internal static BitmapSource Image(int stage, int frame, bool resting) =>
-        resting ? RestFrames.Value[frame] : Frames[stage].Value[frame];
+        resting ? Sleeping.Value[frame] : Flames[stage].Value[frame];
 
     internal static int NextFrame(int frame, bool resting) =>
-        (frame + 1) % (resting ? SleepCycleFrames : FrameCount);
+        (frame + 1) % (resting ? RestFrames : StudyFrames);
 
     internal static Brush ClockBrush(int stage, bool resting)
     {
-        uint rgb = (resting ? RestPalette : Palettes[stage]).Accent;
+        uint rgb = resting ? 0xFFD2D2D2 : Palettes[stage].Accent;
         var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
         brush.Freeze();
         return brush;
     }
 
     internal static string MascotName(int stage, bool resting) =>
-        resting ? $"{RestPalette.Name} flame" : $"{Palettes[stage].Name} study flame";
+        resting ? "Sleeping flame on a cloud" : $"{Palettes[stage].Name} study flame";
 
-    private static BitmapSource[] LoadSleepLoop()
+    private static BitmapSource[] Load(string sheetName, Palette? face)
     {
-        BitmapSource[] sleeping = Load(RestPalette, sleeping: true);
-        var frames = new BitmapSource[SleepCycleFrames];
-        var pixels = new uint[Size * Size];
-        int end = FirstSleepGlyphFrame + (SleepGlyphCount - 1) * SleepGlyphSpacing + SleepGlyphLifetime;
-        for (int frame = 0; frame < frames.Length; frame++)
-        {
-            BitmapSource flame = sleeping[frame % FrameCount];
-            if (frame < FirstSleepGlyphFrame || frame >= end)
-            {
-                frames[frame] = flame;
-                continue;
-            }
-
-            flame.CopyPixels(pixels, Stride, 0);
-            for (int glyph = 0; glyph < SleepGlyphCount; glyph++)
-                DrawSleepGlyph(pixels, frame - FirstSleepGlyphFrame - glyph * SleepGlyphSpacing);
-            frames[frame] = FreezeSprite(pixels);
-        }
-        return frames;
-    }
-
-    private static void DrawSleepGlyph(uint[] pixels, int age)
-    {
-        if (age is < 0 or >= SleepGlyphLifetime)
-            return;
-
-        int left = 27 + age / 12;
-        int top = 19 - age;
-        uint opacity = (uint)Math.Min(230, Math.Min((age + 2) * 60, (SleepGlyphLifetime - age) * 45));
-        uint color = (opacity << 24) | 0x00E6E6E6;
-        foreach (var (x, y) in age < 6 ? SmallSleepGlyph : LargeSleepGlyph)
-            pixels[(top + y) * Size + left + x] = color;
-    }
-
-    private static BitmapSource[] Load(Palette palette, bool sleeping = false)
-    {
-        string resource = ResourcePrefix + palette.Sheet + ".png";
+        string resource = ResourcePrefix + sheetName + ".png";
         using Stream stream = typeof(StudyFlame).Assembly.GetManifestResourceStream(resource)
             ?? throw new InvalidDataException($"Missing study flame sprite sheet: {resource}");
         BitmapSource sheet = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-        if (sheet.PixelWidth != FrameCount * Size || sheet.PixelHeight != Size)
+        int rows = face is null ? RestFrames / Columns : 1;
+        if (sheet.PixelWidth != Columns * Size || sheet.PixelHeight != rows * Size)
             throw new InvalidDataException($"Unexpected dimensions for study flame sprite sheet: {resource}");
 
         var source = new FormatConvertedBitmap(sheet, PixelFormats.Bgra32, null, 0);
-        var frames = new BitmapSource[FrameCount];
+        var frames = new BitmapSource[face is null ? RestFrames : StudyFrames];
+        var sprite = new PixelCanvas(Size, Size);
         for (int frame = 0; frame < frames.Length; frame++)
         {
-            var pixels = new uint[Size * Size];
-            source.CopyPixels(new Int32Rect(frame * Size, 0, Size, Size), pixels, Stride, 0);
+            // Fire repeats every 14 ticks underneath a longer expression cycle.
+            // The resting sheet already contains the complete animation, in row-major order.
+            int column = frame % Columns;
+            int row = face is null ? frame / Columns : 0;
+            source.CopyPixels(new Int32Rect(column * Size, row * Size, Size, Size), sprite.Pixels, Stride, 0);
+            if (face is not null)
+                DrawFace(sprite, face, frame);
 
-            if (sleeping)
-            {
-                for (int i = 0; i < pixels.Length; i++)
-                    pixels[i] = RestShade(pixels[i]);
-            }
-
-            foreach (var (x, y) in sleeping ? SleepingFacePixels : FacePixels)
-                pixels[(palette.FaceY + y) * Size + palette.FaceX + x] = palette.Face;
-
-            frames[frame] = FreezeSprite(pixels);
+            var image = BitmapSource.Create(Size, Size, 96, 96, PixelFormats.Bgra32, null, sprite.Pixels, Stride);
+            image.Freeze();
+            frames[frame] = image;
         }
         return frames;
     }
 
-    private static BitmapSource FreezeSprite(uint[] pixels)
+    private static void DrawFace(PixelCanvas sprite, Palette face, int frame)
     {
-        BitmapSource sprite = BitmapSource.Create(Size, Size, 96, 96, PixelFormats.Bgra32, null, pixels, Stride);
-        sprite.Freeze();
-        return sprite;
-    }
+        int tick = (frame + face.Phase) % StudyFrames;
+        int glance = face.Direction * (tick is >= 10 and < 25 ? 1 : tick is >= 51 and < 65 ? -1 : 0);
+        bool blink = tick is 29 or 30 or 74;
+        bool narrow = tick is >= 8 and < 15 or >= 34 and < 42 or >= 59 and < 66;
+        bool arched = tick is >= 16 and < 23 or >= 53 and < 62;
+        bool smirk = tick is >= 13 and < 28 or >= 36 and < 44 or >= 52 and < 69;
+        bool lift = tick is >= 17 and < 22 or >= 55 and < 61;
+        bool lean = tick is >= 14 and < 25 or >= 53 and < 64;
+        int cx = face.X + glance;
+        int cy = face.Y - (lean ? 1 : 0);
 
-    private static uint RestShade(uint pixel)
-    {
-        uint red = (pixel >> 16) & 0xFF;
-        uint green = (pixel >> 8) & 0xFF;
-        uint blue = pixel & 0xFF;
-        uint luma = (54 * red + 183 * green + 19 * blue) >> 8;
-        uint gray = 22 + (luma * 176 >> 8);
-        return (pixel & 0xFF000000) | (gray << 16) | (gray << 8) | gray;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            int x = cx + 4 * side;
+            // These two sprites have higher, off-centre highlights.
+            if (glance != 0 && face.Sheet is "Blue" or "White")
+                x = side < 0 ? 12 : glance < 0 ? 18 : 19;
+            int y = cy - (side == 1 && arched ? 1 : 0);
+
+            // The upper edge stays angled even at the narrowest point of the blink.
+            sprite.Set(x, y - (blink ? 1 : 2), face.Ink);
+            if (!blink)
+            {
+                sprite.Set(x - side, y - 1, face.Ink);
+                if (!narrow || (arched && side == 1))
+                    sprite.Set(x, y - 1, face.Ink);
+            }
+            sprite.Set(x - side, y, face.Ink);
+            sprite.Set(x - 2 * side, y, face.Ink);
+        }
+
+        sprite.Fill(cx - (smirk ? 2 : 1), cy + 3, smirk ? 4 : 3, 1, face.Ink);
+        sprite.Set(cx + 2, cy + 2, face.Ink);
+        if (lift)
+            sprite.Set(cx + 3, cy + 1, face.Ink);
     }
 }
