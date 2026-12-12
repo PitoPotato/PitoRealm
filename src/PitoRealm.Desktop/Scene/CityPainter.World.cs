@@ -9,6 +9,7 @@ internal sealed partial class CityPainter
     private const int WorldGround = 30;
     private const int WorldArtFloor = 36;
     private const int WorldStatusTop = 34;
+    private static readonly string[] Flame = ["..#..", "..##.", ".###.", "#####", ".###."];
     private readonly WorldCombatMotion combatMotion = new();
     private readonly PixelCanvas worldArt = new(80, Height);
     private readonly PixelCanvas unlitWorldArt = new(80, Height);
@@ -132,7 +133,7 @@ internal sealed partial class CityPainter
         {
             if (building.Lot is { } lot)
                 PaintWorldBuilding(canvas, building, street.Left + lot * street.Pitch,
-                    Math.Max(1, street.Pitch * building.Lots - 1), WorldGround, district.HasPower);
+                    Math.Max(1, street.Pitch * building.Lots - 1), WorldGround, building.Operational);
         }
         CompositeBuildingGlow();
     }
@@ -142,9 +143,10 @@ internal sealed partial class CityPainter
         bool alert = world.Event is not null;
         canvas.Fill(0, WorldStatusTop, canvas.Width, Height - WorldStatusTop, StatusBackground);
         canvas.Fill(0, WorldStatusTop, canvas.Width, 1, alert ? WarningInk : StatusBorder);
-        Shape(canvas, 7, 35, Bolt, district.HasPower ? PowerInk : WarningInk);
-        string status = !district.HasPower ? "OFF" : world.PowerGrid is { DrawPerHour: 0 } grid
-            ? grid.DemandPerHour > 0 ? "LOCAL" : "IDLE"
+        Shape(canvas, 7, 35, world.FuelReserve is not null ? Flame : Bolt, district.HasPower ? PowerInk : WarningInk);
+        int draw = world.PowerGrid?.DrawPerHour ?? world.FuelReserve?.DrawPerHour ?? 0;
+        string status = !district.HasPower ? "OFF" : draw == 0
+            ? district.ReservedLoad > 0 ? "LOCAL" : "IDLE"
             : PowerRemaining(district.ReserveMilliseconds);
         canvas.Text(15, 35, status, district.HasPower ? Ink : WarningInk);
         canvas.Text(49, 35, $"PD {district.PolicePoints}", PoliceInk);

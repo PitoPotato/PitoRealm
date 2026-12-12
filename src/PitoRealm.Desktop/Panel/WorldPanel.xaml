@@ -391,7 +391,7 @@
                                         <Button Content="Minor attack" Tag="raid:Minor" Click="OnTestEvent" />
                                         <Button Content="Major attack" Tag="raid:Major" Click="OnTestEvent" />
                                         <Button Content="Critical attack" Tag="raid:Critical" Click="OnTestEvent" />
-                                        <Button Content="Blackout and riot" Tag="riot" Click="OnTestEvent" />
+                                        <Button x:Name="RiotTestButton" Tag="riot" Click="OnTestEvent" />
                                         <Button Content="Armed robbery" Tag="era_5_minor" Click="OnTestEvent" />
                                         <Button Content="Medieval siege" Tag="era_3_critical" Click="OnTestEvent" />
                                         <Button Content="Runaway steam engine" Tag="era_4_minor" Click="OnTestEvent" />

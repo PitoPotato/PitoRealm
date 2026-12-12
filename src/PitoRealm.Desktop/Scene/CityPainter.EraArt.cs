@@ -88,6 +88,21 @@ internal sealed partial class CityPainter
                 "#####sdddddddds###"
             ]),
 
+            ["camp_woodpile"] = new(
+            [
+                "...#..............",
+                "...#....#.........",
+                "...#....#.........",
+                "...#tttt#.........",
+                "...#wwww#.........",
+                "..t#wwww#..ttt....",
+                ".#tttttt#.#www#...",
+                "#hwwhwwh##hwww##..",
+                "#wttwttw#twttww#..",
+                "#twwtwwt#wtwwtw#..",
+                "##sssssssssssssss#"
+            ]),
+
             // Đồ đá
             ["stone_home"] = new(
             [
@@ -165,6 +180,23 @@ internal sealed partial class CityPainter
                 ".#wllwdtttdwww#",
                 ".#wwwwdddddwww#",
                 ".##rrrrrrrrrr##"
+            ]),
+
+            ["stone_woodcamp"] = new(
+            [
+                "........#...........",
+                ".......rrr..........",
+                "......rrrrr.........",
+                ".....rrtttrr........",
+                "....rrtttttrr.......",
+                "...rrrrrrrrrrr......",
+                "....#h#...#h#.......",
+                "....#w#...#w#...tt..",
+                "...##w#..l#w#..#hh#.",
+                "..#ttt#.##tw#.##ww##",
+                ".#hwwhw#hwwh##hwwww#",
+                "##wttww#twttwwttwww#",
+                "#ssssssssssssssssss#"
             ]),
 
             // Đồ đồng
@@ -251,6 +283,23 @@ internal sealed partial class CityPainter
                 ".###ttttttttttttttt###.",
                 ".wwwwwwwwwwwwwwwwwwwww#",
                 "#wwwwwwwwwwwwwwwwwwwww#"
+            ]),
+
+            ["bronze_charcoal_kiln"] = new(
+            [
+                "..........bb........",
+                "...........bbb......",
+                ".........hhhhh......",
+                ".........rrrrr......",
+                ".......#rrrrrr#.....",
+                ".....#rrtttttrrr#...",
+                "....#rrtttrtttrrr#..",
+                "...#rrtttrrrrrtrrr#.",
+                "...#trr#ddddd#rrtr#.",
+                "..#www#deeleed#www#.",
+                ".#swww#dlleeld#www#.",
+                "##swww#sssssss#www##",
+                "#ssssssssssssssssss#"
             ]),
 
             // Trung cổ
@@ -354,6 +403,23 @@ internal sealed partial class CityPainter
                 "#wwwwwwhhdddddhhwwwww#",
                 "#wwwwwwhhdddddhhwwwww#",
                 "#ssssssssssssssssssss#"
+            ]),
+
+            ["medieval_oil_press"] = new(
+            [
+                ".........#............",
+                "........rrr...........",
+                "......rrrtrrr.........",
+                ".....rrrtttrrr........",
+                "...rrrrtttttrrrr......",
+                "..rrrrrrrrrrrrrrr.....",
+                "...#wwtstlstsww#......",
+                "...#whw#eee#hww#..tt..",
+                "...#wsddsssdwst#.#ww#.",
+                "..##wsdwwttdwst##trr##",
+                ".#ttwsdwwstdwst#twwww#",
+                "#twwtwdssstdwst#rwwrr#",
+                "#sssstsssssdssssssss##"
             ]),
 
             // Công nghiệp

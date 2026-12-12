@@ -198,9 +198,8 @@ public sealed class PitoRealmEngine : IDisposable
         // In the outage drill, the temporary city starts with its utilities cut.
         if (rule.Kind == WorldEventKind.Riot)
         {
-            drill.World!.DrillPowerCut = true;
-            drill.World.EnergyUnitTicks = 0;
-            WorldCity.City(drill).ReserveUntil = now;
+            drill.World!.DrillUtilitiesCut = true;
+            drill.World.UtilityUnitTicks = 0;
             WorldCity.City(drill).OutageSince = now - WorldRules.OutageWarning;
         }
         WorldSimulation.BeginDrill(drill, rule, now);

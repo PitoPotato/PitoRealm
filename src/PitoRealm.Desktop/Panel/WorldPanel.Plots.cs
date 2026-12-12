@@ -450,8 +450,8 @@ internal sealed partial class WorldPanel
             : IconText("\uE716", Text.Quantity(WorldRules.ResidentSlots(item), "resident slot"));
         benefit.Margin = new Thickness(0, 6, 0, 0);
         content.Children.Add(benefit);
-        if (EnergyEffect(item) is { } energy)
-            content.Children.Add(Label(energy, size: 11));
+        if (UtilityEffect(item) is { } utility)
+            content.Children.Add(Label(utility, size: 11));
         if (era is { } targetEra)
             content.Children.Add(Label(WorldRules.For(targetEra).Name, size: 11));
         var button = new Button
@@ -505,7 +505,9 @@ internal sealed partial class WorldPanel
         AddBuildingStats(choice.Item, existing?.Condition ?? Condition.Intact);
         if (plot is { } site)
         {
-            if (choice.Kind == PlacementKind.Move && site == existing?.Lot)
+            if (FuelSiteOccupied(city, choice))
+                PlacementHint.Text = Text.Error("fuel_site_exists");
+            else if (choice.Kind == PlacementKind.Move && site == existing?.Lot)
                 PlacementHint.Text = "Choose a different lot.";
             else if (!fits)
                 PlacementHint.Text = $"Needs {Text.Quantity(choice.Item.Lots, "clear lot")} starting at lot {site + 1}.";
@@ -554,11 +556,16 @@ internal sealed partial class WorldPanel
         if (plot is not { } start)
             return (null, false);
         bool fits = start + choice.Item.Lots <= world.OwnedPlots &&
+            !FuelSiteOccupied(city, choice) &&
             (choice.Kind != PlacementKind.Move || start != source?.Lot) &&
             !city.Districts[0].Buildings.Any(building => building.Id != choice.ReferenceId && building.Lot is { } lot &&
                 lot < start + choice.Item.Lots && start < lot + building.Lots);
         return (start, fits);
     }
+
+    private static bool FuelSiteOccupied(CitySnapshot city, PlacementChoice choice) =>
+        choice.Kind == PlacementKind.Build && WorldRules.Profile(choice.Item.Id) is { FuelProductionPerHour: > 0 } &&
+        city.Districts[0].Buildings.Any(building => WorldRules.Profile(building.CatalogId) is { FuelProductionPerHour: > 0 });
 
     private static Coins PlacementPrice(PlacementChoice choice) => choice.Kind switch
     {
@@ -661,30 +668,29 @@ internal sealed partial class WorldPanel
         SelectionStats.Children.Add(IconText("\uE716", Text.Quantity(condition == Condition.Ruined ? 0 : WorldRules.ResidentSlots(item), "resident slot")));
         if (condition != Condition.Ruined && BuildingPerk(item) is { } perk)
             SelectionStats.Children.Add(IconText(icon, perk, ink));
-        if (EnergyEffect(item, condition) is { } energy)
-            SelectionStats.Children.Add(IconText("\uE7E8", energy, "#FFD48F"));
+        if (UtilityEffect(item, condition) is { } utility)
+            SelectionStats.Children.Add(IconText("\uE7E8", utility, "#FFD48F"));
     }
 
     private string BuildingEffect(CatalogItem item)
     {
         string slots = Text.Quantity(WorldRules.ResidentSlots(item), "resident slot");
-        return string.Join(" · ", new[] { slots, BuildingPerk(item), EnergyEffect(item) }.OfType<string>());
+        return string.Join(" · ", new[] { slots, BuildingPerk(item), UtilityEffect(item) }.OfType<string>());
     }
 
-    private string? EnergyEffect(CatalogItem item, Condition condition = Condition.Intact)
+    private string? UtilityEffect(CatalogItem item, Condition condition = Condition.Intact)
     {
-        if (snapshot?.World?.PowerGrid is null)
+        if (snapshot?.World is not { } world)
             return null;
-        if (WorldRules.EnergyGeneration(item) > 0)
-            return $"Generates {WorldRules.EnergyGeneration(item, condition):N0} EU/h";
-        int demand = WorldRules.EnergyDemand(item, condition);
-        return demand > 0 ? $"Uses {demand:N0} EU/h" : null;
+        string unit = WorldRules.FuelFor(world.Era)?.Unit ?? "EU";
+        if (WorldRules.UtilityProduction(item, world.Era) > 0)
+            return $"Supplies {WorldRules.UtilityProduction(item, world.Era, condition):N0} {unit}/h";
+        int demand = WorldRules.UtilityDemand(item, world.Era, condition);
+        return demand > 0 ? $"Uses {demand:N0} {unit}/h" : null;
     }
 
-    private string? BuildingPerk(CatalogItem item) => item.Kind switch
+    private static string? BuildingPerk(CatalogItem item) => item.Kind switch
         {
-            BuildingKind.Power or BuildingKind.Capacity when snapshot?.World?.PowerGrid is null =>
-                $"+{item.ServiceLevel} supply capacity",
             BuildingKind.Army => $"+{item.ServiceLevel} military",
             BuildingKind.Police => $"+{item.ServiceLevel} police",
             _ when WorldRules.Profile(item.Id)?.ShelterCapacity is > 0 and var capacity => $"{capacity} shelter spaces",

@@ -54,7 +54,7 @@ internal static class WorldSimulation
                 }
                 if (episode.Started && episode.NextStepAt <= cursor)
                 {
-                    WorldPower.Account(world, city, cursor);
+                    WorldUtilities.Account(world, city, cursor);
                     Step(city, world, episode, rule, cursor);
                     if (!drill)
                         changed |= Reconcile(state, city, world, cursor, report);
@@ -98,7 +98,7 @@ internal static class WorldSimulation
         }
         if (drill || world.Population == 0)
             return next;
-        Add(world.Era >= Era.Industrial ? WorldPower.Deadline(world, WorldPower.Flow(city)) : city.ReserveUntil);
+        Add(WorldUtilities.Deadline(world, WorldUtilities.Flow(city, world.Era)));
         if (world.Event is null)
         {
             Add(state.NextNotice);

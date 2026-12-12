@@ -111,7 +111,7 @@ internal sealed class GameService : IDisposable
             TimeSpan remaining = deadline - episode.ObservedAt;
             return remaining <= TimeSpan.FromMinutes(2) ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(1);
         }
-        if (city.World?.PowerGrid is { DrawPerHour: > 0 } && city.Districts[0].ReserveMilliseconds is > 0 and <= 120_000)
+        if (city.World is not null && city.Districts[0].ReserveMilliseconds is > 0 and <= 120_000)
             return TimeSpan.FromSeconds(1);
         return city.Districts.Any(district => district.ReserveUntil is not null && district.ReserveMilliseconds > 0)
             ? TimeSpan.FromMinutes(1) : null;

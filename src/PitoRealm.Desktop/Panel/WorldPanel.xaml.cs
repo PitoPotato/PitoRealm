@@ -110,38 +110,32 @@ internal sealed partial class WorldPanel : UserControl
     private void UpdateServices(CitySnapshot city, WorldView world, DistrictView district, CitySnapshot? previous)
     {
         PowerGridView? grid = world.PowerGrid;
-        string service = grid is not null ? "Electricity" : "Supplies";
+        FuelReserveView? fuelReserve = world.FuelReserve;
+        FuelRule? fuel = WorldRules.FuelFor(world.Era);
+        string service = fuel?.Name ?? "Electricity";
+        string unit = fuel?.Unit ?? "EU";
+        int pack = WorldRules.UtilityPackUnits(world.Era);
+        int capacity = pack * WorldRules.UtilityStoragePacks;
+        decimal stored = grid?.StoredUnits ?? fuelReserve?.StoredUnits ?? 0;
+        int demand = grid?.DemandPerHour ?? fuelReserve?.DemandPerHour ?? 0;
+        int available = grid?.AvailableGenerationPerHour ?? fuelReserve?.AvailableProductionPerHour ?? 0;
+        int local = grid?.LocalSupplyPerHour ?? fuelReserve?.LocalSupplyPerHour ?? 0;
+        int draw = demand - local;
         UtilityLine.Text = district.HasPower ? service : $"{service} interrupted";
-        bool showPower = grid is not null;
-        RuntimeLabel.Visibility = GenerationLimit.Visibility = showPower ? Visibility.Visible : Visibility.Collapsed;
-        bool packFits;
-        if (grid is not null)
-        {
-            ReserveLabel.Text = $"Stored · {grid.StoredUnits:N1} / {WorldRules.EnergyStorageUnits:N0} EU";
-            RuntimeLabel.Text = !district.HasPower ? "Power reserve depleted" : grid.DrawPerHour > 0
-                ? $"Time remaining · {Duration(TimeSpan.FromMilliseconds(district.ReserveMilliseconds))}"
-                : grid.DemandPerHour > 0 ? "Fully powered by local plants" : "No electricity demand";
-            SetMeter(ReserveMeter, (double)grid.StoredUnits, WorldRules.EnergyStorageUnits, district.LowReserve || !district.HasPower);
-            UtilityDetails.Text = $"Demand · {grid.DemandPerHour:N0} EU/h\n" +
-                $"Local supply · {grid.LocalSupplyPerHour:N0} / {grid.AvailableGenerationPerHour:N0} EU/h available\n" +
-                $"Reserve draw · {grid.DrawPerHour:N0} EU/h";
-            SetMeter(DemandMeter, grid.LocalSupplyPerHour, grid.DemandPerHour);
-            GenerationLimit.Text = $"Local plants can cover the first {WorldRules.LocalBaseLoadPerHour} EU/h and up to " +
-                $"{WorldRules.LocalAdditionalLoadPercent}% of additional demand.";
-            PowerPurchaseLabel.Text = $"Buy {WorldRules.EnergyPackUnits:N0} EU · {Text.Price(WorldRules.UtilityPackPrice)}";
-            AutoTopUpLabel.Text = "Buy one power pack after studying when 24 hours or less remain";
-            packFits = grid.StoredUnits <= WorldRules.EnergyStorageUnits - WorldRules.EnergyPackUnits;
-        }
-        else
-        {
-            ReserveLabel.Text = $"Reserve · {Text.Duration(district.ReserveMilliseconds)} left";
-            SetMeter(ReserveMeter, district.ReserveMilliseconds, Rules.MaximumReserve.TotalMilliseconds, district.LowReserve || !district.HasPower);
-            UtilityDetails.Text = $"Demand · {district.ReservedLoad} / {district.OperatingCapacity}";
-            SetMeter(DemandMeter, district.ReservedLoad, district.OperatingCapacity, district.ReservedLoad > district.OperatingCapacity);
-            PowerPurchaseLabel.Text = $"Buy 72 hours of supplies · {Text.Price(WorldRules.UtilityPackPrice)}";
-            AutoTopUpLabel.Text = "Refill supplies after studying when 24 hours or less remain";
-            packFits = district.ReserveMilliseconds <= Rules.Pack.TotalMilliseconds;
-        }
+        ReserveLabel.Text = $"Stored · {stored:N1} / {capacity:N0} {unit}";
+        RuntimeLabel.Text = !district.HasPower ? "Reserve depleted" : draw > 0
+            ? $"Time remaining · {Duration(TimeSpan.FromMilliseconds(district.ReserveMilliseconds))}"
+            : demand > 0 ? "Fully supplied by local production" : "No demand";
+        SetMeter(ReserveMeter, (double)stored, capacity, district.LowReserve || !district.HasPower);
+        UtilityDetails.Text = $"Demand · {demand:N0} {unit}/h\n" +
+            $"Local supply · {local:N0} / {available:N0} {unit}/h available\n" +
+            $"Reserve draw · {draw:N0} {unit}/h";
+        SetMeter(DemandMeter, local, demand);
+        GenerationLimit.Text = fuel is not null ? "One fuel site per city. Upgrade it as you advance." :
+            $"Local plants can cover the first {WorldRules.LocalBaseLoadPerHour} EU/h and up to " +
+            $"{WorldRules.LocalAdditionalLoadPercent}% of additional demand.";
+        PowerPurchaseLabel.Text = $"Buy {pack:N0} {unit} · {Text.Price(WorldRules.UtilityPackPrice)}";
+        AutoTopUpLabel.Text = "Buy one pack after studying when 24 hours or less remain";
         UnrestNotice.Text = world.UnrestAt is { } unrest && world.Event is null ? $"Unrest may begin at {Text.When(unrest)}." : "";
         UnrestNotice.Visibility = UnrestNotice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (previous?.World is not { } oldWorld || previous.Districts[0].PolicePoints != district.PolicePoints ||
@@ -157,7 +151,7 @@ internal sealed partial class WorldPanel : UserControl
         SupplyLabel.Text = $"Supply crates · {district.Supplies} / {WorldRules.MaximumSupplies}";
         SetMeter(SupplyMeter, district.Supplies, WorldRules.MaximumSupplies);
         PowerButton.IsEnabled = !IsDrill && (world.ResidentCapacity > 0 || world.Population > 0) &&
-            packFits && city.Wallet.Covers(WorldRules.UtilityPackPrice);
+            stored <= capacity - pack && city.Wallet.Covers(WorldRules.UtilityPackPrice);
         DefenseKit kit = WorldRules.Kit(world.Era);
         SupplyButton.Content = $"{kit.Name} · {Text.Price(kit.Price)}";
         SupplyButton.IsEnabled = !IsDrill && district.Supplies < WorldRules.MaximumSupplies && city.Wallet.Covers(kit.Price);
@@ -272,12 +266,16 @@ internal sealed partial class WorldPanel : UserControl
         AdvanceButton.Visibility = Visibility.Visible;
         AdvanceButton.Content = $"Advance to {next.Name} · {Text.Price(era.AdvancePrice)}";
         AdvanceButton.IsEnabled = ready && city.Wallet.Covers(era.AdvancePrice) && !IsDrill;
+        string currentResource = WorldRules.FuelFor(world.Era)?.Name ?? "Electricity";
+        string nextResource = WorldRules.FuelFor(next.Era)?.Name ?? "Electricity";
         AdvanceHint.Text = !ready ? "Complete the building requirements above."
-            : city.Wallet.Covers(era.AdvancePrice) ? "" : Text.Missing(city.Wallet, era.AdvancePrice);
+            : !city.Wallet.Covers(era.AdvancePrice) ? Text.Missing(city.Wallet, era.AdvancePrice)
+            : currentResource != nextResource ? $"All buildings will use {nextResource.ToLowerInvariant()}. Your reserve keeps its pack value." : "";
     }
 
     private void UpdateEraOptions(WorldView world)
     {
+        RiotTestButton.Content = world.Era < Era.Industrial ? "Fuel shortage and riot" : "Blackout and riot";
         EraPicker.ItemsSource = WorldRules.Eras.Where(era => era.Era <= world.Era).Reverse().ToArray();
         Roadmap.Children.Clear();
         foreach (EraRule step in WorldRules.Eras)
@@ -421,7 +419,7 @@ internal sealed partial class WorldPanel : UserControl
                 "drill_controls_unavailable" => "Time controls are available only in Test mode.",
                 "drill_active" => "End the drill before changing the city.",
                 "drill_unavailable" => "This drill needs a populated demo city.",
-                "reserve_limit" when snapshot?.World?.PowerGrid is not null => "There is not enough room in the electricity reserve for another pack.",
+                "reserve_limit" => "The reserve needs more room for another pack.",
                 _ => Text.Error(result.Code)
             });
             return result.Success;
@@ -485,8 +483,13 @@ internal sealed partial class WorldPanel : UserControl
     }
 
     private async void OnAdvance(object sender, RoutedEventArgs e) => await Run(new AdvanceEra(), "Unlocked the next era.");
-    private async void OnPower(object sender, RoutedEventArgs e) => await Run(new BuyUtilityPack(1),
-        snapshot?.World?.PowerGrid is not null ? $"Added {WorldRules.EnergyPackUnits:N0} EU." : "Added 72 hours of supplies.");
+    private async void OnPower(object sender, RoutedEventArgs e)
+    {
+        if (snapshot?.World is not { } world)
+            return;
+        string unit = WorldRules.FuelFor(world.Era)?.Unit ?? "EU";
+        await Run(new BuyUtilityPack(1), $"Added {WorldRules.UtilityPackUnits(world.Era):N0} {unit}.");
+    }
     private async void OnSupply(object sender, RoutedEventArgs e) => await Run(new BuySupplies(1), "Added one supply crate.");
     private async void OnVehicle(object sender, RoutedEventArgs e) => await Run(new RepairVehicle(), "Repaired one vehicle.");
     private async void OnTestEvent(object sender, RoutedEventArgs e)

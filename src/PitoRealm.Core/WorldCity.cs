@@ -46,7 +46,7 @@ internal static class WorldCity
                 world.Event = new() { RuleId = rule, WarnedAt = pending.WarnedAt, StartsAt = pending.ResolvesAt };
             }
         }
-        WorldPower.ConvertTimedReserve(world, city, now);
+        WorldUtilities.ConvertTimedReserve(world, city, now);
         AddResidents(world, ExistingPopulation(city, world), WorldRules.StandardResident(world.Era));
         state.RulesVersion = WorldRules.Version;
         state.Districts = [city];
@@ -83,7 +83,9 @@ internal static class WorldCity
     public static void MigrateUtilities(ChangeSet changes)
     {
         GameState state = changes.State;
-        WorldPower.ConvertTimedReserve(state.World!, City(state), state.SimulatedUntil);
+        WorldData world = state.World!;
+        if (state.RulesVersion <= WorldRules.TimedUtilityVersion || world.Era < Era.Industrial)
+            WorldUtilities.ConvertTimedReserve(world, City(state), state.SimulatedUntil);
         state.RulesVersion = WorldRules.Version;
         changes.Dirty = true;
     }
@@ -95,28 +97,15 @@ internal static class WorldCity
     }
 
     public static DistrictData City(GameState state) => state.Districts[0];
-    public static int Load(DistrictData city) => city.Buildings.Where(building => building.Condition != Condition.Ruined)
-        .Sum(building => building.Item.Load);
-
-    public static int PowerOutput(DistrictData city) => 4 + city.Buildings.Where(building =>
-        building.Item.Kind is BuildingKind.Power or BuildingKind.Capacity).Sum(building => building.Condition switch
-        {
-            Condition.Intact => building.Item.ServiceLevel,
-            Condition.Damaged => building.Item.ServiceLevel * 3 / 4,
-            Condition.Severe => building.Item.ServiceLevel / 3,
-            Condition.Critical => 0,
-            _ => 0
-        });
 
     public static bool HasPower(DistrictData city, WorldData world, DateTimeOffset at)
     {
-        if (world.DrillPowerCut)
-            return false;
-        if (world.Era < Era.Industrial)
-            return city.ReserveUntil > at && Load(city) <= PowerOutput(city);
-        PowerFlow flow = WorldPower.Flow(city);
-        return flow.Draw == 0 || WorldPower.Deadline(world, flow) > at;
+        UtilityFlow flow = WorldUtilities.Flow(city, world.Era);
+        return HasUtilities(world, flow, WorldUtilities.Deadline(world, flow), at);
     }
+
+    private static bool HasUtilities(WorldData world, UtilityFlow flow, DateTimeOffset? deadline, DateTimeOffset at) =>
+        !world.DrillUtilitiesCut && (flow.Draw == 0 || deadline > at);
 
     private static int ExistingPopulation(DistrictData city, WorldData world) =>
         Math.Max(0, city.Buildings.Where(building => building.Condition != Condition.Ruined)
@@ -201,7 +190,7 @@ internal static class WorldCity
         GameState state = changes.State;
         WorldData world = state.World!;
         DistrictData city = City(state);
-        WorldPower.Account(world, city, at);
+        WorldUtilities.Account(world, city, at);
         CommandResult result = Execute(changes, command, at, city, world);
         if (result.Success)
             Simulation.Advance(changes, at);
@@ -231,9 +220,7 @@ internal static class WorldCity
                     return CommandResult.Error("era_requirements");
                 if (!state.Wallet.Covers(era.AdvancePrice))
                     return CommandResult.Error("insufficient_coins");
-                world.Era++;
-                if (world.Era == Era.Industrial)
-                    WorldPower.ConvertTimedReserve(world, city, at);
+                WorldUtilities.AdvanceEra(world, world.Era + 1);
                 changes.Record("era_advanced", at, new { world.Era }, default(Coins) - era.AdvancePrice);
                 return CommandResult.Ok();
 
@@ -379,6 +366,9 @@ internal static class WorldCity
             return CommandResult.Error("item_not_for_sale");
         if (profile is not null && profile.Era > world.Era)
             return CommandResult.Error("era_locked");
+        if (profile is { FuelProductionPerHour: > 0 } && city.Buildings.Any(building =>
+                WorldRules.Profile(building.CatalogId) is { FuelProductionPerHour: > 0 }))
+            return CommandResult.Error("fuel_site_exists");
         if (Placement(city, world, item, lot) is { } error)
             return CommandResult.Error(error);
         Coins price = plan is null ? item.Price : WorldRules.RepairPrice(Condition.Ruined);
@@ -395,10 +385,7 @@ internal static class WorldCity
         city.Buildings.Add(building);
         if (building.IsHome && !state.StarterGrantUsed)
         {
-            if (world.Era >= Era.Industrial)
-                world.EnergyUnitTicks = Math.Max(world.EnergyUnitTicks, WorldPower.Pack);
-            else
-                city.ReserveUntil = at + Rules.Pack;
+            world.UtilityUnitTicks = Math.Max(world.UtilityUnitTicks, WorldUtilities.Pack(world.Era));
             state.StarterGrantUsed = true;
         }
         changes.Record(plan is null ? "building_bought" : "blueprint_rebuilt", at,
@@ -412,26 +399,21 @@ internal static class WorldCity
         WorldData world = changes.State.World!;
         if (world.Population == 0 && (automatic || ResidentCapacity(city) == 0))
             return CommandResult.Error("first_home_required");
-        bool electric = world.Era >= Era.Industrial;
-        PowerFlow flow = electric ? WorldPower.Flow(city) : default;
-        long reserve = electric ? WorldPower.StockAt(world, flow, at) : city.ReserveAt(at);
-        if (automatic && (electric ? flow.Draw == 0 || reserve > Rules.LowReserve.Ticks * flow.Draw : reserve > Rules.LowReserve.Ticks))
+        UtilityFlow flow = WorldUtilities.Flow(city, world.Era);
+        long reserve = WorldUtilities.StockAt(world, flow, at);
+        if (automatic && (flow.Draw == 0 || reserve > Rules.LowReserve.Ticks * flow.Draw))
             return CommandResult.Error("reserve_sufficient");
-        if (electric ? reserve > WorldPower.Capacity - WorldPower.Pack : reserve > Rules.MaximumReserve.Ticks - Rules.Pack.Ticks)
+        long pack = WorldUtilities.Pack(world.Era);
+        if (reserve > pack * (WorldRules.UtilityStoragePacks - 1))
             return CommandResult.Error("reserve_limit");
         if (!changes.State.Wallet.Covers(WorldRules.UtilityPackPrice))
             return CommandResult.Error("insufficient_coins");
-        if (electric)
-        {
-            world.EnergyUnitTicks = reserve + WorldPower.Pack;
-            world.EnergyAccountedAt = at;
-            changes.Record("utility_pack", at, new { automatic, energyUnits = WorldRules.EnergyPackUnits }, default(Coins) - WorldRules.UtilityPackPrice);
-        }
+        world.UtilityUnitTicks = reserve + pack;
+        world.UtilityAccountedAt = at;
+        if (WorldRules.FuelFor(world.Era) is { } fuel)
+            changes.Record("utility_pack", at, new { automatic, fuel = fuel.Name, fuelUnits = fuel.PackUnits }, default(Coins) - WorldRules.UtilityPackPrice);
         else
-        {
-            city.ReserveUntil = at.AddTicks(reserve + Rules.Pack.Ticks);
-            changes.Record("utility_pack", at, new { automatic, city.ReserveUntil }, default(Coins) - WorldRules.UtilityPackPrice);
-        }
+            changes.Record("utility_pack", at, new { automatic, energyUnits = WorldRules.EnergyPackUnits }, default(Coins) - WorldRules.UtilityPackPrice);
         return CommandResult.Ok();
     }
 
@@ -440,13 +422,14 @@ internal static class WorldCity
         WorldData world = state.World!;
         DistrictData city = City(state);
         bool electric = world.Era >= Era.Industrial;
-        PowerFlow flow = electric ? WorldPower.Flow(city) : default;
-        DateTimeOffset? deadline = electric ? WorldPower.Deadline(world, flow) : city.ReserveUntil;
-        PowerGridView? grid = electric ? new(WorldPower.StockAt(world, flow, now) / (decimal)TimeSpan.TicksPerHour,
-            flow.Demand, flow.AvailableGeneration, flow.LocalSupply) : null;
-        long reserve = electric ? Math.Max(0, ((deadline ?? now) - now).Ticks) : city.ReserveAt(now);
-        bool power = !world.DrillPowerCut && (electric ? flow.Draw == 0 || deadline > now : HasPower(city, world, now));
-        bool lowReserve = world.Population > 0 && (!electric || flow.Draw > 0 || !power) && reserve <= Rules.LowReserve.Ticks;
+        UtilityFlow flow = WorldUtilities.Flow(city, world.Era);
+        DateTimeOffset? deadline = WorldUtilities.Deadline(world, flow);
+        decimal stock = WorldUtilities.StockAt(world, flow, now) / (decimal)TimeSpan.TicksPerHour;
+        PowerGridView? grid = electric ? new(stock, flow.Demand, flow.AvailableProduction, flow.LocalSupply) : null;
+        FuelReserveView? fuel = electric ? null : new(stock, flow.Demand, flow.AvailableProduction, flow.LocalSupply);
+        long reserve = Math.Max(0, ((deadline ?? now) - now).Ticks);
+        bool power = HasUtilities(world, flow, deadline, now);
+        bool lowReserve = world.Population > 0 && (flow.Draw > 0 || !power) && reserve <= Rules.LowReserve.Ticks;
         if (previous is { World: { Event: null } oldWorld } && world.Event is null &&
             previous.HistoryVersion == state.HistoryVersion)
         {
@@ -454,12 +437,14 @@ internal static class WorldCity
             if (oldDistrict.HasPower == power && oldDistrict.ReserveUntil == deadline)
             {
                 return (oldDistrict with { ReserveMilliseconds = reserve / TimeSpan.TicksPerMillisecond, LowReserve = lowReserve },
-                    oldWorld with { ObservedAt = now, PowerGrid = grid, LastEvent = oldWorld.LastEvent is { } last ? last with { ObservedAt = now } : null });
+                    oldWorld with
+                    {
+                        ObservedAt = now, PowerGrid = grid, FuelReserve = fuel,
+                        LastEvent = oldWorld.LastEvent is { } last ? last with { ObservedAt = now } : null
+                    });
             }
         }
 
-        int load = electric ? flow.Demand : Load(city);
-        int capacity = electric ? flow.AvailableGeneration : PowerOutput(city);
         int population = world.Population;
         DateTimeOffset? unrest = city.OutageSince is { } outage ? outage + WorldRules.OutageToRiot : null;
         if (unrest is { } nextRiot && world.RiotAllowedAt is { } allowed &&
@@ -468,16 +453,16 @@ internal static class WorldCity
         var buildings = Array.AsReadOnly(city.Buildings.OrderBy(building => building.Lot).Select(building =>
         {
             CatalogItem item = building.Item;
-            int demand = electric ? WorldRules.EnergyDemand(item, building.Condition) : item.Load;
-            bool operational = WorldRules.EnergyGeneration(item) > 0
-                ? WorldRules.EnergyGeneration(item, building.Condition) > 0 && !world.DrillPowerCut
+            int demand = WorldRules.UtilityDemand(item, world.Era, building.Condition);
+            bool operational = WorldRules.UtilityProduction(item, world.Era) > 0
+                ? WorldRules.UtilityProduction(item, world.Era, building.Condition) > 0 && !world.DrillUtilitiesCut
                 : building.Condition != Condition.Ruined && (demand == 0 || power);
             return new BuildingView(building.Id, building.CatalogId, building.Lot, WorldRules.Footprint(item),
                 demand, item.Households, building.Condition, operational, building.EntitlementId);
         }).ToArray());
         int Strength(BuildingKind kind) => city.Buildings.Where(building => building.Item.Kind == kind).Sum(building => Defense(building, power));
         return (new(1, population > 0 ? DistrictStatus.Active : DistrictStatus.Planned, 0, default, world.OwnedPlots,
-                load, capacity, capacity, population, power, power, reserve / TimeSpan.TicksPerMillisecond,
+                flow.Demand, flow.AvailableProduction, flow.AvailableProduction, population, power, power, reserve / TimeSpan.TicksPerMillisecond,
                 deadline, city.OutageSince, lowReserve,
                 world.DefenseKits.GetValueOrDefault(world.Era), Strength(BuildingKind.Police), Strength(BuildingKind.Army), buildings),
             new(world.Era, world.OwnedPlots, WorldRules.For(world.Era).PlotLimit, population, world.CivilianLosses,
@@ -486,6 +471,7 @@ internal static class WorldCity
                 world.Event?.View(now), world.LastEvent?.View(now), now, Array.AsReadOnly(Residents(city, world)))
             {
                 PowerGrid = grid,
+                FuelReserve = fuel,
                 ResidentCapacity = ResidentCapacity(city),
                 ResidentCounts = new ReadOnlyDictionary<string, int>(world.Residents.GroupBy(resident => resident.KindId)
                     .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal))

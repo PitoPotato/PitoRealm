@@ -41,6 +41,7 @@ using PitoRealm.Host;
     ("five 28-day budgets", Budgets),
     ("JSON bridge keeps request ids and ignores a byte order mark", BridgeProtocol),
     ("unified city buys each plot and advances through all seven eras", EraProgression),
+    ("early fuel sites offset demand and timed reserves migrate at their original deadline", FuelReserve),
     ("electricity purchases fund net demand through construction, offline depletion and restoration", ElectricityReserve),
     ("residents cost copper, use building slots and persist independently", ResidentRecruitment),
     ("existing unified saves keep their population through the migration", ResidentMigration),
@@ -1360,9 +1361,19 @@ static void EraProgression()
     for (int i = 0; i < 12; i++)
         world.Earn(180);
 
+    string[] fuelSites = ["camp_woodpile", "stone_woodcamp", "bronze_charcoal_kiln", "medieval_oil_press"];
     int plot = 0;
+    world.Ok(new BuyLand(plot++));
+    string fuelSite = world.Ok(new PurchaseBuilding(fuelSites[0], 1, 0)).EntityId!;
     foreach (EraRule era in WorldRules.Eras.SkipLast(1))
     {
+        if (era.Era is > Era.Primitive and < Era.Industrial)
+        {
+            string target = fuelSites[(int)era.Era];
+            Equal(fuelSite, world.Ok(new UpgradeBuilding(fuelSite, target)).EntityId);
+            Equal(target, world.Building(1, fuelSite).CatalogId);
+            Equal(WorldRules.Profile(target)!.FuelProductionPerHour, world.Snapshot().World!.FuelReserve!.AvailableProductionPerHour);
+        }
         foreach (EraRequirement requirement in era.Requirements)
         {
             for (int count = 0; count < requirement.Count; count++)
@@ -1374,18 +1385,102 @@ static void EraProgression()
                 world.Ok(new PurchaseBuilding(item.Id, 1, start));
             }
         }
-        Coins wallet = world.Snapshot().Wallet;
+        CitySnapshot before = world.Snapshot();
+        decimal beforeStock = before.World!.PowerGrid?.StoredUnits ?? before.World.FuelReserve!.StoredUnits;
+        int beforeLegacyLoad = before.Districts[0].Buildings.Single(item => item.CatalogId == "camp_shelter").Load;
         string key = $"advance-era-{era.Era}";
         world.Ok(new AdvanceEra(), key);
         world.Ok(new AdvanceEra(), key);
-        Equal(wallet - era.AdvancePrice, world.Snapshot().Wallet);
-        Equal(era.Era + 1, world.Snapshot().World!.Era);
-        Equal(era.Era + 1 >= Era.Industrial, world.Snapshot().World!.PowerGrid is not null);
+        CitySnapshot after = world.Snapshot();
+        WorldView advanced = after.World!;
+        Equal(before.Wallet - era.AdvancePrice, after.Wallet);
+        Equal(era.Era + 1, advanced.Era);
+        Equal(advanced.Era >= Era.Industrial, advanced.PowerGrid is not null);
+        Equal(beforeStock * WorldRules.UtilityPackUnits(advanced.Era) / WorldRules.UtilityPackUnits(era.Era),
+            advanced.PowerGrid?.StoredUnits ?? advanced.FuelReserve!.StoredUnits);
+        int afterLegacyLoad = after.Districts[0].Buildings.Single(item => item.CatalogId == "camp_shelter").Load;
+        True(afterLegacyLoad > 0 && afterLegacyLoad <= beforeLegacyLoad);
+        if (advanced.Era == Era.Industrial)
+        {
+            Equal<FuelReserveView?>(null, advanced.FuelReserve);
+            Equal(0, advanced.PowerGrid!.AvailableGenerationPerHour);
+            Equal(1, world.Building(1, fuelSite).Load);
+        }
     }
     world.Reopen();
     Equal(Era.Future, world.Snapshot().World!.Era);
     Equal(plot, world.Snapshot().World!.OwnedPlots);
     Equal("final_era", world.Engine.Execute(new AdvanceEra()).Code);
+}
+
+static void FuelReserve()
+{
+    using var world = new World(unified: true);
+    for (int i = 0; i < 18; i++)
+        world.Earn(30);
+    for (int i = 0; i < 4; i++)
+        world.Ok(new BuyLand(i));
+    world.Ok(new PurchaseBuilding("camp_shelter", 1, 0));
+    FuelReserveView Fuel() => world.Snapshot().World!.FuelReserve!;
+    Equal(720m, Fuel().StoredUnits);
+    Equal(10, Fuel().DrawPerHour);
+    string site = world.Ok(new PurchaseBuilding("camp_woodpile", 1, 1)).EntityId!;
+    Equal(2, Fuel().DrawPerHour);
+    Equal("fuel_site_exists", world.Engine.Execute(new PurchaseBuilding("camp_woodpile", 1, 3)).Code);
+    world.Ok(new PurchaseBuilding("camp_shelter", 1, 2));
+    world.Ok(new RecruitResidents());
+    Equal(12, Fuel().DrawPerHour);
+
+    ScheduledCitySnapshot scheduled = world.Engine.GetScheduledSnapshot();
+    world.Clock.Pass(TimeSpan.FromMinutes(90), awake: false);
+    Equal(702m, scheduled.Project(world.Clock.UtcNow, world.Clock.AwakeTime).World!.FuelReserve!.StoredUnits);
+    world.Reopen();
+    Equal(702m, Fuel().StoredUnits);
+    world.Ok(new BuyUtilityPack(1), "firewood-purchase");
+    world.Ok(new BuyUtilityPack(1), "firewood-purchase");
+    Equal(1422m, Fuel().StoredUnits);
+    HistoryEntry pack = world.Engine.GetHistory().Single(item => item.EventType == "utility_pack");
+    Equal(720, pack.Data.GetProperty("fuelUnits").GetInt32());
+
+    DateTimeOffset oldDeadline = world.Clock.UtcNow.AddHours(5);
+    RewriteWorldSave(world, save =>
+    {
+        save["rulesVersion"] = 5;
+        save["districts"]![0]!["reserveUntil"] = oldDeadline;
+        JsonArray buildings = save["districts"]![0]!["buildings"]!.AsArray();
+        buildings.Remove(buildings.Single(building => building!["id"]!.GetValue<string>() == site));
+        save["world"]!.AsObject().Remove("energyUnitTicks");
+        save["world"]!.AsObject().Remove("energyAccountedAt");
+    });
+    Equal(100m, Fuel().StoredUnits);
+    Equal(oldDeadline, world.District(1).ReserveUntil);
+    world.Clock.GoTo(oldDeadline + WorldRules.OutageWarning);
+    world.Reopen();
+    Equal(0m, Fuel().StoredUnits);
+    Equal(oldDeadline, world.District(1).OutageSince);
+    Equal("Fuel Shortage Riot", world.Snapshot().World!.Event!.Name);
+    string newSite = world.Ok(new PurchaseBuilding("camp_woodpile", 1, 1)).EntityId!;
+    True(!world.District(1).HasPower && world.Building(1, newSite).Operational);
+    world.Ok(new BuyUtilityPack(1));
+    True(world.District(1).HasPower && world.Snapshot().World!.Event is null);
+}
+
+static void RewriteWorldSave(World world, Action<JsonObject> edit)
+{
+    world.Engine.Dispose();
+    using (var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        { DataSource = world.Options.DatabasePath, Pooling = false }.ToString()))
+    {
+        db.Open();
+        using SqliteCommand query = db.CreateCommand();
+        query.CommandText = "SELECT payload FROM city_state WHERE id = 1";
+        JsonObject saved = JsonNode.Parse((string)query.ExecuteScalar()!)!.AsObject();
+        edit(saved);
+        query.CommandText = "UPDATE city_state SET payload = $state WHERE id = 1";
+        query.Parameters.AddWithValue("$state", saved.ToJsonString());
+        Equal(1, query.ExecuteNonQuery());
+    }
+    world.Reopen();
 }
 
 static void ElectricityReserve()
@@ -1402,23 +1497,13 @@ static void ElectricityReserve()
     Equal(Era.Industrial, world.Snapshot().World!.Era);
     Equal(17 * 72m, Grid().StoredUnits);
     Equal(72 * 3_600_000L, world.District(1).ReserveMilliseconds);
-    world.Engine.Dispose();
-    using (var db = new SqliteConnection(new SqliteConnectionStringBuilder
-        { DataSource = world.Options.DatabasePath, Pooling = false }.ToString()))
+    RewriteWorldSave(world, saved =>
     {
-        db.Open();
-        using SqliteCommand query = db.CreateCommand();
-        query.CommandText = "SELECT payload FROM city_state WHERE id = 1";
-        JsonObject saved = JsonNode.Parse((string)query.ExecuteScalar()!)!.AsObject();
         saved["rulesVersion"] = 4;
         saved["districts"]![0]!["reserveUntil"] = world.Clock.UtcNow.AddHours(60);
         saved["world"]!.AsObject().Remove("energyUnitTicks");
         saved["world"]!.AsObject().Remove("energyAccountedAt");
-        query.CommandText = "UPDATE city_state SET payload = $state WHERE id = 1";
-        query.Parameters.AddWithValue("$state", saved.ToJsonString());
-        Equal(1, query.ExecuteNonQuery());
-    }
-    world.Reopen();
+    });
     decimal migratedStock = 17 * 60m;
     Equal(migratedStock, Grid().StoredUnits);
     Equal(60 * 3_600_000L, world.District(1).ReserveMilliseconds);
@@ -1472,6 +1557,9 @@ static void ElectricityReserve()
     world.Ok(new BuyUtilityPack(1));
     world.Ok(new BuyUtilityPack(1));
     Equal("reserve_limit", world.Engine.Execute(new BuyUtilityPack(1)).Code);
+    decimal beforeMigration = Grid().StoredUnits;
+    RewriteWorldSave(world, save => save["rulesVersion"] = 5);
+    Equal(beforeMigration, Grid().StoredUnits);
 }
 
 static void ResidentRecruitment()
@@ -1644,7 +1732,7 @@ static void UpgradeInPlace()
 static void UnifiedRaid()
 {
     using var world = new World(unified: true);
-    for (int i = 0; i < 13; i++)
+    for (int i = 0; i < 28; i++)
         world.Earn(30);
     for (int i = 0; i < 5; i++)
     {
@@ -1652,8 +1740,13 @@ static void UnifiedRaid()
         world.Ok(new PurchaseBuilding("camp_shelter", 1, i));
     }
     world.Ok(new RecruitResidents(3));
+    for (int pack = 0; pack < 3; pack++)
+        world.Ok(new BuyUtilityPack(1));
     world.Clock.GoTo(world.Snapshot().NextNoticeAt!.Value);
     WorldEventView warning = world.Snapshot().World!.Event!;
+    Equal(WorldEventKind.Raid, warning.Kind);
+    world.Ok(new BuyUtilityPack(1));
+    world.Ok(new BuyUtilityPack(1));
     Equal(WorldEventStage.Warning, warning.Stage);
     Equal(WorldRules.Events.Single(rule => rule.Id == warning.Id).Warning, warning.StartsAt - warning.WarnedAt);
     world.Clock.GoTo(warning.StartsAt.AddMinutes(20));

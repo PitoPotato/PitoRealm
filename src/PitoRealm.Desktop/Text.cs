@@ -152,6 +152,7 @@ internal static class Text
         "blueprint_already_owned" => "You own this blueprint. Rebuild it from the gold blueprints list.",
         "requires_intact_base" => "The original building must be intact.",
         "facility_slot_occupied" => "This facility slot is occupied.",
+        "fuel_site_exists" => "The city already has a fuel site. Select it to see its upgrades.",
         "blueprint_not_found" => "Blueprint not found.",
         "blueprint_already_placed" => "This blueprint is already attached to a building.",
         "utilities_required" => "Restore electricity and water first.",
