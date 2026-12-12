@@ -15,6 +15,7 @@ namespace PitoRealm.Desktop.Panel;
 
 internal sealed partial class StudyTimerWindow : Window
 {
+    private const long BreakNoticeMilliseconds = 5 * 60_000;
     private static readonly ConditionalWeakTable<GameService, StudyTimerWindow> Windows = new();
     private readonly GameService game;
     private readonly Action showStudy;
@@ -179,29 +180,15 @@ internal sealed partial class StudyTimerWindow : Window
         RenderMedal(snapshot?.StudyTimer);
         UpdateAnimation();
 
-        MiniProgress.Visibility = session is { IsStopwatch: false } ? Visibility.Visible : Visibility.Collapsed;
-        if (session is { IsStopwatch: false } countdown)
-            MiniProgress.Value = countdown.ElapsedMilliseconds / (countdown.TargetMinutes * 60_000.0);
-
         string label = status.Length > 0 ? status : waiting ? "Break ended · ready to resume" :
-            resting ? "On a break · study paused" :
+            resting ? "On a break" :
             session?.GuardPaused == true ? "Paused · focus guard" :
-            session?.StudyBreak is { Mode: StudyBreakMode.Fixed, UntilNextMilliseconds: { } next } ?
-                $"Next break in {Text.Clock(next)}" :
-            session?.StudyBreak is { Mode: StudyBreakMode.Accumulate, UntilNextMilliseconds: { } credit } ?
-                $"Next break credit in {Text.Clock(credit)}" :
-            session is { IsStopwatch: true } ? "Studying · stopwatch" :
-            session is not null ? "Study time remaining" : duration is null ? "Stopwatch ready" : "Countdown ready";
+            session?.StudyBreak is { Mode: StudyBreakMode.Fixed, UntilNextMilliseconds: > 0 and <= BreakNoticeMilliseconds and var next } ?
+                $"Break in {(next + 59_999) / 60_000} min" :
+            session is not null ? "" : duration is null ? "Stopwatch ready" : "Countdown ready";
         if (MiniStatus.Text != label)
             MiniStatus.Text = label;
-        MiniStatus.ToolTip = label;
-        if (session is { } current && (!current.IsStopwatch || resting))
-        {
-            MiniDetail.Text = StudyTimerDisplay.Progress(current);
-            MiniDetail.Visibility = Visibility.Visible;
-        }
-        else
-            MiniDetail.Visibility = Visibility.Collapsed;
+        MiniStatus.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         MiniAction.IsEnabled = !busy;
         MiniAction.Content = session is null ? "Start" : "Save & end";
         AutomationProperties.SetName(MiniAction, session is null ? "Start study" : "Save and end study session");
@@ -212,13 +199,9 @@ internal sealed partial class StudyTimerWindow : Window
         DiscardSession.Content = confirmCancel ? "Confirm discard" : "Discard session";
         DiscardSession.IsEnabled = !busy;
         StudyTimerDisplay.ConfigureBreakButton(BreakAction, session, snapshot, busy);
-        if (session?.StudyBreak is { Mode: StudyBreakMode.Accumulate, PausesStudy: false })
-        {
-            if (snapshot is { StudyBreakBankMilliseconds: > 0 })
-                BreakAction.Content = $"Take break · {Text.Clock(snapshot.StudyBreakBankMilliseconds)}";
-            else
-                BreakAction.Visibility = Visibility.Collapsed;
-        }
+        if (session?.StudyBreak is { Mode: StudyBreakMode.Accumulate, PausesStudy: false } &&
+            snapshot is not { StudyBreakBankMilliseconds: > 0 })
+            BreakAction.Visibility = Visibility.Collapsed;
         MiniAction.Style = BreakAction.Visibility == Visibility.Collapsed
             ? (Style)FindResource("PrimaryButton") : (Style)FindResource(typeof(Button));
     }

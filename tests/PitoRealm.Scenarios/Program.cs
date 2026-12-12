@@ -876,6 +876,25 @@ static void StudyTimerDailyProgress()
     Equal(minute, Today());
     world.Clock.Pass(TimeSpan.FromMinutes(14));
     Equal(15 * minute, Today());
+
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 19, 12));
+    DateOnly today = new(2026, 12, 19);
+    world.Ok(new LogStudy(today, 13, null, null, null));
+    world.Ok(new StartStudySession(null));
+    world.Clock.Pass(TimeSpan.FromMinutes(17) - TimeSpan.FromSeconds(1));
+    AssertLiveMilestone(30);
+    world.Clock.Pass(TimeSpan.FromMinutes(30));
+    AssertLiveMilestone(60);
+
+    void AssertLiveMilestone(int minutes)
+    {
+        ScheduledCitySnapshot sample = world.Engine.GetScheduledSnapshot();
+        Equal(minutes * minute - 1_000, sample.City.StudyTimer!.TodayMilliseconds);
+        CitySnapshot projected = sample.Project(sample.City.Now.AddSeconds(1), sample.AwakeAt.Add(TimeSpan.FromSeconds(1)));
+        Equal(minutes * minute, projected.StudyTimer!.TodayMilliseconds);
+        Equal((minutes - 13) * minute, projected.ActiveFocus!.ElapsedMilliseconds);
+        Equal(13L, world.Engine.GetStudyDashboard().WeekDays.Single(day => day.Day == today).Minutes);
+    }
 }
 
 static DateTimeOffset LocalStudyTime(int year, int month, int day, int hour, int minute = 0) =>

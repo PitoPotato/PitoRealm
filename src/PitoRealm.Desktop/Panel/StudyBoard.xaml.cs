@@ -3,16 +3,16 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PitoRealm.Core;
 
 namespace PitoRealm.Desktop.Panel;
 
-internal sealed partial class StudyBoardWindow : Window
+internal sealed partial class StudyBoard : UserControl
 {
     private readonly GameService game;
+    private readonly Window owner;
     private readonly Action openMini;
     private readonly StudyTimerPanel timer;
     private StudyDashboard? dashboard;
@@ -25,59 +25,36 @@ internal sealed partial class StudyBoardWindow : Window
     private StudyHistoryCursor? historyCursor;
     private bool loadingHistory;
 
-    public StudyBoardWindow(GameService game, Action openMini, Action openSettings)
+    public StudyBoard(GameService game, Window owner, Action openMini, Action openSettings)
     {
         this.game = game;
+        this.owner = owner;
         this.openMini = openMini;
         InitializeComponent();
         SessionHistory.ItemsSource = historyRows;
         timer = new StudyTimerPanel(game, openSettings);
         TimerContent.Content = timer;
-        Icon = TrayIcon.WindowIcon();
-        StateChanged += (_, _) => timer.SetWindowMinimized(WindowState == WindowState.Minimized);
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible)
+            {
                 game.Updated += OnSnapshot;
+                UpdateTimerButton(game.Latest);
+                _ = Refresh();
+            }
             else
                 game.Updated -= OnSnapshot;
-        };
-        Closed += (_, _) =>
-        {
-            closed = true;
-            game.Updated -= OnSnapshot;
-        };
-        Closing += (_, args) =>
-        {
-            if (!closed && IsVisible)
-            {
-                args.Cancel = true;
-                Hide();
-            }
         };
     }
 
     public void SetPresentationAvailable(bool available) => timer.SetPresentationAvailable(available);
 
-    public void ShowBoard(bool openTimer = false)
-    {
-        if (WindowState == WindowState.Minimized)
-            WindowState = WindowState.Normal;
-        if (!IsVisible)
-        {
-            Pages.SelectedItem = TodayTab;
-            Show();
-        }
-        if (openTimer)
-            OpenStudyTimer(null);
-        Activate();
-        _ = Refresh();
-    }
+    public void SetWindowMinimized(bool minimized) => timer.SetWindowMinimized(minimized);
 
     public void CloseBoard()
     {
         closed = true;
-        Close();
+        game.Updated -= OnSnapshot;
     }
 
     private void OnSnapshot(CitySnapshot snapshot)
@@ -377,7 +354,7 @@ internal sealed partial class StudyBoardWindow : Window
 
     private void EditSubject(StudySubject? subject)
     {
-        var editor = new StudyEditor(this, subject is null ? "Add subject" : "Rename subject");
+        var editor = new StudyEditor(owner, subject is null ? "Add subject" : "Rename subject");
         TextBox name = editor.TextField("Subject name", subject?.Name ?? "", 60);
         if (editor.Edit(game, () => new SaveStudySubject(name.Text, subject?.Id)))
             _ = Refresh();
@@ -387,7 +364,7 @@ internal sealed partial class StudyBoardWindow : Window
     {
         if (dashboard is not { } data || data.Subjects.Count == 0)
             return;
-        var editor = new StudyEditor(this, task is null ? "Add task or goal" : "Edit task or goal");
+        var editor = new StudyEditor(owner, task is null ? "Add task or goal" : "Edit task or goal");
         TextBox title = editor.TextField("Task title", task?.Title ?? "", 120);
         StudySubject selected = data.Subjects.FirstOrDefault(subject => subject.Id == task?.SubjectId)
             ?? initialSubject ?? data.Subjects[0];
@@ -409,7 +386,7 @@ internal sealed partial class StudyBoardWindow : Window
     {
         if (dashboard is not { } data)
             return;
-        var editor = new StudyEditor(this, entry is null ? "Log study time" : "Edit study session");
+        var editor = new StudyEditor(owner, entry is null ? "Log study time" : "Edit study session");
         DatePicker? date = entry is null ? editor.DateField("Study date", data.Today, data.Today) : null;
         TextBox? minutes = entry is null ? editor.TextField("Minutes studied", "", 4) : null;
         var categories = new List<Category> { new("Uncategorized", null, null) };
@@ -443,7 +420,7 @@ internal sealed partial class StudyBoardWindow : Window
     {
         if (dashboard is not { } data)
             return;
-        var editor = new StudyEditor(this, "Edit weekly goal");
+        var editor = new StudyEditor(owner, "Edit weekly goal");
         TextBox target = editor.TextField("Minutes per week (Monday through Sunday)",
             data.WeeklyTargetMinutes.ToString(CultureInfo.CurrentCulture), 5);
         if (editor.Edit(game, () => TryMinutes(target, out int? minutes) && minutes is { } value ?
@@ -451,7 +428,7 @@ internal sealed partial class StudyBoardWindow : Window
             _ = Refresh();
     }
 
-    private void OpenStudyTimer(StudyTask? task)
+    public void OpenStudyTimer(StudyTask? task = null)
     {
         Pages.SelectedItem = TimerTab;
         timer.Open(task);
@@ -501,20 +478,6 @@ internal sealed partial class StudyBoardWindow : Window
         {
             loadingHistory = false;
             MoreHistory.IsEnabled = true;
-        }
-    }
-
-    private void OnKeyDown(object sender, KeyEventArgs args)
-    {
-        if (args.Key == Key.M && Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            args.Handled = true;
-            openMini();
-        }
-        else if (args.Key == Key.Escape)
-        {
-            args.Handled = true;
-            Hide();
         }
     }
 

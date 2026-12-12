@@ -26,9 +26,8 @@ public partial class App : Application
     private DesktopSession? desktopSession;
     private TrayIcon? tray;
     private ControlPanel? panel;
-    private WorldDock? dock;
-    private Func<WorldDock>? createDock;
-    private StudyBoardWindow? studyBoard;
+    private WorkspaceWindow? workspace;
+    private Func<WorkspaceWindow>? createWorkspace;
     private StripPlacement placement = new();
     private DemoRaid? demoRaid;
     private bool demoEnabled;
@@ -148,20 +147,21 @@ public partial class App : Application
         {
             GameService cityGame = game;
             SceneWindow cityScene = scene;
-            createDock = () => new WorldDock(cityGame, appName, demoName is not null, cityScene.SetDockState, UpdatePlacement);
+            createWorkspace = () => new WorkspaceWindow(cityGame, appName, demoName is not null, cityScene.SetDockState,
+                UpdatePlacement, ShowMiniTimer, ShowStudySettings);
             scene.PlotSelected += plot => Dispatcher.BeginInvoke(() =>
             {
                 if (!stopped && !placement.Hidden)
-                    GetDock()?.Show(placement, game?.Latest, plot);
+                    GetWorkspace()?.ShowCity(plot);
             });
             scene.ControlSelected += control => Dispatcher.BeginInvoke(() =>
             {
-                if (stopped || placement.Hidden || game is not { } service)
+                if (stopped || placement.Hidden)
                     return;
                 switch (control)
                 {
                     case StreetControl.Wallet:
-                        GetDock()?.Show(placement, service.Latest, wallet: true);
+                        GetWorkspace()?.ShowCity(wallet: true);
                         break;
                     case StreetControl.City:
                         TogglePanel();
@@ -224,7 +224,7 @@ public partial class App : Application
         if (game is { } service)
         {
             StudyTimerWindow.SetPresentationAvailable(service, available);
-            studyBoard?.SetPresentationAvailable(available);
+            workspace?.SetPresentationAvailable(available);
             service.SetPresentationAvailable(available);
         }
     }
@@ -256,7 +256,7 @@ public partial class App : Application
                 UpdateDemoRaid(current);
             tray?.Update(current);
             panel?.Apply(current);
-            dock?.Apply(current, placement);
+            workspace?.Apply(current);
         });
     }
 
@@ -326,9 +326,9 @@ public partial class App : Application
     {
         if (stopped)
             return;
-        if (GetDock() is { } cityDock)
+        if (GetWorkspace() is { } window)
         {
-            cityDock.Show(placement, game?.Latest);
+            window.ShowCity();
             return;
         }
         if (panel is null)
@@ -341,12 +341,12 @@ public partial class App : Application
         panel.Activate();
     }
 
-    private WorldDock? GetDock() => dock ??= createDock?.Invoke();
+    private WorkspaceWindow? GetWorkspace() => workspace ??= createWorkspace?.Invoke();
 
     private void TogglePanel()
     {
-        if (dock?.IsOpen == true)
-            dock.Hide();
+        if (workspace?.IsCityOpen == true && workspace.IsActive)
+            workspace.Hide();
         else if (panel?.IsVisible == true)
             panel.Hide();
         else
@@ -359,19 +359,18 @@ public partial class App : Application
 
     private void OpenStudy(bool timer = false)
     {
-        if (stopped || game is not { } service)
+        if (stopped || GetWorkspace() is not { } window)
             return;
-        dock?.Hide();
-        studyBoard ??= new StudyBoardWindow(service, ShowMiniTimer, ShowStudySettings);
-        studyBoard.SetPresentationAvailable(desktopSession?.CanPresent != false);
-        studyBoard.ShowBoard(timer);
+        window.SetPresentationAvailable(desktopSession?.CanPresent != false);
+        window.ShowStudy(timer);
     }
 
     private void ShowMiniTimer()
     {
         if (!stopped && game is { } service)
         {
-            dock?.Hide();
+            if (workspace?.IsStudyOpen == false)
+                workspace.Hide();
             StudyTimerWindow.ShowFor(service, placement, desktopSession?.CanPresent != false, ShowStudyTimer, ShowStudySettings);
         }
     }
@@ -379,13 +378,13 @@ public partial class App : Application
     private void ShowSettings()
     {
         if (!stopped)
-            GetDock()?.ShowSettings(placement);
+            GetWorkspace()?.ShowSettings(placement);
     }
 
     private void ShowStudySettings()
     {
         if (!stopped)
-            GetDock()?.ShowSettings(placement, study: true);
+            GetWorkspace()?.ShowSettings(placement, study: true);
     }
 
     private void PlaceSurfaces()
@@ -393,7 +392,7 @@ public partial class App : Application
         if (stopped)
             return;
         panel?.Place(placement);
-        dock?.Place(placement);
+        workspace?.RefreshDisplays(placement);
         if (game is { } service)
             StudyTimerWindow.UpdateDisplay(service, placement);
     }
@@ -404,7 +403,7 @@ public partial class App : Application
             return;
         scene?.SetPlacement(placement);
         panel?.Place(placement);
-        dock?.RefreshDisplays();
+        workspace?.RefreshDisplays(placement);
         if (game is { } service)
             StudyTimerWindow.UpdateDisplay(service, placement);
     });
@@ -518,9 +517,8 @@ public partial class App : Application
         }
         desktopSession?.Dispose();
         tray?.Dispose();
-        dock?.Dispose();
+        workspace?.CloseWorkspace();
         scene?.Dispose();
-        studyBoard?.CloseBoard();
         if (game is not null)
             StudyTimerWindow.CloseFor(game);
         if (panel is not null)

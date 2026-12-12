@@ -7,6 +7,8 @@
     <x:Static x:Key="PanelFont" Member="panel:PanelFonts.Lexend" />
     <SolidColorBrush x:Key="PanelBackground" Color="#1B2C35" />
     <SolidColorBrush x:Key="StreetNav" Color="#16252F" />
+    <SolidColorBrush x:Key="CityInset" Color="#14242D" />
+    <SolidColorBrush x:Key="CityEdge" Color="#3B5359" />
     <SolidColorBrush x:Key="PanelSurface" Color="#253B43" />
     <SolidColorBrush x:Key="PanelHover" Color="#355158" />
     <SolidColorBrush x:Key="PanelBorder" Color="#536C6D" />

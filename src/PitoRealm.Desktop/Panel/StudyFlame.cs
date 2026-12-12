@@ -23,7 +23,7 @@ internal static class StudyFlame
     private static readonly Palette[] Palettes =
     [
         new("Yellow", "Golden", 0xFFEFD8A6, 0xFF42252C, 15, 25), // Group 6 - 2
-        new("Red", "Scarlet", 0xFFFFD6B3, 0xFF491D32, 16, 25), // Group 4 - 2
+        new("Red", "Scarlet", 0xFFFFA493, 0xFF491D32, 16, 25), // Group 4 - 2
         new("Purple", "Violet", 0xFFF3DAFF, 0xFF321B48, 16, 25), // Group 5 - 2
         new("Blue", "Blue", 0xFFE0F3FF, 0xFF152144, 15, 24), // Group 7 - 2
         new("Green", "Green", 0xFFD5FCEA, 0xFF193D31, 16, 25), // Group 4 - 2
@@ -74,8 +74,8 @@ internal static class StudyFlame
         >= 360 * 60_000L => 5,
         >= 270 * 60_000L => 4,
         >= 180 * 60_000L => 3,
-        >= 90 * 60_000L => 2,
-        >= 45 * 60_000L => 1,
+        >= 60 * 60_000L => 2,
+        >= 30 * 60_000L => 1,
         _ => 0
     };
 

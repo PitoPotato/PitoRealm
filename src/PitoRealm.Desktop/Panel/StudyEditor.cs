@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using PitoRealm.Core;
+using PitoRealm.Desktop.Wallpaper;
 
 namespace PitoRealm.Desktop.Panel;
 
@@ -25,6 +27,7 @@ internal sealed class StudyEditor : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
+        SourceInitialized += (_, _) => Native.PreferSquareCorners(new WindowInteropHelper(this).Handle);
         Resources.MergedDictionaries.Add(new ResourceDictionary
         {
             Source = new Uri("pack://application:,,,/PitoRealm.Desktop;component/Panel/StreetTheme.xaml")

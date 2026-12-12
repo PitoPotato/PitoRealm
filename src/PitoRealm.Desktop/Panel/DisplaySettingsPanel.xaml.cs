@@ -12,21 +12,22 @@ internal sealed partial class DisplaySettingsPanel : UserControl
 {
     private readonly Action<StripPlacement> apply;
     private readonly Action back;
-    private readonly Action close;
     private readonly GameService game;
     private StripPlacement placement = new();
 
-    public DisplaySettingsPanel(GameService game, Action<StripPlacement> apply, Action back, Action close)
+    public DisplaySettingsPanel(GameService game, Action<StripPlacement> apply, Action back)
     {
         this.game = game;
         this.apply = apply;
         this.back = back;
-        this.close = close;
         InitializeComponent();
     }
 
-    public void Open(bool study)
+    public void Open(bool study, bool returnToStudy)
     {
+        string section = returnToStudy ? "Study" : "City";
+        BackButton.Content = $"‹  {section}";
+        AutomationProperties.SetName(BackButton, $"Back to {section}");
         StudyBreakSettings settings = game.BreakSettings;
         BreakMode.SelectedIndex = settings.Mode == StudyBreakMode.Fixed ? 0 : 1;
         StudyMinutes.Text = settings.StudyMinutes.ToString(CultureInfo.CurrentCulture);
@@ -140,5 +141,4 @@ internal sealed partial class DisplaySettingsPanel : UserControl
     private void Select(Display display) => apply(placement with { Monitor = display.Device });
     private void OnShowStrip(object sender, RoutedEventArgs e) => apply(placement with { Hidden = ShowStrip.IsChecked != true });
     private void OnBack(object sender, RoutedEventArgs e) => back();
-    private void OnClose(object sender, RoutedEventArgs e) => close();
 }
