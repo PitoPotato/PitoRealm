@@ -112,25 +112,6 @@ internal sealed partial class CityPainter
         return canvas.Pixels;
     }
 
-    private static PixelCanvas CreateStripBackdrop(int width)
-    {
-        var c = new PixelCanvas(width, Height);
-        c.Fill(0, 0, width, Height, 0xFF1E2C38);
-        c.Fill(0, 22, width, 18, 0xFF303F49);
-        c.Fill(0, 31, width, 9, 0xFF405650);
-        for (int x = 0; x < width; x += 160)
-        {
-            c.Fill(x + 6, 17, 40, 5, 0xFF303F49);
-            c.Fill(x + 62, 13, 58, 9, 0xFF303F49);
-            c.Fill(x + 3, 28, 24, 3, 0xFF405650);
-            c.Fill(x + 42, 27, 44, 4, 0xFF405650);
-            c.Fill(x + 111, 28, 49, 3, 0xFF405650);
-        }
-        c.Fill(0, 0, width, 1, 0xFF465962);
-        c.Fill(0, Height - 1, width, 1, 0xFF151E26);
-        return c;
-    }
-
     public uint[] PaintNeighborhood(CitySnapshot city, DistrictView district, DemoRaidCue? raid = null)
     {
         neighborhood.Fill(0, 0, NeighborhoodWidth, Height, 0xFF1E2C38);

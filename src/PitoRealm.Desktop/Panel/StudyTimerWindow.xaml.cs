@@ -42,7 +42,7 @@ internal sealed partial class StudyTimerWindow : Window
         this.showSettings = showSettings;
         InitializeComponent();
         Icon = TrayIcon.WindowIcon();
-        animation = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = StudyFlame.FrameInterval };
+        animation = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
         animation.Tick += (_, _) =>
         {
             flameFrame = StudyFlame.NextFrame(flameFrame, restingFlame);
@@ -173,6 +173,7 @@ internal sealed partial class StudyTimerWindow : Window
             if (restingFlame != pausedForBreak)
                 flameFrame = 0;
             restingFlame = pausedForBreak;
+            animation.Interval = StudyFlame.FrameInterval(restingFlame);
             MiniClock.Foreground = StudyFlame.ClockBrush(flameStage, restingFlame);
             AutomationProperties.SetName(MiniFlame, StudyFlame.MascotName(flameStage, restingFlame));
             DrawFlame();

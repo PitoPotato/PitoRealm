@@ -53,8 +53,8 @@
         <StackPanel>
             <Border Background="{StaticResource StreetNav}" Padding="14,12">
                 <StackPanel>
-                    <Grid Height="74">
-                        <Image x:Name="FullFlame" Height="74" Width="74" Stretch="Uniform"
+                    <Grid>
+                        <Image x:Name="FullFlame" Height="96" Width="96" Stretch="Uniform" SnapsToDevicePixels="True"
                                RenderOptions.BitmapScalingMode="NearestNeighbor" />
                         <Image x:Name="Medal" Height="36" HorizontalAlignment="Right" VerticalAlignment="Top"
                                RenderOptions.BitmapScalingMode="NearestNeighbor" />
