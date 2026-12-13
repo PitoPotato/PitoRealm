@@ -295,7 +295,11 @@ internal sealed partial class WorldPanel
         if (removalCandidate == building.Id)
         {
             ShowManagement("Demolish building?");
-            PlacementHint.Text = "Demolition clears the occupied lots.";
+            var itemToRemove = Text.Item(building.CatalogId)!;
+            bool overflow = itemToRemove.Kind == BuildingKind.Pantry &&
+                world.Food.Stored > world.Food.Capacity + world.Food.Pack - FoodRules.Yield(itemToRemove, building.Condition);
+            PlacementHint.Text = overflow ? "Use some food or build another store before removing this one."
+                : "Demolition clears the occupied lots.";
             AddManagementCard("Confirm demolition", "Clear this building from the street", "\uE74D", async () =>
             {
                 removalCandidate = null;
@@ -303,7 +307,7 @@ internal sealed partial class WorldPanel
                     SelectPlot(plot);
                 else
                     UpdatePlots();
-            }, enabled: !IsDrill, accent: InvalidInk);
+            }, enabled: !IsDrill && !overflow, accent: InvalidInk);
             AddManagementCard("Keep building", "Return to building actions", "\uE72B", () =>
             {
                 CancelPlotAction();
@@ -317,8 +321,8 @@ internal sealed partial class WorldPanel
         if (!condition.intact)
         {
             Coins price = WorldRules.RepairPrice(building.Condition);
-            AddManagementCard("Repair", "Restore one damage level", "\uE90F", async () =>
-                await Run(new RepairBuilding(building.Id), "Repaired one damage level."), price,
+            AddManagementCard("Repair", "Fully restore this building", "\uE90F", async () =>
+                await Run(new RepairBuilding(building.Id), "Building fully repaired."), price,
                 enabled: !IsDrill && city.Wallet.Covers(price));
             if (!city.Wallet.Covers(price))
                 PlacementHint.Text = Text.Missing(city.Wallet, price);
@@ -439,12 +443,12 @@ internal sealed partial class WorldPanel
         title.FontWeight = FontWeights.SemiBold;
         title.MinHeight = 34;
         content.Children.Add(title);
-        var fields = new DockPanel();
-        var footprint = IconText("\uF0E2", item.Lots.ToString());
-        DockPanel.SetDock(footprint, Dock.Right);
-        fields.Children.Add(footprint);
-        fields.Children.Add(CoinRow(price));
-        content.Children.Add(fields);
+        content.Children.Add(new Viewbox
+        {
+            Child = CoinRow(price), Height = 20, HorizontalAlignment = HorizontalAlignment.Left,
+            Stretch = System.Windows.Media.Stretch.Uniform, StretchDirection = StretchDirection.DownOnly
+        });
+        content.Children.Add(IconText("\uF0E2", Text.Quantity(item.Lots, "lot")));
         var benefit = BuildingPerk(item) is { } perk
             ? IconText(icon, perk, ink)
             : IconText("\uE716", Text.Quantity(WorldRules.ResidentSlots(item), "resident slot"));
@@ -503,6 +507,14 @@ internal sealed partial class WorldPanel
         }, choice.Item.Id, existing?.Condition ?? Condition.Intact, city.Districts[0].HasPower);
         SelectionStats.Children.Clear();
         AddBuildingStats(choice.Item, existing?.Condition ?? Condition.Intact);
+        if (choice.Kind != PlacementKind.Move && choice.Item.Kind is BuildingKind.Farm or BuildingKind.Pantry)
+        {
+            int delta = FoodRules.Yield(choice.Item, existing?.Condition ?? Condition.Intact) -
+                (choice.Kind == PlacementKind.Upgrade && existing != null ? FoodRules.Yield(Text.Item(existing.CatalogId)!, existing.Condition) : 0);
+            SelectionStats.Children.Add(Label(choice.Item.Kind == BuildingKind.Pantry
+                ? $"New storage · {world.Food.Capacity + delta:N0} rations"
+                : "After building · " + Forecast(world.Food.Stored, world.Food.Draw - delta), ValidInk));
+        }
         if (plot is { } site)
         {
             if (FuelSiteOccupied(city, choice))
@@ -569,7 +581,7 @@ internal sealed partial class WorldPanel
 
     private static Coins PlacementPrice(PlacementChoice choice) => choice.Kind switch
     {
-        PlacementKind.Blueprint => WorldRules.RepairPrice(Condition.Ruined),
+        PlacementKind.Blueprint => WorldRules.BlueprintPrice,
         PlacementKind.Move => new(1),
         _ => choice.Item.Price
     };
@@ -682,6 +694,8 @@ internal sealed partial class WorldPanel
     {
         if (snapshot?.World is not { } world)
             return null;
+        if (item.Kind == BuildingKind.Farm) return $"Produces {FoodRules.Yield(item, condition):N0} rations/h";
+        if (item.Kind == BuildingKind.Pantry) return $"Stores {FoodRules.Yield(item, condition):N0} rations";
         string unit = WorldRules.FuelFor(world.Era)?.Unit ?? "EU";
         if (WorldRules.UtilityProduction(item, world.Era) > 0)
             return $"Supplies {WorldRules.UtilityProduction(item, world.Era, condition):N0} {unit}/h";

@@ -58,6 +58,14 @@ internal sealed partial class CityPainter
         worldArt.Clear();
         unlitWorldArt.Clear();
         DrawSite(site.Profile, center, frame + 7 * (left - inset), true, true, worldArt, unlitWorldArt);
+        if (site.Profile.Art == BuildingArt.Pantry && paintedCity?.World?.Food is { } food)
+        {
+            int level = food.Capacity == 0 ? 0 : (int)decimal.Ceiling(food.Warehouse * 4 / food.Capacity);
+            worldArt.Fill(center - 6, WorldGround - 5, 13, 4, 0xFF242A36);
+            for (int n = 0; n < 4; n++)
+                worldArt.Fill(center - 5 + n * 3, WorldGround - 4, 2, 2, n < level
+                    ? (frame / 6 % 8 == n ? 0xFFFFF1B8 : 0xFFE6AF56) : 0xFF505567);
+        }
         int yStart = Math.Max(0, WorldGround - (int)Math.Ceiling(WorldGround * scale));
         int xStart = Math.Max(site.Left, left - inset);
         int xEnd = Math.Min(site.Left + site.Available, left + width + inset);
@@ -81,9 +89,28 @@ internal sealed partial class CityPainter
     {
         int width = Math.Min(canvas.Width - street.Left, street.Pitch * world.OwnedPlots);
         long tick = elapsed.Ticks / StreetTick;
+        // Only the painter's copy changes. Event simulation still sees its original resident sample.
+        if (world.Population > world.Residents.Count && personal.Count > 0)
+        {
+            var preferred = personal.Select(car => car.Settings.PreferredResidentId).OfType<int>().ToHashSet();
+            if (preferred.Count > 0 && preferred.Any(id => world.Residents.All(r => r.Id != id)))
+            {
+                var visible = world.Residents.ToArray();
+                foreach (int id in preferred)
+                {
+                    if (visible.Any(r => r.Id == id)) continue;
+                    var driver = world.Garage.Drivers.FirstOrDefault(d => d.Id == id);
+                    int slot = Array.FindLastIndex(visible, r => !preferred.Contains(r.Id));
+                    if (driver != null && slot >= 0) visible[slot] = visible[slot] with { Id = id, KindId = driver.KindId };
+                }
+                world = world with { Residents = visible };
+            }
+        }
         if (neighbours == null || width != lastRoadWidth || lastEra != world.Era ||
             !SamePeople(neighbours.People, world.Residents))
         {
+            ResetRide();
+            nextRide = 15;
             var walkers = new StreetLife.Walker[world.Residents.Count];
             for (int i = 0; i < walkers.Length; i++)
             {
@@ -101,7 +128,10 @@ internal sealed partial class CityPainter
         // Preserve encounters across snapshot refreshes, but never replay long
         // stretches of missed frames after the desktop was hidden or suspended.
         for (long n = Math.Min(3, tick - lastTick); n > 0; n--)
-            neighbours.Step(++socialTick);
+        {
+            RideStep(neighbours, ++socialTick, street.Left);
+            neighbours.Step(socialTick);
+        }
         lastTick = tick;
         Neighbours(neighbours, socialTick);
         Bubbles(neighbours, socialTick);

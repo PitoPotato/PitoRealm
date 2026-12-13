@@ -35,6 +35,8 @@ internal sealed partial class WorldPanel : UserControl
             WalletShortcut.Visibility = width < 610 ? Visibility.Collapsed : Visibility.Visible;
             PopulationShortcut.Visibility = width < 810 ? Visibility.Collapsed : Visibility.Visible;
             WorldTabs.Tag = width < 600;
+            ServiceGrid.Columns = width < 570 ? 1 : 2;
+            Requirements.Columns = width < 570 ? 2 : 4;
             bool compact = width < 630 || args.NewSize.Height < 490;
             CityScroll.VerticalScrollBarVisibility = compact ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
             EraPicker.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
@@ -86,6 +88,8 @@ internal sealed partial class WorldPanel : UserControl
         Exchange.ApplyWallet(city.Wallet);
 
         UpdateServices(city, world, district, previous);
+        UpdateFood(city, world);
+        UpdateGarage(city, world, previous);
         UpdateResidents(city, world, previousWorld);
         if (eraChanged)
             UpdateEraOptions(world);
@@ -142,7 +146,7 @@ internal sealed partial class WorldPanel : UserControl
             DefenseMetrics.Children.Clear();
             DefenseMetrics.Children.Add(MetricChip("\uEA18", $"{district.PolicePoints} police"));
             DefenseMetrics.Children.Add(MetricChip("\uEA18", $"{district.ArmyPoints} military"));
-            DefenseMetrics.Children.Add(MetricChip("\uE804", Text.Quantity(world.DamagedVehicles, "damaged vehicle")));
+            DefenseMetrics.Children.Add(MetricChip("\uE804", Text.Quantity(world.DamagedVehicles, "damaged public vehicle")));
             DefenseMetrics.Children.Add(MetricChip("\uE716", $"Civilian losses · {world.CivilianLosses}"));
         }
         SupplyLabel.Text = $"Supply crates · {district.Supplies} / {WorldRules.MaximumSupplies}";
@@ -195,13 +199,16 @@ internal sealed partial class WorldPanel : UserControl
     {
         if (ResidentType.SelectedItem is not ComboBoxItem { Tag: ResidentKind kind })
             return;
-        int max = (int)Math.Min(world.FreeResidentSlots, city.Wallet.Copper / kind.CopperCost);
+        int fed = world.Food.RecruitLimit(kind.Era);
+        int max = (int)Math.Min(Math.Min(fed, world.FreeResidentSlots), city.Wallet.Copper / kind.CopperCost);
         PopulationCount.Text = $"{world.Population} / {world.ResidentCapacity}";
         PopulationCapacity.Text = world.Population > world.ResidentCapacity
             ? $"{Text.Quantity(world.Population - world.ResidentCapacity, "resident")} over capacity"
             : $"{Text.Quantity(world.FreeResidentSlots, "slot")} available";
         SetMeter(PopulationMeter, world.Population, world.ResidentCapacity, world.Population > world.ResidentCapacity);
-        RecruitPrice.Text = $"{Text.Price(new(kind.CopperCost))} per resident · {city.Wallet.Copper:N0} copper in wallet";
+        RecruitPrice.Text = $"{Text.Price(new(kind.CopperCost))} per resident · {FoodRules.For(kind.Era).Rations:0.0} food/h\n" +
+            $"After one more · {world.Food.Demand + FoodRules.For(kind.Era).Rations:0.0}/h total · " +
+            Forecast(world.Food.Stored + world.Food.Gift, world.Food.Demand + FoodRules.For(kind.Era).Rations - world.Food.Potential);
         RecruitOne.Content = RecruitLabel(1, kind);
         RecruitFive.Content = RecruitLabel(5, kind);
         RecruitOne.IsEnabled = !IsDrill && max >= 1;
@@ -211,6 +218,7 @@ internal sealed partial class WorldPanel : UserControl
         RecruitMax.IsEnabled = !IsDrill && max > 0;
         RecruitHint.Text = IsDrill ? "End the drill to recruit residents."
             : world.FreeResidentSlots == 0 ? "Build or repair a building to make room for new residents."
+            : fed == 0 ? "Provide at least one hour of food after recruitment. Open Services to buy food."
             : max == 0 ? "Earn copper by studying or exchange a higher-value coin in Wallet."
             : "";
     }
@@ -227,6 +235,7 @@ internal sealed partial class WorldPanel : UserControl
 
     private void UpdateEra(CitySnapshot city, WorldView world, EraRule era, bool renderRequirements)
     {
+        ShowGoals(world, city.Wallet);
         if (world.Era == Era.Future)
         {
             EraNext.Text = "You've reached the final era";
@@ -259,13 +268,13 @@ internal sealed partial class WorldPanel : UserControl
                 });
             }
         }
-        bool ready = world.Requirements.All(goal => goal.Built >= goal.Required);
+        bool ready = world.Advancement?.Ready == true && world.Requirements.All(goal => goal.Built >= goal.Required);
         AdvanceButton.Visibility = Visibility.Visible;
         AdvanceButton.Content = $"Advance to {next.Name} · {Text.Price(era.AdvancePrice)}";
         AdvanceButton.IsEnabled = ready && city.Wallet.Covers(era.AdvancePrice) && !IsDrill;
         string currentResource = WorldRules.FuelFor(world.Era)?.Name ?? "Electricity";
         string nextResource = WorldRules.FuelFor(next.Era)?.Name ?? "Electricity";
-        AdvanceHint.Text = !ready ? "Complete the building requirements above."
+        AdvanceHint.Text = !ready ? "Complete the remaining city goals above."
             : !city.Wallet.Covers(era.AdvancePrice) ? Text.Missing(city.Wallet, era.AdvancePrice)
             : currentResource != nextResource ? $"All buildings will use {nextResource.ToLowerInvariant()}. Your reserve keeps its pack value." : "";
     }
@@ -326,7 +335,9 @@ internal sealed partial class WorldPanel : UserControl
         else
         {
             EventTitle.Text = last is not null ? $"Outcome · {last.Name}" : "No active incidents";
-            EventDetails.Text = city.NextNoticeAt is { } due ? $"Next possible attack warning: {Text.When(due)}."
+            EventDetails.Text = city.NextNoticeAt is { } due
+                ? (due > world.ObservedAt ? $"Earliest warning · {Text.When(due)}." : "Warning window open.") +
+                    (world.NoticeStudyMinutesRemaining > 0 ? $" Complete another {world.NoticeStudyMinutesRemaining / 60m:0.##} focus hours." : "")
                 : last is null ? "Incidents can occur after residents move in." : "";
         }
         UpdateIncidentMetrics(incident ?? last, previous?.Event ?? previous?.LastEvent);
@@ -351,7 +362,7 @@ internal sealed partial class WorldPanel : UserControl
         if (episode is null)
             return;
         EventMetrics.Children.Add(MetricChip("\uE80F", Text.Quantity(episode.BuildingsHit, "damaged building")));
-        EventMetrics.Children.Add(MetricChip("\uE804", Text.Quantity(episode.VehiclesHit, "damaged vehicle")));
+        EventMetrics.Children.Add(MetricChip("\uE804", Text.Quantity(episode.VehiclesHit, "damaged public vehicle")));
         EventMetrics.Children.Add(MetricChip("\uE716", $"Civilian casualties · {episode.CivilianLosses}"));
         EventMetrics.Children.Add(MetricChip("\uEA18", $"{episode.EnemiesStopped} attackers stopped"));
 
@@ -432,7 +443,10 @@ internal sealed partial class WorldPanel : UserControl
         {
             var entries = await game.HistoryAsync(null, 20);
             History.Text = string.Join("\n", entries.Select(entry =>
-                $"{Text.When(entry.At)}  {Text.Event(entry.EventType)} {Text.Delta(entry.Delta)}"));
+                $"{Text.When(entry.At)}  {Text.Event(entry.EventType)} " +
+                (entry.EventType == "food_shortage_loss"
+                    ? $"{entry.Data.GetProperty("lost")} lost · {entry.Data.GetProperty("population")} remaining"
+                    : Text.Delta(entry.Delta))));
             historyVersion = city.HistoryVersion;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -475,7 +489,7 @@ internal sealed partial class WorldPanel : UserControl
         await Run(new BuyUtilityPack(1), $"Added {WorldRules.UtilityPackUnits(world.Era):N0} {unit}.");
     }
     private async void OnSupply(object sender, RoutedEventArgs e) => await Run(new BuySupplies(1), "Added one supply crate.");
-    private async void OnVehicle(object sender, RoutedEventArgs e) => await Run(new RepairVehicle(), "Repaired one vehicle.");
+    private async void OnVehicle(object sender, RoutedEventArgs e) => await Run(new RepairVehicle(), "Repaired one public vehicle.");
     private async void OnTestEvent(object sender, RoutedEventArgs e)
     {
         if (snapshot?.World is not { } world || sender is not FrameworkElement { Tag: string scenario })

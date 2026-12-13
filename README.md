@@ -6,13 +6,13 @@ PitoRealm là ứng dụng học tập và xây thành phố pixel cho Windows. 
 
 ## Cài đặt
 
-1. Tải `PitoRealm-v1.5.0-win-x64.zip` từ [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
+1. Tải gói ZIP cho Windows x64 từ [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
 2. Giải nén toàn bộ ZIP vào một thư mục cố định rồi mở `PitoRealm.Desktop.exe`. Bản Windows x64 đã kèm .NET Runtime.
 3. Bấm **MINI** trên dải phố để mở đồng hồ thu gọn. Menu chuột phải của biểu tượng PitoRealm trong khay hệ thống cũng có **Mini study timer** và **Open study dashboard**.
 
 Để mở Mini Timer ngay khi khởi động ứng dụng, chạy `PitoRealm.Desktop.exe --mini-timer`. Để ứng dụng chạy khi đăng nhập Windows, tạo shortcut trỏ tới EXE trong thư mục `shell:startup` và thêm `--background` vào cuối trường **Target**.
 
-Cơ sở dữ liệu mặc định nằm ở `%LOCALAPPDATA%\PitoRealm\city.db`. Khi cập nhật, thoát PitoRealm từ khay hệ thống và sao lưu tệp lưu trước khi chạy bản mới. PitoRealm 1.3.0 chuyển dự trữ theo giờ của thành phố sang hệ thống nhiên liệu và điện theo đơn vị. Khi quay về bản cũ, dùng bản sao lưu được tạo trước khi mở save bằng bản mới. Có thể chuyển sang thành phố demo trong menu **Switch city** để thử tính năng trên tệp lưu riêng.
+Cơ sở dữ liệu mặc định nằm ở `%LOCALAPPDATA%\PitoRealm\city.db`. Khi cập nhật, thoát PitoRealm từ khay hệ thống và sao lưu tệp lưu trước khi chạy bản mới. Bản 1.6.0 dùng dữ liệu thành phố v7. Lần mở đầu tiên tính phần nhiên liệu và điện đã dùng theo quy tắc cũ đến lúc cập nhật rồi giữ nguyên giá trị phần còn lại theo số gói. Lương thực bắt đầu tính từ lúc cập nhật. Thành phố đang có dân nhận một gói duy nhất. Xe công cộng vẫn thuộc hệ thống cũ và gara cá nhân bắt đầu trống. Khi quay về bản cũ, dùng bản sao lưu được tạo trước khi mở save bằng bản mới. Có thể chuyển sang thành phố demo trong menu **Switch city** để thử tính năng trên tệp lưu riêng.
 
 ## Nhịp phố
 
@@ -39,6 +39,7 @@ Yêu cầu .NET 10 SDK. Với SDK trên PATH, chạy các lệnh sau từ thư m
 ```powershell
 dotnet build PitoRealm.slnx
 dotnet run --project tests/PitoRealm.Scenarios
+dotnet run --project tests/PitoRealm.Desktop.Scenarios
 dotnet run --project src/PitoRealm.Host -- catalog
 dotnet run --project src/PitoRealm.Host -- snapshot
 ```
@@ -96,7 +97,7 @@ Hiển thị dải phố
 - Tinh linh đổi màu ngay khi tổng thời gian học trong ngày chạm mốc, gồm thời gian đã lưu và phần đã học của phiên đang chạy. Qua 0 giờ địa phương, thời gian tích lũy tính lại từ đầu. Các mốc 0, 30, 60, 180, 270 và 360 phút lần lượt có màu vàng, đỏ, tím, lam, xanh lá và trắng.
 - Trên cả Mini và Study, tinh linh liếc mắt, nheo mắt và cười nhếch mép. Sáu ngọn lửa dùng sprite 32×32 pixel từ [Pixel Art Fire Asset Pack 2 của Devkidd](https://devkidd.itch.io/pixel-fire-asset-pack-2). PitoRealm nới rộng thân lửa lam và trắng. Khi nghỉ, tinh linh nằm trên gối mây, thở nhẹ và thả từng chữ Z bay lên.
 - Phiên tùy chỉnh phải chạy đủ thời lượng. Phiên tự do tính các khối hoàn tất từ lớn xuống nhỏ, mỗi 180 phút được 1 vàng, 60 phút được 1 bạc và 30 phút được 1 đồng. Phút dư dưới 30 không đổi thành xu. **Hỗ trợ tập trung** có thể tạm dừng tích thời gian khi ứng dụng trong danh sách đang ở phía trước. Nhận diện theo tên tiến trình trên máy; nếu chọn trình duyệt thì áp dụng cho cả trình duyệt, kể cả trang học.
-- Trong **Ví → Đổi xu**, chọn vàng sang bạc hoặc bạc sang đồng. Bảng hiện số xu nhận và số dư dự kiến trước khi xác nhận. Nút **Dùng tối đa** điền lượng xu có thể đổi.
+- Trong **Ví → Đổi xu**, chỉ đổi xuống theo tỷ giá **1 vàng → 4 bạc** và **1 bạc → 3 đồng**. Mỗi lần xây nhà, nâng cấp hay lên đời phải có đủ từng mệnh giá được niêm yết. Bảng hiện số xu nhận và số dư dự kiến trước khi xác nhận. Nút **Dùng tối đa** điền lượng xu có thể đổi.
 - Mỗi lần mở một thành phố trên desktop. Mở lần hai với cùng tệp sẽ bật bảng của bản đang chạy. Tại khay hệ thống, dùng **Đổi thành phố** để chọn bản. Đóng bảng chỉ ẩn bảng, timer và thành phố vẫn chạy.
 
 ## Bản đồ và kỷ nguyên
@@ -109,15 +110,51 @@ Thành phố mới bắt đầu với 0 dân. Save cũ giữ số dân phiên b�
 
 Dân đi dạo, dừng nghỉ, chạy và gặp nhau trên phố. Trong biến cố, thú lao vào mục tiêu, quân bao vây dùng xe phá cổng, nhóm cướp tiến vào từ ngoài phố và đĩa bay tấn công từ trên cao. Đồn cảnh sát Hiện đại điều xe tới hiện trường rồi cho hai cảnh sát xuống xe. Bộ chỉ huy dùng trực thăng và nhà chứa Tương lai điều drone.
 
-| Kỷ nguyên | Giới hạn đất | Công trình nguyên vẹn để lên kỷ nguyên tiếp theo | Phí tiến cấp |
-|---|---:|---|---|
-| Nguyên thủy | 8 | Lều da, bếp lửa chung, chòi canh gỗ | 3 đồng |
-| Đồ đá | 14 | 2 nhà đá, xưởng đẽo đá, bãi voi ma mút | 4 đồng + 1 bạc |
-| Đồ đồng | 21 | 2 nhà gạch đất, lò đúc đồng, cổng thành đồng | 5 đồng + 2 bạc |
-| Trung cổ | 30 | 2 nhà khung gỗ, cối xay nước, thành lũy | 6 đồng + 3 bạc |
-| Công nghiệp | 42 | 2 dãy nhà công nhân, nhà máy điện than, doanh trại bộ binh, hầm trú ẩn | 8 đồng + 4 bạc + 1 vàng |
-| Hiện đại | 58 | 2 cao ốc dân cư, nhà máy điện dầu khí, bộ chỉ huy, trạm sơ tán | 10 đồng + 5 bạc + 2 vàng |
-| Tương lai | 72 | Kỷ nguyên cuối | — |
+### Xe cá nhân
+
+Vào **City → Residents → Vehicles** để mua xe, xem trước, đổi màu và chọn người lái. Từ Nguyên thủy đến Tương lai, mỗi đời mở thêm một mẫu với giá lần lượt 1, 2, 2, 3, 4, 6 và 8 đồng. Mỗi mẫu mua một lần, giữ qua các đời và chỉ dùng để đi lại hoặc sưu tầm. Chuyến đi miễn phí.
+
+Ghim tối đa bốn xe, kéo thả giữa hai xe đã ghim hoặc dùng nút lên và xuống để sắp thứ tự ưu tiên. Chọn luân phiên, chỉ đỗ hoặc chỉ định cư dân. Khi chuyển người lái, xe cũ trở về chế độ đỗ. Cất xe vẫn giữ màu và người lái. Nếu mất người lái, xe vẫn thuộc bộ sưu tập. Khi phố hẹp hoặc có biến cố, một số xe có thể tạm ẩn. Phí sửa 1 đồng chỉ áp dụng cho xe công cộng.
+
+### Lương thực
+
+Vào **City → Services → Food** để xem dự báo, mua thực phẩm hoặc chọn công trình. Mỗi đời mở một cơ sở sản xuất và một kho riêng. Có thể xây nhiều cơ sở hoặc kho. Chi phí nâng cấp bằng giá công trình đích cùng chức năng. Khẩu phần tính theo đời xuất thân của từng người, kể cả người ngoài khung hình.
+
+| Kỷ nguyên | Suất/người/giờ | Sản lượng/giờ | Giá cơ sở (đồng) | Sức chứa mỗi kho | Giá kho (đồng) | Suất/gói |
+|---|---:|---:|---:|---:|---:|---:|
+| Nguyên thủy | 1,0 | 6 | 2 | 864 | 1 | 288 |
+| Đồ đá | 1,2 | 12 | 3 | 1.728 | 2 | 576 |
+| Đồ đồng | 1,4 | 24 | 4 | 3.456 | 2 | 1.152 |
+| Trung cổ | 1,6 | 48 | 5 | 6.912 | 3 | 2.304 |
+| Công nghiệp | 1,8 | 96 | 6 | 13.824 | 4 | 4.608 |
+| Hiện đại | 2,0 | 192 | 8 | 27.648 | 5 | 9.216 |
+| Tương lai | 2,2 | 384 | 10 | 55.296 | 6 | 18.432 |
+
+- Chợ bán 1–4 gói mỗi lần, mỗi gói 1 đồng. Ngoài các kho, thành phố có chỗ cho một gói mua trực tiếp. Chỉ kho mới giữ được sản lượng dư. Kho hỏng vẫn giữ phần vượt sức chứa. Phải dùng bớt trước khi dỡ kho nếu lượng hiện có vượt giới hạn mới.
+- Thành phố trống ngừng sản xuất. Lần tuyển đầu nhận tối đa một gói miễn phí trong giới hạn còn trống. Mỗi lần tuyển cần đủ ăn cho ít nhất một giờ sau khi thêm dân.
+- **Sản xuất và ăn diễn ra theo thời gian thực**, kể cả khi thoát app hoặc tắt máy. Khi hết đồ ăn và sản lượng thiếu, đồng hồ cứu đói chạy trong lúc app đang mở, kể cả chạy ở khay hệ thống. Khi thoát, khóa máy, ngủ hoặc ngủ đông, đồng hồ tạm dừng. Nếu còn 2 giờ lúc thoát thì khi mở lại vẫn còn 2 giờ.
+- **Mỗi 5 giờ thiếu ăn trong app**, thành phố mất 10% dân hiện có, làm tròn lên. Tính lại nhu cầu ngay và chỉ bắt đầu đợt mới nếu còn thiếu. Đủ bù phần thiếu một giờ hoặc tự sản xuất đủ sẽ đặt lại đồng hồ. Lượng ít hơn chỉ tạm dừng trong thời gian còn thức ăn.
+- Khay hệ thống nhắc khi thực phẩm còn khoảng 24 giờ, 6 giờ, khi bắt đầu thiếu và khi còn 1 giờ hoặc 15 phút để cứu dân. Các biến cố khác vẫn dùng lịch riêng.
+
+### Tiến cấp
+
+Mở **Eras** để xem các điều kiện còn thiếu. Giờ học tích lũy từ đồng hồ, giữ qua các đời. Cư dân phải có đủ chỗ ở. Chỉ tính công trình và chỗ trú nguyên vẹn. Tỷ lệ tự cấp tính trên nhiên liệu hoặc điện thực dùng tại chỗ. Kho cần đủ bù phần thiếu trong **72 giờ**. Tự cấp đủ thì điều kiện dự trữ tự đạt.
+
+| Đời hiện tại | Đất cần / tối đa | Giờ học | Dân | Chỗ trú | Tự cấp | Công trình cần giữ | Phí lên đời (vàng / bạc / đồng) |
+|---|---:|---:|---:|---:|---:|---|---|
+| Nguyên thủy | 4 / 8 | 6 | 2 | 0 | 60% | Lều da, bếp lửa chung, chòi canh gỗ | 0 / 0 / 3 |
+| Đồ đá | 9 / 14 | 24 | 6 | 4 | 70% | 2 nhà đá, xưởng đẽo đá, bãi voi ma mút | 0 / 4 / 5 |
+| Đồ đồng | 15 / 21 | 60 | 12 | 8 | 75% | 2 nhà gạch đất, lò đúc đồng, cổng thành đồng | 1 / 7 / 6 |
+| Trung cổ | 22 / 30 | 120 | 20 | 12 | 80% | 2 nhà khung gỗ, cối xay nước, thành lũy | 2 / 12 / 6 |
+| Công nghiệp | 32 / 42 | 230 | 32 | 24 | 85% | 2 dãy nhà công nhân, nhà máy điện than, doanh trại bộ binh, hầm trú ẩn | 2 / 22 / 12 |
+| Hiện đại | 44 / 58 | 366 | 52 | 40 | 90% | 2 cao ốc dân cư, nhà máy điện dầu khí, bộ chỉ huy, trạm sơ tán | 5 / 30 / 15 |
+| Tương lai | tối đa 72 | — | — | — | — | Kỷ nguyên cuối | — |
+
+Từ thành phố mới, các công trình bắt buộc cần 12 vàng và phí lên đời cần thêm 10 vàng. Giữ 22 trong 25 vàng thưởng chuỗi 90 ngày là đủ cho phần vàng bắt buộc nếu không xây lại. **Wallet** nhắc số vàng cần giữ. Mỗi phiên học 180 phút mang lại thêm 1 vàng. Học 2 giờ mỗi ngày cần ít nhất 183 ngày để đạt 366 giờ, còn thời gian thực tế phụ thuộc vào xây dựng và chi tiêu.
+
+### Biến cố và dịch vụ
+
+Thành phố mới nhận cảnh báo định kỳ đầu tiên sau 7 ngày có dân. Sau mỗi đợt định kỳ, phải qua đủ 14 ngày thực và học thêm 28 giờ mới có cảnh báo kế tiếp. Bạo động do thiếu dịch vụ có lịch riêng.
 
 | Biến cố | Báo trước | Từ lúc bắt đầu đến khi có thể phá hoại | Cách ít nhất giữa hai lần hư hại trên cùng công trình | Kéo dài tối đa |
 |---|---:|---:|---:|---:|
@@ -126,13 +163,13 @@ Dân đi dạo, dừng nghỉ, chạy và gặp nhau trên phố. Trong biến c
 | Đột kích nặng | 24 giờ | 1 giờ | 1 giờ | 16 giờ |
 | Bạo động | 45 phút | 30 phút | 40 phút | 8 giờ |
 
-Mọi mốc ở bảng tính theo giờ thực. Đột kích nhẹ, vừa và nặng có thể đánh hỏng tối đa 2, 4 và 8 công trình. Người chơi vẫn học để lấy xu, xây, sửa nhà, nạp điện và mua tiếp tế trong biến cố. Chốt mới và tiếp tế được tính vào lượt mô phỏng tiếp theo, mỗi lượt cách 10 phút. Một công trình đi qua năm mức **Nguyên vẹn → Hư → Hư nặng → Sắp sập → Phế tích** và được sửa từng mức. Công trình bị tấn công liên tục có thể sập sớm nhất sau 4 giờ kể từ khi đột kích bắt đầu. Khi còn điện, cửa sổ hắt quầng sáng ra xung quanh.
+Mọi mốc ở bảng tính theo giờ thực. Đột kích nhẹ, vừa và nặng có thể đánh hỏng tối đa 2, 4 và 8 công trình. Người chơi vẫn học để lấy xu, xây, sửa nhà, nạp điện và mua tiếp tế trong biến cố. Chốt mới và tiếp tế được tính vào lượt mô phỏng tiếp theo, mỗi lượt cách 10 phút. Một công trình đi qua năm mức **Nguyên vẹn → Hư → Hư nặng → Sắp sập → Phế tích** và được sửa về nguyên vẹn trong một lần. Phí lần lượt là 1, 1, 2 và 3 đồng theo bốn mức hư hại. Công trình bị tấn công liên tục có thể sập sớm nhất sau 4 giờ kể từ khi đột kích bắt đầu. Khi còn điện, cửa sổ hắt quầng sáng ra xung quanh.
 
 Dân chạy vào nhà hoặc nơi trú ẩn khi có đột kích. Sau 45 phút gián đoạn vì thiếu nhiên liệu hoặc mất điện, thành phố cảnh báo bạo động. Từ mốc 90 phút, một số cư dân đang đi trên phố tiến tới các căn nhà. Thiệt hại đầu tiên có thể xuất hiện sau 2 giờ gián đoạn, và nhà có thể sập sớm nhất ở mốc 4 giờ. Khôi phục dịch vụ dừng hoặc ngăn bạo động. Khi tải biến cố đang diễn ra từ bản cũ, game cấp lại thời gian cảnh báo và giữ thiệt hại đã có.
 
-Trước Công nghiệp, 3 xu đồng mua một gói nhiên liệu. Nguyên thủy và Đồ đá dùng củi, Đồ đồng dùng than củi, Trung cổ dùng dầu đèn. Thành phố có một điểm sản xuất nhiên liệu và có thể nâng cấp nó từ bãi gom củi lên trại đốn củi, lò than củi rồi xưởng ép dầu đèn. Nguồn tại chỗ đáp ứng một phần hoặc toàn bộ nhu cầu và kho bổ sung phần thiếu.
+Trước Công nghiệp, 3 xu đồng mua một gói nhiên liệu, lần lượt 720, 1.440, 2.880 và 3.600 đơn vị theo đời. Công suất nguồn nguyên vẹn lần lượt là 12, 44, 90 và 136 đơn vị/giờ. Nguyên thủy và Đồ đá dùng củi, Đồ đồng dùng than củi, Trung cổ dùng dầu đèn. Thành phố có một điểm sản xuất nhiên liệu và có thể nâng cấp nó từ bãi gom củi lên trại đốn củi, lò than củi rồi xưởng ép dầu đèn. Nguồn tại chỗ đáp ứng một phần hoặc toàn bộ nhu cầu và kho bổ sung phần thiếu.
 
-Từ Công nghiệp, 3 xu đồng mua 1.440 đơn vị điện (EU) vào kho có sức chứa 5.760 EU. Nhà máy điện than, dầu khí và hạt nhân phát lần lượt 56, 96 và 168 EU/giờ khi nguyên vẹn. Điện tại chỗ có thể đáp ứng 40 EU/giờ đầu tiên và tối đa 75% phần nhu cầu vượt mốc đó. Điện dư của nhà máy không được tích vào kho.
+Từ Công nghiệp, 3 xu đồng mua 2.880 đơn vị điện (EU) vào kho có sức chứa 11.520 EU. Nhà máy điện than, dầu khí và hạt nhân phát lần lượt 96, 160 và 264 EU/giờ khi nguyên vẹn. Điện tại chỗ có thể đáp ứng 40 EU/giờ đầu tiên và tối đa 90% phần nhu cầu vượt mốc đó. Điện dư của nhà máy không được tích vào kho.
 
 Các công trình cùng dùng tài nguyên của kỷ nguyên hiện tại. Phần dự trữ giữ nguyên giá trị tính theo số gói khi đổi tài nguyên. Công trình đời cũ giảm 20% mức tiêu thụ cho mỗi kỷ nguyên chênh lệch, với mức tối thiểu 40% trước khi làm tròn. Tab **Services** hiển thị dự trữ, nhu cầu, sản lượng tại chỗ, mức rút từ kho mỗi giờ và thời gian còn lại. Save dùng dự trữ theo giờ được quy đổi theo mức rút tại thời điểm chuyển.
 
@@ -140,7 +177,9 @@ Khi mở một save bốn khu, game sao lưu tệp gốc với đuôi `.classic`
 
 ## Tích hợp giao diện
 
-Trên bản đồ chung, đọc phần `world` của snapshot để lấy kỷ nguyên, đất, dân số theo loại, điều kiện tiến cấp và trạng thái từng đơn vị của biến cố. Dùng lệnh `buyLand` với `plot` tính từ 0, `advanceEra` để tiến cấp, và `purchaseBuilding` với `districtId: 1`. Dùng `recruitResidents` với `quantity` và `residentKindId` từ `unified.residentKinds`. Khi bỏ qua loại cư dân, lệnh tuyển loại phổ thông của kỷ nguyên hiện tại. Dùng `upgradeBuilding` với `buildingId` và `catalogId` để nâng cấp tại chỗ, hoặc `repairVehicle` để khôi phục một xe. Lệnh `buyUtilityPack` mua tài nguyên của kỷ nguyên hiện tại. Đọc `world.fuelReserve` hoặc `world.powerGrid` để hiển thị dự trữ và mức sử dụng. Gọi `catalog` để đọc `unified.eras`, `unified.catalog`, `unified.events`, `unified.fuel` và `unified.powerGrid`. Các mục theo khu bên dưới dùng cho chế độ classic.
+Trên bản đồ chung, đọc phần `world` của snapshot để lấy kỷ nguyên, đất, dân số theo loại, điều kiện tiến cấp và trạng thái từng đơn vị của biến cố. Dùng lệnh `buyLand` với `plot` tính từ 0, `advanceEra` để tiến cấp, và `purchaseBuilding` với `districtId: 1`. Dùng `recruitResidents` với `quantity` và `residentKindId` từ `unified.residentKinds`. Khi bỏ qua loại cư dân, lệnh tuyển loại phổ thông của kỷ nguyên hiện tại. Dùng `upgradeBuilding` với `buildingId` và `catalogId` để nâng cấp tại chỗ, hoặc `repairVehicle` để khôi phục một xe công cộng. Lệnh `buyUtilityPack` mua tài nguyên của kỷ nguyên hiện tại. Đọc `world.fuelReserve` hoặc `world.powerGrid` để hiển thị dự trữ và mức sử dụng. Gọi `catalog` để đọc `unified.eras`, `unified.catalog`, `unified.events`, `unified.fuel` và `unified.powerGrid`.
+
+Đọc `world.food`, `world.garage` và `world.advancement` cùng `unified.food`, `unified.vehicleModels` và `unified.advancement`. Dùng `buyFoodPack` với `quantity` và `expectedEra` đúng đời hiện tại. Dùng `purchaseVehicle` với `modelId`, `setVehicleDisplay` với `modelIds` theo thứ tự ghim, và `configureVehicle` với `modelId`, `paletteId`, `mode`, `preferredResidentId` và `transferFrom` khi chuyển người lái. Host JSON không đếm thời gian chết đói. Các mục theo khu bên dưới dùng cho chế độ classic.
 
 ### Ứng dụng C# hoặc WPF
 

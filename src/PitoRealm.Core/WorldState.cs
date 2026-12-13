@@ -10,6 +10,12 @@ internal sealed class WorldData
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? LegacyPopulation { get; set; }
     public List<ResidentData> Residents { get; set; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LegacyUtilities { get; set; }
+    public FoodData? Food { get; set; }
+    public List<OwnedVehicle> Vehicles { get; set; } = [];
+    public List<string> DisplayOrder { get; set; } = [];
+    public long NoticeAfterMinutes { get; set; }
     public int NextResidentId { get; set; } = 1;
     public int CivilianLosses { get; set; }
     public int DamagedVehicles { get; set; }

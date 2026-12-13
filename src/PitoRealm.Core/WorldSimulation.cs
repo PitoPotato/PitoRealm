@@ -6,7 +6,7 @@ namespace PitoRealm.Core;
 internal static class WorldSimulation
 {
     private static readonly TimeSpan DrillWarning = TimeSpan.FromSeconds(6);
-    private static readonly TimeSpan RaidCooldown = TimeSpan.FromHours(60);
+    private static readonly TimeSpan RaidCooldown = TimeSpan.FromDays(14);
     private static readonly TimeSpan RiotCooldown = TimeSpan.FromHours(36);
 
     public static void BeginDrill(GameState state, WorldEventRule rule, DateTimeOffset now)
@@ -17,7 +17,8 @@ internal static class WorldSimulation
     }
 
     public static bool Advance(GameState state, DateTimeOffset until, bool inclusive,
-        Action<string, DateTimeOffset, object>? report = null, bool drill = false)
+        Action<string, DateTimeOffset, object>? report = null, bool drill = false,
+        DateTimeOffset? activeFrom = null, DateTimeOffset? activeUntil = null)
     {
         WorldData world = state.World!;
         DistrictData city = WorldCity.City(state);
@@ -42,7 +43,10 @@ internal static class WorldSimulation
         while (cursor < until || inclusive && cursor == until)
         {
             if (!drill)
+            {
+                changed |= WorldFood.Settle(state, cursor, activeFrom, activeUntil, report);
                 changed |= Reconcile(state, city, world, cursor, report);
+            }
             if (world.Event is { } episode)
             {
                 WorldEventRule rule = WorldRules.EventItems[episode.RuleId];
@@ -75,6 +79,11 @@ internal static class WorldSimulation
                 break;
             cursor = at;
         }
+        if (!drill && WorldFood.Settle(state, until, activeFrom, activeUntil, report))
+        {
+            changed = true;
+            if (inclusive) Reconcile(state, city, world, until, report);
+        }
         state.SimulatedUntil = until;
         return changed;
     }
@@ -98,10 +107,10 @@ internal static class WorldSimulation
         }
         if (drill || world.Population == 0)
             return next;
-        Add(WorldUtilities.Deadline(world, WorldUtilities.Flow(city, world.Era)));
+        Add(WorldUtilities.Deadline(world, WorldUtilities.Flow(city, world.Era, world.LegacyUtilities)));
         if (world.Event is null)
         {
-            Add(state.NextNotice);
+            if (state.CompletedMinutes >= world.NoticeAfterMinutes) Add(state.NextNotice);
             if (city.OutageSince is { } outage)
                 Add(RiotNotice(outage, world.RiotAllowedAt));
         }
@@ -152,7 +161,7 @@ internal static class WorldSimulation
         }
         if (state.NextNotice is null)
         {
-            state.NextNotice = at.AddHours(36);
+            state.NextNotice = world.LegacyUtilities ? at.AddHours(36) : at.AddDays(7);
             changed = true;
         }
         if (world.Event is not null)
@@ -161,7 +170,7 @@ internal static class WorldSimulation
         WorldEventRule? rule = null;
         if (city.OutageSince is { } since && RiotNotice(since, world.RiotAllowedAt) <= at)
             rule = WorldRules.Events.First(item => item.Era == world.Era && item.Kind == WorldEventKind.Riot);
-        else if (state.NextNotice <= at)
+        else if (state.NextNotice <= at && state.CompletedMinutes >= world.NoticeAfterMinutes)
         {
             int roll = Draw(state.Seed, state.NextIncident++);
             Severity severity = roll < 45 ? Severity.Minor : roll < 80 ? Severity.Major : Severity.Critical;
@@ -331,7 +340,8 @@ internal static class WorldSimulation
     {
         var actor = new WorldUnitData
         {
-            Id = episode.Units.Count + 1, Team = team, Kind = kind, Position = position,
+            Id = episode.Units.Count == 0 ? 1 : episode.Units[^1].Id + 1,
+            Team = team, Kind = kind, Position = position,
             PreviousPosition = position, Health = health, Strength = strength, Action = WorldUnitAction.Moving
         };
         episode.Units.Add(actor);
@@ -421,6 +431,7 @@ internal static class WorldSimulation
                 Hit(enemy, civilian);
                 if (civilian.Health == 0 && world.Residents.RemoveAll(person => person.Id == civilian.ResidentId) > 0)
                 {
+                    GarageRules.Release(world, civilian.ResidentId);
                     episode.CivilianLosses++;
                     world.CivilianLosses++;
                 }
@@ -598,7 +609,10 @@ internal static class WorldSimulation
         if (rule.Kind == WorldEventKind.Riot)
             world.RiotAllowedAt = at + RiotCooldown;
         else
-            state.NextNotice = at + RaidCooldown;
+        {
+            state.NextNotice = world.LegacyUtilities ? at.AddHours(60) : at + RaidCooldown;
+            if (!world.LegacyUtilities) world.NoticeAfterMinutes = state.CompletedMinutes + 28 * 60;
+        }
         report?.Invoke("world_event_ended", at, episode.View(at));
     }
 }

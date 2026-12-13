@@ -19,6 +19,10 @@ public sealed class PitoRealmEngine : IDisposable
     private CitySnapshot? lastScheduledWorld;
     private int backgroundRunning;
     private bool disposed;
+    private readonly bool countHungerTime;
+    private bool sessionPaused;
+    private long foodAwake;
+    private DateTimeOffset foodUtc;
 
     public PitoRealmEngine(EngineOptions options, IGameClock? clock = null, Func<bool>? focusActivity = null)
     {
@@ -26,6 +30,7 @@ public sealed class PitoRealmEngine : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(options.DatabasePath);
         this.clock = clock ?? new SystemGameClock();
         this.focusActivity = focusActivity;
+        countHungerTime = options.CountHungerTime;
         enableDrills = options.EnableDrills;
         enableDrillControls = options.EnableDrillControls;
         observedUtc = this.clock.UtcNow.ToUniversalTime();
@@ -43,20 +48,40 @@ public sealed class PitoRealmEngine : IDisposable
                 {
                     if (changes.State.RulesVersion < WorldRules.TimedUtilityVersion)
                         WorldCity.MigratePopulation(changes);
+                    changes.State.World.Food = null;
+                    changes.State.World.LegacyUtilities = true;
                     WorldCity.MigrateUtilities(changes);
                 }
                 Simulation.Advance(changes, now);
+                if (changes.State.World is { } world)
+                {
+                    if (world.LegacyUtilities)
+                        WorldUtilities.FinishMigration(world, WorldCity.City(changes.State), now);
+                    if (world.Food is null) WorldFood.Initialize(changes, now);
+                }
                 if (changes.State.Focus is { } abandoned)
                     CityCommands.FinishFocus(changes, abandoned, FocusStatus.Interrupted, now, abandoned.ElapsedTicks);
                 if (options.EnableStudyTracking && changes.State.Study is null)
                     StudyTracking.Initialize(changes, options.ImportStudyHistory);
                 return true;
             }, () => GameState.Create(options.Seed ?? Guid.NewGuid().ToString("N"), observedUtc));
+            foodAwake = this.clock.AwakeTime.Ticks;
+            foodUtc = observedUtc;
         }
         catch
         {
             store.Dispose();
             throw;
+        }
+    }
+
+    public void PauseHunger(bool paused)
+    {
+        lock (gate)
+        {
+            if (disposed || sessionPaused == paused) return;
+            GetSnapshot();
+            sessionPaused = paused;
         }
     }
 
@@ -72,10 +97,11 @@ public sealed class PitoRealmEngine : IDisposable
             ObjectDisposedException.ThrowIf(disposed, this);
             StudyTimerDay? timerDay = studyTimerDay;
             FocusStudyDay? trackedDay = focusStudyDay;
+            long sampledAwake = 0;
             ScheduledCitySnapshot result = store.Transaction(changes =>
             {
                 DateTimeOffset now = ReadUtc(changes.State);
-                long awake = clock.AwakeTime.Ticks;
+                long awake = sampledAwake = clock.AwakeTime.Ticks;
                 bool completed = AdvanceFocusAndCity(changes, now, awake, ref trackedDay);
                 if (interaction || completed)
                     Simulation.MaybeWarn(changes, now);
@@ -98,6 +124,8 @@ public sealed class PitoRealmEngine : IDisposable
                     StudyBreakBankMilliseconds = FocusBreakData.ToMilliseconds(
                         changes.State.Focus?.Breaks?.BankAt(changes.State, awake) ?? changes.State.StudyBreakBankTicks)
                 };
+                if (snapshot.World is { } live)
+                    snapshot = snapshot with { World = live with { Food = live.Food with { Counting = countHungerTime && !sessionPaused } } };
                 if (drill is not null)
                 {
                     DateTimeOffset drillNow = now + drillOffset;
@@ -109,6 +137,8 @@ public sealed class PitoRealmEngine : IDisposable
                     scheduled ? NextUpdate(changes.State, now, awake, snapshot) : null);
             });
             studyTimerDay = timerDay;
+            foodAwake = sampledAwake;
+            foodUtc = observedUtc;
             focusStudyDay = trackedDay;
             if (scheduled)
                 lastScheduledWorld = drill is null && result.City.World is not null ? result.City : null;
@@ -127,10 +157,11 @@ public sealed class PitoRealmEngine : IDisposable
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             FocusStudyDay? trackedDay = focusStudyDay;
+            long sampledAwake = 0;
             CommandResult outcome = store.Transaction(changes =>
             {
                 DateTimeOffset now = ReadUtc(changes.State);
-                long awake = clock.AwakeTime.Ticks;
+                long awake = sampledAwake = clock.AwakeTime.Ticks;
                 bool completed = AdvanceFocusAndCity(changes, now, awake, ref trackedDay);
                 if (command is StartWorldDrill or EndWorldDrill or AdvanceWorldDrill)
                     return RunDrill(changes.State, command, now);
@@ -156,6 +187,8 @@ public sealed class PitoRealmEngine : IDisposable
                 changes.SaveReceipt(operationId, request, result);
                 return result;
             });
+            foodAwake = sampledAwake;
+            foodUtc = observedUtc;
             focusStudyDay = trackedDay;
             return outcome;
         }
@@ -295,6 +328,17 @@ public sealed class PitoRealmEngine : IDisposable
             if (district.ReserveMilliseconds > 0 && district.ReserveUntil is not null)
                 Include(TimeSpan.FromMilliseconds(district.ReserveMilliseconds + 1));
 
+        if (state.World?.Food is not null)
+        {
+            var food = WorldFood.View(WorldCity.City(state), state.World);
+            if (food.Hungry && countHungerTime && !sessionPaused)
+                Include(food.Remaining < FocusCheckpoint ? food.Remaining : FocusCheckpoint);
+            if (food.HoursLeft is > 0 and var hours)
+            {
+                decimal threshold = hours > 24 ? 24 : hours > 6 ? 6 : 0;
+                Include(TimeSpan.FromTicks((long)decimal.Ceiling((hours - threshold) * TimeSpan.TicksPerHour)));
+            }
+        }
         if (state.Focus is { } focus)
         {
             FocusBreakData? breaks = focus.Breaks;
@@ -340,6 +384,13 @@ public sealed class PitoRealmEngine : IDisposable
     private bool AdvanceFocusAndCity(ChangeSet changes, DateTimeOffset now, long awake, ref FocusStudyDay? trackedDay)
     {
         GameState state = changes.State;
+        if (countHungerTime && !sessionPaused && state.World?.Food is not null)
+        {
+            // A UTC jump or time asleep cannot extend the active interval.
+            long active = Math.Clamp(awake - foodAwake, 0, (now - foodUtc).Ticks);
+            changes.ActiveFoodFrom = foodUtc;
+            changes.ActiveFoodUntil = foodUtc.AddTicks(active);
+        }
         if (state.Focus is { } session)
         {
             bool blocked = session.GuardEnabled && focusActivity?.Invoke() == true;

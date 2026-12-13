@@ -148,6 +148,8 @@ internal sealed partial class WorldPanel
 
     private static (string Name, string Symbol, string Ink) Category(CatalogItem item) => item.Kind switch
     {
+        BuildingKind.Farm => ("Food", "\uE719", "#9BDDA9"),
+        BuildingKind.Pantry => ("Storage", "\uE7B8", "#EEBD7F"),
         BuildingKind.Housing => ("Housing", "\uE80F", "#98D4B7"),
         BuildingKind.Power or BuildingKind.Capacity or BuildingKind.Water => ("Utilities", "\uE7E8", "#FFD48F"),
         BuildingKind.Police or BuildingKind.Army => ("Defense", "\uEA18", "#E9A29B"),

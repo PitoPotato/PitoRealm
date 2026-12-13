@@ -11,8 +11,10 @@ internal static class Simulation
         GameState state = changes.State;
         if (state.World is not null)
         {
-            changes.Dirty |= WorldSimulation.Advance(state, until, inclusive,
-                (type, at, data) => changes.Record(type, at, data));
+            bool advanced = WorldSimulation.Advance(state, until, inclusive,
+                (type, at, data) => changes.Record(type, at, data),
+                activeFrom: changes.ActiveFoodFrom, activeUntil: changes.ActiveFoodUntil);
+            changes.Dirty |= advanced;
             return;
         }
         while (NextBoundary(state) is { } next && (next < until || inclusive && next == until))

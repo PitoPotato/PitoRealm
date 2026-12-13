@@ -7,7 +7,7 @@ public enum Currency { Copper, Silver, Gold }
 public enum FocusStatus { Running, Completed, Cancelled, Interrupted }
 public enum DistrictStatus { Locked, Available, Planned, Active, Dormant, Recovering }
 public enum Condition { Intact, Damaged, Ruined, Severe, Critical }
-public enum BuildingKind { Housing, Civic, Decor, Capacity, Police, Army, Power, Water }
+public enum BuildingKind { Housing, Civic, Decor, Capacity, Police, Army, Power, Water, Farm, Pantry }
 public enum LimitScope { None, District, City }
 public enum ProtectionKind { Police, Army }
 public enum IncidentStatus { Warned, Resolved, Skipped }
@@ -141,6 +141,10 @@ public sealed record CommandResult(bool Success, string Code, string? EntityId =
 [JsonDerivedType(typeof(StartWorldDrill), "startWorldDrill")]
 [JsonDerivedType(typeof(EndWorldDrill), "endWorldDrill")]
 [JsonDerivedType(typeof(AdvanceWorldDrill), "advanceWorldDrill")]
+[JsonDerivedType(typeof(BuyFoodPack), "buyFoodPack")]
+[JsonDerivedType(typeof(PurchaseVehicle), "purchaseVehicle")]
+[JsonDerivedType(typeof(SetVehicleDisplay), "setVehicleDisplay")]
+[JsonDerivedType(typeof(ConfigureVehicle), "configureVehicle")]
 [JsonDerivedType(typeof(RepairVehicle), "repairVehicle")]
 public abstract record GameCommand;
 
@@ -188,6 +192,7 @@ public interface IGameClock
 public sealed record EngineOptions(string DatabasePath, string? Seed = null, bool Unified = false, bool EnableDrills = false,
     bool EnableDrillControls = false)
 {
+    public bool CountHungerTime { get; init; } = true;
     public bool EnableStudyTracking { get; init; }
     public bool ImportStudyHistory { get; init; } = true;
 

@@ -14,6 +14,7 @@ internal sealed partial class CityPainter
         const uint edge = 0xFF192435, coral = 0xFFFF8177;
         foreach (var p in life.People)
         {
+            if (p.Seated) continue;
             bool lead = p == exchange?.Lead, other = p == exchange?.Other;
             bool engaged = lead || other;
             int x = p.Pixel;

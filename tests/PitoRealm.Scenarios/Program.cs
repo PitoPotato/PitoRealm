@@ -6,6 +6,14 @@ using PitoRealm.Host;
 
 (string Name, Action Run)[] scenarios =
 [
+    ("food UTC depletion, pause, reopening and successive active hunger rounds", FoodTimers),
+    ("food counts off-screen residents and pauses for the JSON host", FoodPopulation),
+    ("warning requires both the scheduled date and completed study", NoticeGate),
+    ("food production, storage, purchase validation and independent upgrades", FoodStorage),
+    ("food recovery, stock at a one-hour threshold and reduced demand after a loss", FoodRecovery),
+    ("v6 save preserves pack value, public cars and a single food grant", FoodMigration),
+    ("garage ownership, transfer, display limits, driver loss and operation replay", Garage),
+    ("JSON bridge exposes new world commands, prices and catalogs", WorldBridge),
     ("focus boundaries, exact denominations and receipt replay", FocusBoundaries),
     ("deadline-driven updates idle without polling and keep focus rewards authoritative", ScheduledFocus),
     ("deadline-driven city events and accelerated drills use their own time boundaries", ScheduledCity),
@@ -42,6 +50,7 @@ using PitoRealm.Host;
     ("a damaged substation disconnects the newest buildings", CapacityDamage),
     ("five 28-day budgets", Budgets),
     ("JSON bridge keeps request ids and ignores a byte order mark", BridgeProtocol),
+    ("two hours per day fund the full city with streak gold, local food and a vehicle collection", LongTermCity),
     ("unified city buys each plot and advances through all seven eras", EraProgression),
     ("early fuel sites offset demand and timed reserves migrate at their original deadline", FuelReserve),
     ("electricity purchases fund net demand through construction, offline depletion and restoration", ElectricityReserve),
@@ -335,13 +344,14 @@ static void ScheduledFocus()
 static void ScheduledCity()
 {
     using var world = new World(unified: true, drills: true, controls: true);
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 9; i++)
         world.Earn(30);
     world.Ok(new BuyLand(0));
     world.Ok(new PurchaseBuilding("camp_shelter", 1, 0));
     world.Ok(new RecruitResidents());
     ScheduledCitySnapshot living = world.Engine.GetScheduledSnapshot();
-    Equal<TimeSpan?>(living.City.NextNoticeAt - living.City.Now, living.WakeAfter);
+    Equal<TimeSpan?>(TimeSpan.FromHours(72), living.WakeAfter);
+    Equal<TimeSpan?>(TimeSpan.FromDays(7), living.City.NextNoticeAt - living.City.Now);
     world.Clock.Pass(TimeSpan.FromMilliseconds(250));
     ScheduledCitySnapshot steady = world.Engine.GetScheduledSnapshot();
     True(ReferenceEquals(living.City.Districts[0].Buildings, steady.City.Districts[0].Buildings));
@@ -357,6 +367,8 @@ static void ScheduledCity()
     world.Clock.Pass(TimeSpan.FromSeconds(1));
     Equal(fight.City.World!.Event!.Tick + 1, world.Engine.GetScheduledSnapshot().City.World!.Event!.Tick);
     world.Ok(new EndWorldDrill());
+    world.Ok(new BuyLand(1));
+    world.Ok(new PurchaseBuilding("camp_woodpile", 1, 1));
     world.Clock.GoTo(living.City.NextNoticeAt!.Value);
     Equal(WorldEventStage.Warning, world.Engine.GetScheduledSnapshot().City.World!.Event!.Stage);
 }
@@ -389,7 +401,7 @@ static void FocusBoundaries()
     world.Ok(new ConvertCoins(Currency.Gold, Currency.Silver, 1), "exchange");
     world.Ok(new ConvertCoins(Currency.Gold, Currency.Silver, 1), "exchange");
     world.Ok(new ConvertCoins(Currency.Silver, Currency.Copper, 1));
-    Equal(new Coins(3, 3), world.Snapshot().Wallet);
+    Equal(new Coins(4, 4), world.Snapshot().Wallet);
     Equal(3, world.Engine.GetHistory().Count(entry => entry.EventType == "focus_completed"));
     HistoryEntry newest = world.Engine.GetHistory(limit: 1).Single();
     True(world.Engine.GetHistory(newest.Sequence, 1).Single().Sequence < newest.Sequence);
@@ -1440,7 +1452,7 @@ static void Budgets()
     [
         ([[30], [], [30], [], [30], [], []], false, new(), new(1), new(2)),
         ([[30], [30], [30], [30], [30], [], []], false, new(2), new(5), new(10)),
-        ([[60], [], [60], [], [60], [], []], true, new(Silver: 1), new(Silver: 3), new(1, 6)),
+        ([[60], [], [60], [], [60], [], []], true, new(1, 1), new(2, 3), new(0, 8)),
         ([[30], [60], [30], [], [30], [], []], false, new(Silver: 1), new(1, 2), new(2, 4)),
         ([[30, 180], [30], [], [30], [], [30], []], false, new(1, 0, 1), new(3, 0, 2), new(6, 0, 4))
     ];
@@ -1477,6 +1489,425 @@ static void Budgets()
     }
 }
 
+static void FoodTown(World town, int residents, Era era = Era.Primitive)
+{
+    RewriteWorldSave(town, root =>
+    {
+        root["wallet"] = new JsonObject { ["copper"] = 200, ["silver"] = 30, ["gold"] = 12 };
+        root["world"]!["era"] = era.ToString();
+    });
+    int lots = (residents + 1) / 2;
+    for (int i = 0; i < lots; i++)
+    {
+        town.Ok(new BuyLand(i));
+        town.Ok(new PurchaseBuilding("camp_shelter", 1, i));
+    }
+    if (residents > 0) town.Ok(new RecruitResidents(residents));
+    RewriteWorldSave(town, root =>
+    {
+        root["world"]!["food"]!["units"] = 0;
+        root["world"]!["energyUnitTicks"] = 100_000L * TimeSpan.TicksPerHour;
+        root["nextNotice"] = town.Clock.UtcNow.AddYears(1);
+    });
+}
+
+static void FoodTimers()
+{
+    using var town = new World(unified: true);
+    FoodTown(town, 11);
+    town.Ok(new BuyFoodPack(1, Era.Primitive));
+    Equal(288m, town.Snapshot().World!.Food.Stored);
+    town.Engine.Dispose();
+    town.Clock.Pass(TimeSpan.FromHours(72));
+    town.Reopen();
+    WorldView W() => town.Snapshot().World!;
+    Equal(11, W().Population);
+    Equal(TimeSpan.FromHours(5), W().Food.Remaining);
+    True(W().Food.Hungry);
+    var scheduled = town.Engine.GetScheduledSnapshot();
+    town.Clock.Pass(TimeSpan.FromHours(3));
+    Equal(TimeSpan.FromHours(2), scheduled.Project(town.Clock.UtcNow, town.Clock.AwakeTime).World!.Food.Remaining);
+    Equal(TimeSpan.FromHours(2), W().Food.Remaining);
+    town.Engine.Dispose();
+    town.Clock.Pass(TimeSpan.FromDays(1));
+    town.Reopen();
+    Equal(TimeSpan.FromHours(2), W().Food.Remaining);
+    town.Engine.PauseHunger(true);
+    town.Clock.Pass(TimeSpan.FromDays(1));
+    town.Engine.PauseHunger(false);
+    town.Clock.Pass(TimeSpan.FromHours(8), awake: false);
+    Equal(TimeSpan.FromHours(2), W().Food.Remaining);
+    town.Clock.Pass(TimeSpan.FromHours(2) - TimeSpan.FromTicks(1));
+    Equal(11, W().Population);
+    town.Clock.Pass(TimeSpan.FromTicks(1));
+    Equal(9, W().Population);
+    Equal(TimeSpan.FromHours(5), W().Food.Remaining);
+    town.Clock.Pass(TimeSpan.FromHours(5));
+    Equal(8, W().Population);
+    town.Reopen();
+    Equal(3, W().Food.Losses);
+    Equal(2, town.Engine.GetHistory().Count(h => h.EventType == "food_shortage_loss"));
+    town.Clock.Pass(TimeSpan.FromHours(4));
+    town.Ok(new BuyFoodPack(1, Era.Primitive));
+    Equal(TimeSpan.FromHours(5), W().Food.Remaining);
+    True(!W().Food.Hungry);
+    town.Clock.Pass(TimeSpan.FromHours(37));
+    Equal(TimeSpan.FromHours(4), W().Food.Remaining);
+}
+
+static void FoodPopulation()
+{
+    using var town = new World(unified: true);
+    FoodTown(town, 0, Era.Future);
+    for (int i = 0; i < 6; i++) town.Ok(new BuyLand(i));
+    town.Ok(new PurchaseBuilding("future_arcology", 1, 0));
+    town.Ok(new PurchaseBuilding("future_arcology", 1, 3));
+    town.Ok(new RecruitResidents(25, "camp_gatherer"));
+    town.Ok(new RecruitResidents(5, "future_colonist"));
+    RewriteWorldSave(town, root => root["world"]!["food"]!["units"] = 0);
+    town.Engine.Dispose();
+    using (var host = new PitoRealmEngine(town.Options with { CountHungerTime = false }, town.Clock))
+    {
+        town.Clock.Pass(TimeSpan.FromHours(24));
+        var w = host.GetSnapshot().World!;
+        True(w.Residents.Count < w.Population);
+        Equal(30, w.Population);
+        Equal(36m, w.Food.Demand);
+        Equal(3, w.Food.AtRisk);
+        True(!w.Food.Counting);
+        Equal(TimeSpan.FromHours(5), w.Food.Remaining);
+    }
+    town.Reopen();
+    town.Clock.Pass(TimeSpan.FromHours(5));
+    var after = town.Snapshot().World!;
+    Equal(27, after.Population);
+    Equal(22, after.ResidentCounts["camp_gatherer"]);
+    Equal(5, after.ResidentCounts["future_colonist"]);
+    Equal(33m, after.Food.Demand);
+    Equal(27, after.Garage.Drivers.Count);
+}
+
+static void NoticeGate()
+{
+    using var town = new World(unified: true);
+    FoodTown(town, 2);
+    town.Ok(new BuyLand(1));
+    town.Ok(new PurchaseBuilding("camp_forage", 1, 1));
+    RewriteWorldSave(town, root =>
+    {
+        root["nextNotice"] = town.Clock.UtcNow.AddDays(14);
+        root["world"]!["noticeAfterMinutes"] = 28 * 60;
+    });
+    town.Clock.Pass(TimeSpan.FromDays(15), awake: false);
+    var pending = town.Snapshot().World!;
+    True(pending.Event is null);
+    Equal(28L * 60, pending.NoticeStudyMinutesRemaining);
+    for (int i = 0; i < 9; i++) town.Earn(180);
+    True(town.Snapshot().World!.Event is null);
+    Equal(60L, town.Snapshot().World!.NoticeStudyMinutesRemaining);
+    town.Earn(60);
+    True(town.Snapshot().World!.Event?.Stage == WorldEventStage.Warning);
+}
+
+static void FoodStorage()
+{
+    using var town = new World(unified: true);
+    FoodTown(town, 0, Era.Stone);
+    var quote = new BuyFoodPack(1, Era.Stone);
+    Equal("food_quote_changed", town.Engine.Execute(new BuyFoodPack(1, Era.Primitive)).Code);
+    Equal("invalid_amount", town.Engine.Execute(new BuyFoodPack(int.MaxValue, Era.Stone)).Code);
+    Equal("food_storage_limit", town.Engine.Execute(new BuyFoodPack(2, Era.Stone)).Code);
+    var wallet = town.Snapshot().Wallet;
+    Parallel.For(0, 8, _ => town.Ok(quote, "market"));
+    Equal(wallet - new Coins(1), town.Snapshot().Wallet);
+    Equal("operation_conflict", town.Engine.Execute(new BuyFoodPack(2, Era.Stone), "market").Code);
+    for (int i = 0; i < 3; i++) town.Ok(new BuyLand(i));
+    string farm = town.Ok(new PurchaseBuilding("camp_forage",1,0)).EntityId!;
+    string basket = town.Ok(new PurchaseBuilding("camp_basket",1,1)).EntityId!;
+    Equal("upgrade_unavailable", town.Engine.Execute(new UpgradeBuilding(farm,"stone_cellar")).Code);
+    town.Ok(new UpgradeBuilding(farm, "stone_garden"));
+    town.Ok(new UpgradeBuilding(basket, "stone_cellar"));
+    FoodView Food() => town.Snapshot().World!.Food;
+    Equal(0, Food().Production);
+    Equal(12, Food().Potential);
+    Equal(1728, Food().Capacity);
+    town.Clock.Pass(TimeSpan.FromHours(48));
+    Equal(576m, Food().Stored);
+    town.Ok(new RecruitResidents(2, "camp_gatherer"));
+    Equal(1152m, Food().Stored);
+    Equal(2m, Food().Demand);
+    town.Clock.Pass(TimeSpan.FromHours(2), awake: false);
+    town.Reopen();
+    Equal(1172m, Food().Stored);
+    town.Clock.Pass(TimeSpan.FromHours(64), awake: false);
+    Equal(1728m, Food().Stored);
+    town.Ok(quote);
+    Equal(2304m, Food().Stored);
+    Equal("food_storage_limit", town.Engine.Execute(new DemolishBuilding(basket)).Code);
+    RewriteWorldSave(town, root =>
+    {
+        root["districts"]![0]!["buildings"]![0]!["condition"] = "severe";
+        root["districts"]![0]!["buildings"]![1]!["condition"] = "critical";
+    });
+    Equal(4, Food().Production);
+    Equal(0, Food().Capacity);
+    Equal(1728m, Food().Overflow);
+    Equal(0, Food().MaxPacks);
+    town.Clock.Pass(TimeSpan.FromHours(1));
+    Equal(2304m, Food().Stored);
+    town.Ok(new RepairBuilding(basket));
+    Equal(1728, Food().Capacity);
+    town.Ok(new PurchaseBuilding("stone_cellar",1,2));
+    Equal(3456, Food().Capacity);
+    Equal(2304m, Food().Stored);
+    town.Ok(new DemolishBuilding(basket));
+    Equal(1728, Food().Capacity);
+}
+
+static void FoodRecovery()
+{
+    using var town = new World(unified: true);
+    FoodTown(town, 11, Era.Stone);
+    town.Ok(new BuyLand(6));
+    town.Ok(new PurchaseBuilding("stone_garden",1,6));
+    town.Ok(new BuyLand(7));
+    town.Ok(new PurchaseBuilding("stone_cellar",1,7));
+    Equal(13.2m, town.Snapshot().World!.Food.Demand);
+    town.Clock.Pass(TimeSpan.FromHours(10));
+    var after = town.Snapshot().World!;
+    Equal(9, after.Population);
+    Equal(10.8m, after.Food.Demand);
+    Equal(6m, after.Food.Stored);
+    Equal(1, after.Food.Rounds);
+    using var check = new World(unified: true);
+    FoodTown(check, 1);
+    check.Clock.Pass(TimeSpan.FromHours(3));
+    Equal(TimeSpan.FromHours(2), check.Snapshot().World!.Food.Remaining);
+    RewriteWorldSave(check, root => root["world"]!["food"]!["units"] = 5 * TimeSpan.TicksPerHour);
+    check.Clock.Pass(TimeSpan.FromMinutes(30));
+    Equal(TimeSpan.FromHours(2), check.Snapshot().World!.Food.Remaining);
+    Equal("food_required", check.Engine.Execute(new RecruitResidents()).Code);
+    RewriteWorldSave(check, root => root["world"]!["food"]!["units"] = 20 * TimeSpan.TicksPerHour - 1);
+    Equal("food_required", check.Engine.Execute(new RecruitResidents()).Code);
+    RewriteWorldSave(check, root => root["world"]!["food"]!["units"] = 20 * TimeSpan.TicksPerHour);
+    check.Ok(new RecruitResidents());
+    Equal(2m, check.Snapshot().World!.Food.Stored);
+    check.Clock.Pass(TimeSpan.FromHours(11));
+    Equal(0, check.Snapshot().World!.Population);
+    Equal("food_required", check.Engine.Execute(new RecruitResidents()).Code);
+    check.Ok(new BuyFoodPack(1, Era.Primitive));
+    check.Ok(new RecruitResidents());
+    Equal(288m, check.Snapshot().World!.Food.Stored);
+}
+
+static void FoodMigration()
+{
+    using var town = new World(unified:true);
+    FoodTown(town, 2, Era.Stone);
+    var before = town.Snapshot();
+    RewriteWorldSave(town, root =>
+    {
+        root["rulesVersion"] = 6;
+        root["world"]!.AsObject().Remove("food");
+        root["world"]!["damagedVehicles"] = 2;
+        root["world"]!["energyUnitTicks"] = 360L * TimeSpan.TicksPerHour;
+        root["world"]!["energyAccountedAt"] = town.Clock.UtcNow.AddHours(-2);
+        root["simulatedUntil"] = town.Clock.UtcNow.AddHours(-2);
+    });
+    var updated = town.Snapshot();
+    Equal(before.Wallet, updated.Wallet);
+    Equal(2, updated.World!.DamagedVehicles);
+    Equal(0, updated.World.Garage.Vehicles.Count);
+    Equal(576m, updated.World.Food.Stored);
+    Equal((360m - 2 * 8) * 2, updated.World.FuelReserve!.StoredUnits);
+    town.Clock.Pass(TimeSpan.FromHours(2), awake:false);
+    town.Reopen();
+    Equal(571.2m, town.Snapshot().World!.Food.Stored);
+    Equal(672m, town.Snapshot().World!.FuelReserve!.StoredUnits);
+}
+
+static void Garage()
+{
+    using var t = new World(unified:true, drills:true);
+    Equal("vehicle_locked", t.Engine.Execute(new PurchaseVehicle("modern_car")).Code);
+    Equal("insufficient_coins", t.Engine.Execute(new PurchaseVehicle("camp_board")).Code);
+    t.Earn(30);
+    t.Ok(new PurchaseVehicle("camp_board"),"board");
+    t.Ok(new PurchaseVehicle("camp_board"),"board");
+    Equal("vehicle_owned",t.Engine.Execute(new PurchaseVehicle("camp_board")).Code);
+    FoodTown(t, 2, Era.Future);
+    Coins wallet=t.Snapshot().Wallet;
+    foreach(var m in GarageRules.Models.Skip(1)) t.Ok(new PurchaseVehicle(m.Id));
+    Equal(wallet-new Coins(25),t.Snapshot().Wallet);
+    Equal("vehicle_display",t.Engine.Execute(new SetVehicleDisplay(["modern_car","modern_car"])).Code);
+    Equal("vehicle_display",t.Engine.Execute(new SetVehicleDisplay(GarageRules.Models.Take(5).Select(m=>m.Id).ToArray())).Code);
+    t.Ok(new SetVehicleDisplay(["modern_car","camp_board"]));
+    t.Ok(new ConfigureVehicle("camp_board",1,DriverMode.Preferred,1));
+    Equal("driver_conflict",t.Engine.Execute(new ConfigureVehicle("modern_car",2,DriverMode.Preferred,1)).Code);
+    t.Ok(new ConfigureVehicle("modern_car",2,DriverMode.Preferred,1,"camp_board"));
+    t.Ok(new StartWorldDrill("era_6_minor"));
+    Equal("drill_active", t.Engine.Execute(new SetVehicleDisplay([])).Code);
+    t.Ok(new EndWorldDrill());
+    t.Reopen();
+    GarageView G() => t.Snapshot().World!.Garage;
+    Equal(7,G().Vehicles.Count);
+    Equal("modern_car",G().DisplayOrder.First());
+    Equal(1,G().Vehicles.Single(v=>v.ModelId=="modern_car").PreferredResidentId);
+    Equal(DriverMode.Parked,G().Vehicles.First().Mode);
+    t.Clock.Pass(TimeSpan.FromHours(5));
+    Equal(1,G().Drivers.Count);
+    Equal(DriverMode.Parked,G().Vehicles.Single(v=>v.ModelId=="modern_car").Mode);
+    Equal(2,G().Vehicles.Single(v=>v.ModelId=="modern_car").PaletteId);
+    Equal(7,G().Vehicles.Count);
+    Equal(0,t.Snapshot().World!.DamagedVehicles);
+}
+
+static void WorldBridge()
+{
+    using var t = new World(unified:true);
+    t.Earn(30);
+    t.Earn(30);
+    var catalog = JsonSerializer.SerializeToElement(JsonBridge.GetRules(),JsonBridge.Json);
+    Equal(48,catalog.GetProperty("unified").GetProperty("catalog").GetArrayLength());
+    Equal(7,catalog.GetProperty("unified").GetProperty("vehicleModels").GetArrayLength());
+    Equal(4,catalog.GetProperty("conversion")[0].GetProperty("rate").GetInt32());
+    Equal(3,catalog.GetProperty("conversion")[1].GetProperty("rate").GetInt32());
+    foreach (var cmd in new GameCommand[] {new BuyFoodPack(1, Era.Primitive),new PurchaseVehicle("camp_board"),
+        new SetVehicleDisplay(["camp_board"]),new ConfigureVehicle("camp_board",2,DriverMode.Parked)})
+    {
+        var request = JsonSerializer.Serialize(new {id="bridge", method="command", operationId=cmd.GetType().Name, command=cmd}, JsonBridge.Json);
+        var response = JsonBridge.Handle(t.Engine,request);
+        using var parsed = JsonDocument.Parse(response);
+        True(parsed.RootElement.GetProperty("result").GetProperty("success").GetBoolean());
+    }
+    Equal(288m,t.Snapshot().World!.Food.Stored);
+    Equal(1,t.Snapshot().World!.Garage.DisplayOrder.Count);
+}
+
+// A repeatable play-through, with no save edits, bonus currency or manual journal entries.
+// Study for two hours a day and invest in stages, while maintaining the occupied city daily.
+static void LongTermCity()
+{
+    using var town = new World("study-city", unified: true);
+    town.Clock.GoTo(LocalStudyTime(2027, 1, 1, 10));
+    town.ReopenForStudy();
+    int[] days = [6, 25, 54, 96, 174, 245];
+    string[] fuel = ["camp_woodpile", "stone_woodcamp", "bronze_charcoal_kiln", "medieval_oil_press"];
+    int nextLot = 0;
+    int day = 0;
+    string farm = "", store = "", source = "";
+    WorldView City() => town.Snapshot().World!;
+    void Pay(Coins price)
+    {
+        var wallet = town.Snapshot().Wallet;
+        long exchange = Math.Max(0, (price.Copper - wallet.Copper + 2) / 3);
+        if (wallet.Silver < price.Silver + exchange || wallet.Gold < price.Gold)
+            throw new Exception($"Day {day}, cannot pay {price} from {wallet}");
+        if (exchange > 0) town.Ok(new ConvertCoins(Currency.Silver, Currency.Copper, exchange));
+    }
+    void Land(int count)
+    {
+        while (City().OwnedPlots < count)
+        {
+            int lot = City().OwnedPlots;
+            Pay(WorldRules.LandPrice(lot));
+            town.Ok(new BuyLand(lot));
+        }
+    }
+    string Build(string id)
+    {
+        var item = WorldRules.Profile(id)!.Building;
+        Land(nextLot + item.Lots);
+        Pay(item.Price);
+        string result = town.Ok(new PurchaseBuilding(id, 1, nextLot)).EntityId!;
+        nextLot += item.Lots;
+        return result;
+    }
+    void Upgrade(string id, string target)
+    {
+        Pay(WorldRules.Profile(target)!.Building.Price);
+        town.Ok(new UpgradeBuilding(id, target));
+    }
+    void Refill()
+    {
+        var status = City();
+        var goal = status.Advancement!;
+        int pack = WorldRules.UtilityPackUnits(status.Era);
+        int target = Math.Max(72 * goal.Draw, pack * (status.Era >= Era.Industrial ? 3 : 1));
+        for (decimal stock = goal.Stored; stock < target; stock += pack)
+        {
+            Pay(WorldRules.UtilityPackPrice);
+            town.Ok(new BuyUtilityPack(1));
+        }
+    }
+    for (day = 1; day <= days[^1]; day++)
+    {
+        if (day > 1) town.Clock.Pass(TimeSpan.FromHours(22), awake: false);
+        town.Ok(new StartStudySession(120));
+        town.Clock.Pass(TimeSpan.FromHours(2));
+        var snapshot = town.Snapshot();
+        Equal(120L * day, snapshot.CompletedFocusMinutes);
+        Equal(new Coins(Silver: 2), snapshot.LastFocus!.RewardCoins);
+        if (day == 1) Equal(22, snapshot.World!.Advancement!.GoldRemaining);
+        foreach (var b in snapshot.Districts[0].Buildings.Where(b => b.Condition != Condition.Intact))
+        {
+            Pay(WorldRules.RepairPrice(b.Condition));
+            town.Ok(new RepairBuilding(b.Id));
+        }
+        var era = WorldRules.For(City().Era);
+        int index = (int)era.Era;
+        if (day != days[index])
+        {
+            if (City().Population > 0) Refill();
+            continue;
+        }
+        var food = FoodRules.For(era.Era);
+        if (index == 0)
+        {
+            source = Build(fuel[0]);
+            farm = Build(food.FarmId);
+            store = Build(food.StoreId);
+            Build("camp_cave");
+        }
+        else
+        {
+            Upgrade(farm, food.FarmId);
+            Upgrade(store, food.StoreId);
+        }
+        var model = GarageRules.Models[index];
+        Pay(new(model.CopperCost));
+        town.Ok(new PurchaseVehicle(model.Id));
+        foreach (var req in era.Requirements)
+        {
+            int built = City().Requirements.Single(r => r.CatalogId == req.CatalogId).Built;
+            for (int i = built; i < req.Count; i++) Build(req.CatalogId);
+        }
+        if (era.Era == Era.Bronze) Build("bronze_hall");
+        if (era.Era == Era.Medieval) Build("medieval_hall");
+        if (era.Era == Era.Industrial) Build("industrial_plant");
+        var target = CityGoals.Targets[index];
+        Land(target.Plots);
+        int people = target.Population - City().Population;
+        Pay(new(people));
+        town.Ok(new RecruitResidents(people));
+        Refill();
+        True(City().Food.Draw <= 0);
+        True(City().Advancement!.Ready);
+        Pay(era.AdvancePrice);
+        town.Ok(new AdvanceEra());
+        if (index < 3) Upgrade(source, fuel[index + 1]);
+        if (era.Era == Era.Medieval) Build("industrial_plant");
+        if (era.Era == Era.Industrial) Build("modern_grid");
+    }
+    Pay(new(GarageRules.Models[^1].CopperCost));
+    town.Ok(new PurchaseVehicle(GarageRules.Models[^1].Id));
+    town.Reopen();
+    Equal(Era.Future, City().Era);
+    Equal(7, City().Garage.Vehicles.Count);
+    Equal(0, City().Food.Losses);
+    Equal(3L, town.Snapshot().Wallet.Gold);
+}
+
 static void EraProgression()
 {
     using var world = new World(unified: true);
@@ -1486,11 +1917,11 @@ static void EraProgression()
     Equal("era_locked", world.Engine.Execute(new PurchaseBuilding("future_spire", 1, 0)).Code);
     Equal("plot_unavailable", world.Engine.Execute(new BuyLand(1)).Code);
     Equal("era_requirements", world.Engine.Execute(new AdvanceEra()).Code);
-    for (int i = 0; i < 240; i++)
+    for (int i = 0; i < 540; i++)
         world.Earn(30);
-    for (int i = 0; i < 90; i++)
+    for (int i = 0; i < 265; i++)
         world.Earn(60);
-    for (int i = 0; i < 12; i++)
+    for (int i = 0; i < 26; i++)
         world.Earn(180);
 
     string[] fuelSites = ["camp_woodpile", "stone_woodcamp", "bronze_charcoal_kiln", "medieval_oil_press"];
@@ -1517,7 +1948,23 @@ static void EraProgression()
                 world.Ok(new PurchaseBuilding(item.Id, 1, start));
             }
         }
+        string? extra = era.Era switch
+        {
+            Era.Primitive => "camp_cave", Era.Bronze => "bronze_hall", Era.Medieval => "medieval_hall",
+            Era.Industrial => "industrial_plant", _ => null
+        };
+        if (extra != null)
+        {
+            int start = plot;
+            for (int k = 0; k < WorldRules.Profile(extra)!.Building.Lots; k++) world.Ok(new BuyLand(plot++));
+            world.Ok(new PurchaseBuilding(extra, 1, start));
+        }
+        var goal = CityGoals.Targets[(int)era.Era];
+        while (plot < goal.Plots) world.Ok(new BuyLand(plot++));
+        Equal("era_progress", world.Engine.Execute(new AdvanceEra()).Code);
+        world.Ok(new RecruitResidents(goal.Population - world.Snapshot().World!.Population));
         CitySnapshot before = world.Snapshot();
+        True(before.World!.Advancement!.Ready);
         decimal beforeStock = before.World!.PowerGrid?.StoredUnits ?? before.World.FuelReserve!.StoredUnits;
         int beforeLegacyLoad = before.Districts[0].Buildings.Single(item => item.CatalogId == "camp_shelter").Load;
         string key = $"advance-era-{era.Era}";
@@ -1557,20 +2004,20 @@ static void FuelReserve()
     Equal(720m, Fuel().StoredUnits);
     Equal(10, Fuel().DrawPerHour);
     string site = world.Ok(new PurchaseBuilding("camp_woodpile", 1, 1)).EntityId!;
-    Equal(2, Fuel().DrawPerHour);
+    Equal(0, Fuel().DrawPerHour);
     Equal("fuel_site_exists", world.Engine.Execute(new PurchaseBuilding("camp_woodpile", 1, 3)).Code);
     world.Ok(new PurchaseBuilding("camp_shelter", 1, 2));
     world.Ok(new RecruitResidents());
-    Equal(12, Fuel().DrawPerHour);
+    Equal(8, Fuel().DrawPerHour);
 
     ScheduledCitySnapshot scheduled = world.Engine.GetScheduledSnapshot();
     world.Clock.Pass(TimeSpan.FromMinutes(90), awake: false);
-    Equal(702m, scheduled.Project(world.Clock.UtcNow, world.Clock.AwakeTime).World!.FuelReserve!.StoredUnits);
+    Equal(708m, scheduled.Project(world.Clock.UtcNow, world.Clock.AwakeTime).World!.FuelReserve!.StoredUnits);
     world.Reopen();
-    Equal(702m, Fuel().StoredUnits);
+    Equal(708m, Fuel().StoredUnits);
     world.Ok(new BuyUtilityPack(1), "firewood-purchase");
     world.Ok(new BuyUtilityPack(1), "firewood-purchase");
-    Equal(1422m, Fuel().StoredUnits);
+    Equal(1428m, Fuel().StoredUnits);
     HistoryEntry pack = world.Engine.GetHistory().Single(item => item.EventType == "utility_pack");
     Equal(720, pack.Data.GetProperty("fuelUnits").GetInt32());
 
@@ -1620,8 +2067,9 @@ static void ElectricityReserve()
     using var world = new World();
     for (int i = 0; i < 90; i++)
         world.Earn(30);
-    for (int i = 0; i < 16; i++)
+    for (int i = 0; i < 42; i++)
         world.Earn(60);
+    for (int i = 0; i < 4; i++) world.Earn(180);
     world.Ok(new PurchaseBuilding("home_tin_shack", 1, 0));
     world.ReopenUnified();
 
@@ -1636,9 +2084,9 @@ static void ElectricityReserve()
         saved["world"]!.AsObject().Remove("energyUnitTicks");
         saved["world"]!.AsObject().Remove("energyAccountedAt");
     });
-    decimal migratedStock = 17 * 60m;
+    decimal migratedStock = 17 * 120m;
     Equal(migratedStock, Grid().StoredUnits);
-    Equal(60 * 3_600_000L, world.District(1).ReserveMilliseconds);
+    Equal(120 * 3_600_000L, world.District(1).ReserveMilliseconds);
 
     for (int i = 3; i < 13; i++)
         world.Ok(new BuyLand(i));
@@ -1650,20 +2098,20 @@ static void ElectricityReserve()
 
     world.Ok(new PurchaseBuilding("industrial_row", 1, 5));
     string coalTwo = world.Ok(new PurchaseBuilding("industrial_plant", 1, 7)).EntityId!;
-    Equal((53, 112, 49, 4), (Grid().DemandPerHour, Grid().AvailableGenerationPerHour, Grid().LocalSupplyPerHour, Grid().DrawPerHour));
+    Equal((53, 192, 51, 2), (Grid().DemandPerHour, Grid().AvailableGenerationPerHour, Grid().LocalSupplyPerHour, Grid().DrawPerHour));
     world.Ok(new PurchaseBuilding("industrial_barracks", 1, 9));
-    Equal(11, Grid().DrawPerHour);
+    Equal(5, Grid().DrawPerHour);
     ScheduledCitySnapshot scheduled = world.Engine.GetScheduledSnapshot();
     world.Clock.Pass(TimeSpan.FromHours(2), awake: false);
-    Equal(migratedStock - 22, scheduled.Project(world.Clock.UtcNow, world.Clock.AwakeTime).World!.PowerGrid!.StoredUnits);
+    Equal(migratedStock - 10, scheduled.Project(world.Clock.UtcNow, world.Clock.AwakeTime).World!.PowerGrid!.StoredUnits);
     world.Reopen();
-    Equal(migratedStock - 22, Grid().StoredUnits);
+    Equal(migratedStock - 10, Grid().StoredUnits);
 
     world.Ok(new DemolishBuilding(coal));
     world.Ok(new DemolishBuilding(coalTwo));
     world.Ok(new PurchaseBuilding("industrial_row", 1, 11));
     Equal(117, Grid().DrawPerHour);
-    Equal(migratedStock - 22, Grid().StoredUnits);
+    Equal(migratedStock - 10, Grid().StoredUnits);
     DateTimeOffset blackout = world.District(1).ReserveUntil!.Value;
     world.Clock.GoTo(blackout.AddTicks(-1));
     True(world.District(1).HasPower);
@@ -1684,13 +2132,17 @@ static void ElectricityReserve()
     Equal(WorldEventStage.Resolved, world.Snapshot().World!.LastEvent!.Stage);
 
     world.Ok(new SetAutoTopUp(true));
-    world.Earn(30);
-    Equal(WorldRules.EnergyPackUnits * 2m - 117 / 2m, Grid().StoredUnits);
+    world.Earn(60);
+    Equal(WorldRules.EnergyPackUnits * 2m - 117, Grid().StoredUnits);
     world.Ok(new BuyUtilityPack(1));
     world.Ok(new BuyUtilityPack(1));
     Equal("reserve_limit", world.Engine.Execute(new BuyUtilityPack(1)).Code);
     decimal beforeMigration = Grid().StoredUnits;
-    RewriteWorldSave(world, save => save["rulesVersion"] = 5);
+    RewriteWorldSave(world, save =>
+    {
+        save["rulesVersion"] = 5;
+        save["world"]!["energyUnitTicks"] = (long)(beforeMigration * TimeSpan.TicksPerHour / 2);
+    });
     Equal(beforeMigration, Grid().StoredUnits);
 }
 
@@ -1794,7 +2246,7 @@ static void ResidentMigration()
 static void ResidentTypesAndSocialLife()
 {
     using var world = new World(unified: true);
-    for (int i = 0; i < 13; i++)
+    for (int i = 0; i < 18; i++)
         world.Earn(30);
     for (int i = 0; i < 3; i++)
         world.Ok(new BuyLand(i));
@@ -1807,6 +2259,8 @@ static void ResidentTypesAndSocialLife()
     world.Ok(new RecruitResidents(1, "camp_tracker"), "buy-tracker");
     world.Ok(new RecruitResidents());
     Equal(before - new Coins(3), world.Snapshot().Wallet);
+    world.Ok(new BuyLand(3));
+    world.Ok(new PurchaseBuilding("camp_woodpile",1,3));
     world.Ok(new AdvanceEra());
     world.Ok(new RecruitResidents());
     world.Reopen();
@@ -1834,9 +2288,9 @@ static void ResidentTypesAndSocialLife()
 static void UpgradeInPlace()
 {
     using var world = new World(unified: true);
-    for (int i = 0; i < 18; i++)
+    for (int i = 0; i < 24; i++)
         world.Earn(30);
-    world.Earn(60);
+    for (int i = 0; i < 3; i++) world.Earn(60);
     for (int plot = 0; plot < 4; plot++)
         world.Ok(new BuyLand(plot));
     string shelter = world.Ok(new PurchaseBuilding("camp_shelter", 1, 0)).EntityId!;
@@ -1844,6 +2298,9 @@ static void UpgradeInPlace()
     string watch = world.Ok(new PurchaseBuilding("camp_watch", 1, 2)).EntityId!;
     string blocking = world.Ok(new PurchaseBuilding("camp_cave", 1, 3)).EntityId!;
     Equal("upgrade_unavailable", world.Engine.Execute(new UpgradeBuilding(shelter, "stone_home")).Code);
+    world.Ok(new BuyLand(4));
+    world.Ok(new PurchaseBuilding("camp_woodpile",1,4));
+    world.Ok(new RecruitResidents(2));
     world.Ok(new AdvanceEra());
     Equal("upgrade_unavailable", world.Engine.Execute(new UpgradeBuilding(shelter, "stone_store")).Code);
     Coins wallet = world.Snapshot().Wallet;
@@ -1858,13 +2315,13 @@ static void UpgradeInPlace()
     Equal("stone_mammoth", upgraded.CatalogId);
     Equal(2, upgraded.Lot);
     Equal(2, upgraded.Lots);
-    Equal(wallet - new Coins(3, 1), world.Snapshot().Wallet);
+    Equal(wallet - new Coins(3, 3), world.Snapshot().Wallet);
 }
 
 static void UnifiedRaid()
 {
     using var world = new World(unified: true);
-    for (int i = 0; i < 28; i++)
+    for (int i = 0; i < 70; i++)
         world.Earn(30);
     for (int i = 0; i < 5; i++)
     {
@@ -1874,10 +2331,17 @@ static void UnifiedRaid()
     world.Ok(new RecruitResidents(3));
     for (int pack = 0; pack < 3; pack++)
         world.Ok(new BuyUtilityPack(1));
+    world.Ok(new BuyLand(5));
+    world.Ok(new PurchaseBuilding("camp_forage",1,5));
+    for (int n = 0; n < 6; n++)
+    {
+        world.Clock.Pass(TimeSpan.FromDays(1), awake: false);
+        world.Ok(new BuyUtilityPack(1));
+        if (n % 3 != 0) world.Ok(new BuyUtilityPack(1));
+    }
     world.Clock.GoTo(world.Snapshot().NextNoticeAt!.Value);
     WorldEventView warning = world.Snapshot().World!.Event!;
     Equal(WorldEventKind.Raid, warning.Kind);
-    world.Ok(new BuyUtilityPack(1));
     world.Ok(new BuyUtilityPack(1));
     Equal(WorldEventStage.Warning, warning.Stage);
     Equal(WorldRules.Events.Single(rule => rule.Id == warning.Id).Warning, warning.StartsAt - warning.WarnedAt);
@@ -1911,11 +2375,13 @@ static void UnifiedRaid()
 static void ResponseTime()
 {
     using var world = new World("pito-power-0", unified: true);
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 12; i++)
         world.Earn(30);
     world.Ok(new BuyLand(0));
     world.Ok(new PurchaseBuilding("camp_shelter", 1, 0));
     world.Ok(new RecruitResidents());
+    world.Ok(new BuyUtilityPack(1));
+    world.Ok(new BuyUtilityPack(1));
     world.Clock.GoTo(world.Snapshot().NextNoticeAt!.Value);
     WorldEventView warning = world.Snapshot().World!.Event!;
     Equal(Severity.Critical, warning.Severity);
@@ -1946,7 +2412,7 @@ static void DrillControls()
     for (int i = 1; i < stages.Length; i++)
     {
         Equal(stages[i], WorldRules.Damage(stages[i - 1]));
-        Equal(stages[i - 1], WorldRules.Repair(stages[i]));
+        Equal(Condition.Intact, WorldRules.Repair(stages[i]));
     }
     using var world = new World(unified: true, drills: true, controls: true);
     world.Earn(30);
@@ -2029,7 +2495,7 @@ static void RiotWarning()
 {
     static void BuildTown(World world)
     {
-        for (int i = 0; i < 20; i++)
+        for (int i = 0; i < 24; i++)
             world.Earn(30);
         for (int i = 0; i < 8; i++)
         {
@@ -2081,11 +2547,11 @@ static void RiotWarning()
 static void ModernResponse()
 {
     using var world = new World(controls: true);
-    for (int i = 0; i < 18; i++)
+    for (int i = 0; i < 40; i++)
         world.Earn(30);
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < 18; i++)
         world.Earn(60);
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 7; i++)
         world.Earn(180);
     world.Ok(new PurchaseBuilding("tower_residential", 1, 0));
     world.ReopenUnified();

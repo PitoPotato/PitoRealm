@@ -35,6 +35,12 @@ internal sealed partial class CityPainter
         void Box(int x, int y, int width, int height, uint color) =>
             target.Fill(left + x, top + y, width, height, color);
 
+        if (site.Art == BuildingArt.Farm && animate && powered)
+        {
+            int sprinkle = (tick + 120) % 30;
+            if (sprinkle < 14)
+                Dot(2 + sprinkle, 1 + Math.Abs(7 - sprinkle) / 2, 0xFF99E3EC);
+        }
         if (animate && powered)
         {
             if (id == "camp_hearth")
@@ -52,6 +58,11 @@ internal sealed partial class CityPainter
                 if (mark == '.') continue;
                 int dx = x, dy = y;
                 uint ink = palette.Color(mark, powered);
+                if (site.Art == BuildingArt.Farm && animate && powered && mark is 'G' or 'o' or 'y')
+                {
+                    dy += (int)Math.Round(Math.Sin(phase * 3 + x * 0.4) * 0.65);
+                    if (mark == 'G' && (tick + x * 3) % 43 == 0) ink = 0xFFFFEEAA;
+                }
                 bool emits = powered && mark is 'l' or 'e';
                 if (animate && powered)
                 {
