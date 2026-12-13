@@ -231,6 +231,7 @@ internal sealed partial class CityPainter
     private void PaintWorldActors(CitySnapshot city, WorldView world, TimeSpan elapsed)
     {
         WorldStreet street = Street(canvas.Width, world);
+        ArrangeGarage(world, street, elapsed);
         if (world.Event != null || elapsed == TimeSpan.Zero || world.Residents.Count == 0)
             neighbours = null;
         if (world.Event is { } alert)
@@ -284,10 +285,12 @@ internal sealed partial class CityPainter
                     resident.KindId, pose.Activity);
             }
         }
+        PaintGarage();
         if (world.Era >= Era.Industrial)
         {
             int roadEnd = Math.Max(WorldRules.UnitsPerPlot, world.OwnedPlots * WorldRules.UnitsPerPlot) - 1;
-            for (int i = 0; i < WorldRules.RoadVehicles; i++)
+            int slots = personal.Count == 0 ? WorldRules.RoadVehicles : Math.Clamp(garageWidth / 20, 0, 4) - personal.Count;
+            for (int i = 0; i < slots; i++)
                 DrawCar(street.At((i + 1) * roadEnd / (WorldRules.RoadVehicles + 1)), WorldGround - 2,
                     wrecked: i < world.DamagedVehicles);
             DistrictView district = city.Districts[0];

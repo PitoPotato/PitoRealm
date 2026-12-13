@@ -206,6 +206,7 @@ public partial class App : Application
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.TimeChanged += OnSystemTimeChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
 
         game.Updated += OnUpdated;
@@ -235,10 +236,23 @@ public partial class App : Application
         game?.RequestRefresh();
     }
 
+    private bool sessionLocked, suspended;
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect)
+            sessionLocked = true;
+        else if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect)
+            sessionLocked = false;
+        game?.PauseHunger(suspended || sessionLocked);
+    }
+
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode == PowerModes.Resume)
-            game?.RequestRefresh();
+        if (e.Mode is PowerModes.Resume or PowerModes.Suspend)
+        {
+            suspended = e.Mode == PowerModes.Suspend;
+            game?.PauseHunger(suspended || sessionLocked);
+        }
     }
 
     private void QueuePresentation(CitySnapshot snapshot)
@@ -260,6 +274,24 @@ public partial class App : Application
         });
     }
 
+    private (int Round, int Stage)? lastFoodWarning;
+
+    private void AnnounceFood(CitySnapshot city)
+    {
+        if (city.World is not { Food: { } food } world || world.Event?.Drill == true || world.LastEvent?.Drill == true) return;
+        int stage = food.Hungry ? food.Remaining.TotalMinutes <= 15 ? 5 : food.Remaining.TotalHours <= 1 ? 4 : 3
+            : food.HoursLeft is <= 6 ? 2 : food.HoursLeft is <= 24 ? 1 : 0;
+        if (lastFoodWarning == (food.Rounds, stage)) return;
+        bool loss = lastFoodWarning is { } last && last.Round < food.Rounds;
+        lastFoodWarning = (food.Rounds, stage);
+        if (stage == 0 && !loss) return;
+        string title = loss ? "Residents lost to hunger" :
+            food.Hungry && food.Population == 1 ? "Your last resident needs food" : "Food reserve";
+        tray?.Notify(title, food.Hungry
+            ? $"{Math.Ceiling(food.Remaining.TotalMinutes)} min to save {food.AtRisk} of {food.Population}. Buy food in City → Services."
+            : stage == 0 ? $"{food.Population} residents remain." : $"About {food.HoursLeft:0.#} hours of food left. Open City → Services.");
+    }
+
     private void OnUpdated(CitySnapshot snapshot)
     {
         QueuePresentation(snapshot);
@@ -268,6 +300,7 @@ public partial class App : Application
             if (stopped)
                 return;
             AnnounceCompletion(snapshot);
+            AnnounceFood(snapshot);
             if (snapshot.World?.Event is { Stage: WorldEventStage.Warning, Drill: false } warning &&
                 lastWorldWarning != warning.WarnedAt)
             {
@@ -509,6 +542,7 @@ public partial class App : Application
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.TimeChanged -= OnSystemTimeChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
         SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         if (game is not null)
         {

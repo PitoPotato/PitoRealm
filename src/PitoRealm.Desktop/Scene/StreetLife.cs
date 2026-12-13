@@ -16,7 +16,8 @@ internal sealed class StreetLife
         public int RestUntil, AvailableAt, WaveUntil;
         public int Encounters;
         public double Pace => 0.45 + Id % 4 * 0.09;
-        public bool Moving;
+        public bool Moving, InTransit, Seated;
+        public int LastRide = -1;
         public int Pixel => (int)Math.Round(X);
         public void StepTo(double target, double speed)
         {
@@ -116,6 +117,7 @@ internal sealed class StreetLife
 
         foreach (var person in People)
         {
+            if (person.InTransit) continue;
             person.Moving = false;
             if (Current is { } pair && (person == pair.Lead || person == pair.Other)) continue;
             if (now < person.RestUntil) continue;
@@ -158,7 +160,7 @@ internal sealed class StreetLife
             foreach (var a in People)
                 foreach (var b in People)
                 {
-                    if (a.X >= b.X || b.X - a.X > 30 || a.AvailableAt > now || b.AvailableAt > now) continue;
+                    if (a.InTransit || b.InTransit || a.X >= b.X || b.X - a.X > 30 || a.AvailableAt > now || b.AvailableAt > now) continue;
                     double score = 30 - Math.Abs(b.X - a.X - 14) + (a.Facing > b.Facing ? 12 : 0)
                         - (a.LastFriend == b.Id ? 34 : 0) - 6 * (a.Encounters + b.Encounters);
                     if (score <= best) continue;
@@ -191,7 +193,7 @@ internal sealed class StreetLife
         Walker? alone = null;
         foreach (var a in People)
         {
-            if (a.AvailableAt > now) continue;
+            if (a.InTransit || a.AvailableAt > now) continue;
             double space = Math.Min(a.X - left, right - a.X);
             foreach (var b in People)
                 if (a != b) space = Math.Min(space, Math.Abs(a.X - b.X));

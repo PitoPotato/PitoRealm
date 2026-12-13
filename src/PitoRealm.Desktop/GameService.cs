@@ -105,6 +105,7 @@ internal sealed class GameService : IDisposable
             return null;
         if (!UsesUnified || city.ActiveFocus is { GuardPaused: false } focus && focus.StudyBreak?.AwaitingResume != true)
             return TimeSpan.FromSeconds(1);
+        if (city.World?.Food is { Hungry: true, Counting: true }) return TimeSpan.FromSeconds(1);
         if (city.World?.Event is { } episode)
         {
             DateTimeOffset deadline = episode.Stage == WorldEventStage.Warning ? episode.StartsAt : episode.RetreatAt;
@@ -113,7 +114,7 @@ internal sealed class GameService : IDisposable
         }
         if (city.World is not null && city.Districts[0].ReserveMilliseconds is > 0 and <= 120_000)
             return TimeSpan.FromSeconds(1);
-        return city.Districts.Any(district => district.ReserveUntil is not null && district.ReserveMilliseconds > 0)
+        return city.World?.Food.Draw != 0 || city.Districts.Any(district => district.ReserveUntil is not null && district.ReserveMilliseconds > 0)
             ? TimeSpan.FromMinutes(1) : null;
     }
 
@@ -132,6 +133,13 @@ internal sealed class GameService : IDisposable
             RequestRefresh();
         else
             Signal();
+    }
+
+    public void PauseHunger(bool paused)
+    {
+        lock (commandGate)
+            if (!stopping) engine.PauseHunger(paused);
+        RequestRefresh();
     }
 
     public void RequestRefresh()
@@ -241,7 +249,10 @@ internal sealed class GameService : IDisposable
         {
         }
         lock (commandGate)
-            engine.Dispose();
+        {
+            try { engine.PauseHunger(true); }
+            finally { engine.Dispose(); }
+        }
         wake.Dispose();
         stop.Dispose();
     }

@@ -17,7 +17,7 @@ try
     string mode = args[0];
     if (mode is not ("serve" or "snapshot" or "catalog"))
         throw new ArgumentException($"Unknown mode: {mode}");
-    EngineOptions options = EngineOptions.ForLocalUser();
+    EngineOptions options = EngineOptions.ForLocalUser() with { CountHungerTime = false };
     for (int index = 1; index < args.Length; index += 2)
     {
         if (index + 1 >= args.Length)

@@ -47,8 +47,8 @@ internal static class DemoSave
         // Earn through the ordinary engine. The clock is virtual only inside this new demo save.
         bool developed = profile is CityProfile.LargeDemo or CityProfile.Test;
         (int Minutes, int Count)[] sessions = developed
-            ? [(30, 350), (60, 90), (180, 18)]
-            : [(30, 24), (60, 5), (180, 2)];
+            ? [(30, 600), (60, 270), (180, 35)]
+            : [(30, 36), (60, 5), (180, 2)];
         int total = sessions.Sum(group => group.Minutes * group.Count);
         var clock = new SetupClock(DateTimeOffset.UtcNow.AddMinutes(-total));
         using var city = new PitoRealmEngine(options, clock);
@@ -65,43 +65,65 @@ internal static class DemoSave
 
         int nextPlot = 0;
         Era end = developed ? Era.Modern : Era.Primitive;
+        string? fuel = null;
         foreach (EraRule era in WorldRules.Eras.Take((int)end + 1))
         {
-            foreach (EraRequirement goal in era.Requirements)
+            if (era.Era < Era.Industrial)
             {
+                string source = WorldRules.Catalog.Single(p => p.Era == era.Era && p.FuelProductionPerHour > 0).Building.Id;
+                if (fuel == null) fuel = Build(source);
+                else Execute(city, new UpgradeBuilding(fuel, source));
+            }
+            foreach (var goal in era.Requirements)
                 for (int count = 0; count < goal.Count; count++)
                     Build(goal.CatalogId);
+            if (era.Era == Era.Primitive)
+            {
+                Build("camp_cave");
+                Build("camp_forage");
+                Build("camp_basket");
             }
-            if (era.Era != end)
-                Execute(city, new AdvanceEra());
+            if (era.Era == Era.Bronze) Build("bronze_hall");
+            if (era.Era == Era.Medieval) Build("medieval_hall");
+            if (era.Era == Era.Industrial) Build("industrial_plant");
+            if (era.Era == end) break;
+            EraGoal target = CityGoals.Targets[(int)era.Era];
+            while (nextPlot < target.Plots) Execute(city, new BuyLand(nextPlot++));
+            Execute(city, new RecruitResidents(target.Population - city.GetSnapshot().World!.Population));
+            Execute(city, new AdvanceEra());
         }
-        if (end == Era.Modern)
+        if (developed)
         {
             Build("modern_police");
-            Execute(city, new BuyUtilityPack(1));
-            Execute(city, new BuyUtilityPack(1));
+            Build("modern_greenhouse");
+            Build("modern_cold_store");
             Execute(city, new BuySupplies(1, 3));
         }
-        else
-            Build("camp_woodpile");
         Execute(city, new BuyLand(nextPlot));
-        Execute(city, new RecruitResidents(city.GetSnapshot().World!.ResidentCapacity));
+        var world = city.GetSnapshot().World!;
+        Execute(city, new RecruitResidents(world.FreeResidentSlots));
+        Execute(city, new BuyUtilityPack(1));
+        Execute(city, new BuyUtilityPack(1));
+        foreach (var model in GarageRules.Models.Where(m => m.Era <= end))
+            Execute(city, new PurchaseVehicle(model.Id));
+        Execute(city, new SetVehicleDisplay(GarageRules.Models.Where(m => m.Era <= end).Reverse().Take(4).Select(m => m.Id).ToArray()));
 
-        void Build(string catalogId)
+        string Build(string catalogId)
         {
             int start = nextPlot;
             int lots = WorldRules.Profile(catalogId)!.Building.Lots;
             for (int offset = 0; offset < lots; offset++)
                 Execute(city, new BuyLand(nextPlot++));
-            Execute(city, new PurchaseBuilding(catalogId, 1, start));
+            return Execute(city, new PurchaseBuilding(catalogId, 1, start)).EntityId!;
         }
     }
 
-    private static void Execute(PitoRealmEngine city, GameCommand command)
+    private static CommandResult Execute(PitoRealmEngine city, GameCommand command)
     {
         CommandResult result = city.Execute(command);
         if (!result.Success)
             throw new InvalidDataException($"Could not create the demo city ({command}: {result.Code}).");
+        return result;
     }
 
     private sealed class SetupClock(DateTimeOffset start) : IGameClock

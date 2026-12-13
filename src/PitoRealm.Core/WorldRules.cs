@@ -1,7 +1,7 @@
 namespace PitoRealm.Core;
 
 public enum Era { Primitive, Stone, Bronze, Medieval, Industrial, Modern, Future }
-public enum BuildingArt { Shelter, House, Hall, Store, Power, Fortress, Workshop, Tower, Landmark, ShelterBunker }
+public enum BuildingArt { Shelter, House, Hall, Store, Power, Fortress, Workshop, Tower, Landmark, ShelterBunker, Farm, Pantry }
 public enum WorldUnitKind { Civilian, Rioter, Wildlife, Mammoth, Raider, Automaton, Robot, Scout, Sentinel, Guard, Gunner, Patrol, Drone, Vehicle, Alien, ArmedCrew, SteamEngine, SiegeRam, PoliceCar, Helicopter }
 public enum WorldUnitAction { Moving, Fleeing, Sheltered, Attacking, Stopped, Disabled, Protesting, Deploying }
 public enum WorldEventKind { Raid, Riot }
@@ -93,6 +93,10 @@ public sealed record WorldView(Era Era, int OwnedPlots, int PlotLimit, int Popul
 {
     public PowerGridView? PowerGrid { get; init; }
     public FuelReserveView? FuelReserve { get; init; }
+    public FoodView Food { get; init; } = null!;
+    public GarageView Garage { get; init; } = GarageView.Empty;
+    public long NoticeStudyMinutesRemaining { get; init; }
+    public AdvancementView? Advancement { get; init; }
     public int ResidentCapacity { get; init; }
     public IReadOnlyDictionary<string, int> ResidentCounts { get; init; } = new Dictionary<string, int>();
     public int FreeResidentSlots => Math.Max(0, ResidentCapacity - Population);
@@ -112,7 +116,7 @@ public static class WorldRules
     internal const int PopulationlessVersion = 2;
     internal const int PopulationCountVersion = 3;
     internal const int TimedUtilityVersion = 4;
-    public const int Version = 6;
+    public const int Version = 7;
     public const int UnitsPerPlot = 100;
     public const long ResidentCopperCost = 1;
     internal const int VisibleResidents = 24;
@@ -120,10 +124,10 @@ public static class WorldRules
     public const int RoadVehicles = 4;
     public static readonly Coins UtilityPackPrice = new(3);
     public const int UtilityStoragePacks = 4;
-    public const int EnergyPackUnits = 1440;
+    public const int EnergyPackUnits = 2880;
     public const int EnergyStorageUnits = EnergyPackUnits * UtilityStoragePacks;
     public const int LocalBaseLoadPerHour = 40;
-    public const int LocalAdditionalLoadPercent = 75;
+    public const int LocalAdditionalLoadPercent = 90;
     private const int LegacyDemandDiscountPerEra = 20;
     private const int LegacyMinimumDemandPercent = 40;
     public static int ResidentSlots(CatalogItem item) => Math.Max(1, item.Households);
@@ -150,20 +154,20 @@ public static class WorldRules
     public static IReadOnlyList<EraRule> Eras { get; } = Array.AsReadOnly<EraRule>(
     [
         new(Era.Primitive, "Primitive", 8, new(3), [new("camp_shelter"), new("camp_hearth"), new("camp_watch")]),
-        new(Era.Stone, "Stone Age", 14, new(4, 1), [new("stone_home", 2), new("stone_workshop"), new("stone_mammoth")]),
-        new(Era.Bronze, "Bronze Age", 21, new(5, 2), [new("bronze_home", 2), new("bronze_foundry"), new("bronze_wall")]),
-        new(Era.Medieval, "Medieval", 30, new(6, 3), [new("medieval_home", 2), new("medieval_mill"), new("medieval_keep")]),
-        new(Era.Industrial, "Industrial", 42, new(8, 4, 1), [new("industrial_row", 2), new("industrial_plant"), new("industrial_barracks"), new("industrial_shelter")]),
-        new(Era.Modern, "Modern", 58, new(10, 5, 2), [new("modern_tower", 2), new("modern_grid"), new("modern_command"), new("modern_shelter")]),
+        new(Era.Stone, "Stone Age", 14, new(5, 4), [new("stone_home", 2), new("stone_workshop"), new("stone_mammoth")]),
+        new(Era.Bronze, "Bronze Age", 21, new(6, 7, 1), [new("bronze_home", 2), new("bronze_foundry"), new("bronze_wall")]),
+        new(Era.Medieval, "Medieval", 30, new(6, 12, 2), [new("medieval_home", 2), new("medieval_mill"), new("medieval_keep")]),
+        new(Era.Industrial, "Industrial", 42, new(12, 22, 2), [new("industrial_row", 2), new("industrial_plant"), new("industrial_barracks"), new("industrial_shelter")]),
+        new(Era.Modern, "Modern", 58, new(15, 30, 5), [new("modern_tower", 2), new("modern_grid"), new("modern_command"), new("modern_shelter")]),
         new(Era.Future, "Future", 72, default, [])
     ]);
 
     private static readonly FuelRule[] Fuel =
     [
         new("Firewood", "bundles", 720),
-        new("Firewood", "bundles", 720),
-        new("Charcoal", "sacks", 1440),
-        new("Lamp Oil", "flasks", 1800)
+        new("Firewood", "bundles", 1440),
+        new("Charcoal", "sacks", 2880),
+        new("Lamp Oil", "flasks", 3600)
     ];
 
     private static readonly DefenseKit[] Kits =
@@ -178,38 +182,39 @@ public static class WorldRules
     [
         Item(Era.Primitive, "camp_shelter", "Hide Tent", new(1), BuildingKind.Housing, BuildingArt.Shelter, homes: 2, fuel: 10),
         Item(Era.Primitive, "camp_hearth", "Communal Hearth", new(1), BuildingKind.Power, BuildingArt.Power, fuel: 4),
-        Item(Era.Primitive, "camp_watch", "Wooden Watchtower", new(1), BuildingKind.Army, BuildingArt.Fortress, level: 1, unit: WorldUnitKind.Scout, fuel: 1),
+        Item(Era.Primitive, "camp_watch", "Wooden Watchtower", new(2), BuildingKind.Army, BuildingArt.Fortress, level: 1, unit: WorldUnitKind.Scout, fuel: 1),
         Item(Era.Primitive, "camp_cave", "Shelter Cave", new(2), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 4, fuel: 1),
-        Item(Era.Primitive, "camp_woodpile", "Wood Gathering Yard", new(2), BuildingKind.Power, BuildingArt.Store, fuelProduction: 8),
-        Item(Era.Stone, "stone_home", "Stone House", new(2), BuildingKind.Housing, BuildingArt.House, homes: 3, fuel: 12),
-        Item(Era.Stone, "stone_workshop", "Stone Workshop", new(3), BuildingKind.Civic, BuildingArt.Workshop, fuel: 10),
-        Item(Era.Stone, "stone_mammoth", "Mammoth Pen", new(3, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Mammoth, fuel: 5),
-        Item(Era.Stone, "stone_store", "Granary", new(2), BuildingKind.Power, BuildingArt.Store, fuel: 4),
-        Item(Era.Stone, "stone_woodcamp", "Woodcutters' Camp", new(3), BuildingKind.Power, BuildingArt.Workshop, fuelProduction: 14),
-        Item(Era.Bronze, "bronze_home", "Mudbrick House", new(3), BuildingKind.Housing, BuildingArt.House, homes: 4, load: 1, fuel: 15),
-        Item(Era.Bronze, "bronze_foundry", "Bronze Foundry", new(4, 1), BuildingKind.Power, BuildingArt.Workshop, fuel: 24),
-        Item(Era.Bronze, "bronze_wall", "Bronze City Gate", new(2, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Sentinel, fuel: 8),
-        Item(Era.Bronze, "bronze_hall", "Meeting Hall", new(2, 1), BuildingKind.Civic, BuildingArt.Hall, shelter: 7, fuel: 10),
-        Item(Era.Bronze, "bronze_charcoal_kiln", "Charcoal Kiln", new(3, 1), BuildingKind.Power, BuildingArt.Workshop, fuelProduction: 22),
-        Item(Era.Medieval, "medieval_home", "Timber House", new(3, 1), BuildingKind.Housing, BuildingArt.House, homes: 6, load: 1, fuel: 18),
-        Item(Era.Medieval, "medieval_mill", "Watermill", new(4, 1), BuildingKind.Power, BuildingArt.Power, fuel: 14),
-        Item(Era.Medieval, "medieval_keep", "Keep", new(3, 2), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 4, unit: WorldUnitKind.Guard, fuel: 13),
-        Item(Era.Medieval, "medieval_hall", "Refuge Hall", new(4), BuildingKind.Civic, BuildingArt.Hall, shelter: 9, fuel: 11),
-        Item(Era.Medieval, "medieval_oil_press", "Lamp Oil Press", new(4, 1), BuildingKind.Power, BuildingArt.Workshop, fuelProduction: 30),
-        Item(Era.Industrial, "industrial_row", "Workers' Row Houses", new(3, 2), BuildingKind.Housing, BuildingArt.House, lots: 2, homes: 9, load: 2, demand: 36),
-        Item(Era.Industrial, "industrial_plant", "Coal Power Plant", new(4, 2), BuildingKind.Power, BuildingArt.Power, lots: 2, generation: 56),
-        Item(Era.Industrial, "industrial_barracks", "Infantry Barracks", new(2, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 5, unit: WorldUnitKind.Gunner, demand: 28),
-        Item(Era.Industrial, "industrial_shelter", "Shelter Bunker", new(3, 1), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 12, demand: 12),
-        Item(Era.Modern, "modern_tower", "Residential Tower", new(0, 2, 1), BuildingKind.Housing, BuildingArt.Tower, lots: 2, homes: 16, load: 3, demand: 62),
-        Item(Era.Modern, "modern_grid", "Oil and Gas Power Plant", new(0, 4), BuildingKind.Power, BuildingArt.Power, lots: 2, generation: 96),
-        Item(Era.Modern, "modern_police", "Police Headquarters", new(0, 3), BuildingKind.Police, BuildingArt.Hall, level: 4, unit: WorldUnitKind.PoliceCar, demand: 25),
-        Item(Era.Modern, "modern_command", "Command Center", new(0, 3, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 6, unit: WorldUnitKind.Helicopter, demand: 55),
-        Item(Era.Modern, "modern_shelter", "Evacuation Center", new(4, 2), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 16, demand: 24),
-        Item(Era.Future, "future_arcology", "Arcology Tower", new(0, 2, 3), BuildingKind.Housing, BuildingArt.Tower, lots: 3, homes: 26, load: 5, demand: 115),
-        Item(Era.Future, "future_reactor", "Nuclear Ring Reactor", new(0, 4, 2), BuildingKind.Power, BuildingArt.Power, lots: 2, generation: 168),
-        Item(Era.Future, "future_hangar", "Defense Drone Hangar", new(0, 4, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 8, unit: WorldUnitKind.Drone, demand: 92),
-        Item(Era.Future, "future_dome", "Shelter Dome", new(0, 3, 1), BuildingKind.Civic, BuildingArt.ShelterBunker, lots: 2, shelter: 24, demand: 44),
-        Item(Era.Future, "future_spire", "Horizon Spire", new(0, 0, 10), BuildingKind.Civic, BuildingArt.Landmark, lots: 4, load: 4, demand: 140)
+        Item(Era.Primitive, "camp_woodpile", "Wood Gathering Yard", new(2), BuildingKind.Power, BuildingArt.Store, fuelProduction: 12),
+        Item(Era.Stone, "stone_home", "Stone House", new(2, 1), BuildingKind.Housing, BuildingArt.House, homes: 3, fuel: 12),
+        Item(Era.Stone, "stone_workshop", "Stone Workshop", new(3, 2), BuildingKind.Civic, BuildingArt.Workshop, fuel: 10),
+        Item(Era.Stone, "stone_mammoth", "Mammoth Pen", new(3, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Mammoth, fuel: 5),
+        Item(Era.Stone, "stone_store", "Granary", new(4), BuildingKind.Power, BuildingArt.Store, fuel: 4),
+        Item(Era.Stone, "stone_woodcamp", "Woodcutters' Camp", new(3, 1), BuildingKind.Power, BuildingArt.Workshop, fuelProduction: 44),
+        Item(Era.Bronze, "bronze_home", "Mudbrick House", new(4, 2), BuildingKind.Housing, BuildingArt.House, homes: 4, load: 1, fuel: 15),
+        Item(Era.Bronze, "bronze_foundry", "Bronze Foundry", new(2, 2, 1), BuildingKind.Power, BuildingArt.Workshop, fuel: 24),
+        Item(Era.Bronze, "bronze_wall", "Bronze City Gate", new(5, 5), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 3, unit: WorldUnitKind.Sentinel, fuel: 8),
+        Item(Era.Bronze, "bronze_hall", "Meeting Hall", new(4, 2), BuildingKind.Civic, BuildingArt.Hall, shelter: 7, fuel: 10),
+        Item(Era.Bronze, "bronze_charcoal_kiln", "Charcoal Kiln", new(3, 3), BuildingKind.Power, BuildingArt.Workshop, fuelProduction: 90),
+        Item(Era.Medieval, "medieval_home", "Timber House", new(6, 4), BuildingKind.Housing, BuildingArt.House, homes: 6, load: 1, fuel: 18),
+        Item(Era.Medieval, "medieval_mill", "Watermill", new(9, 7), BuildingKind.Power, BuildingArt.Power, fuel: 14),
+        Item(Era.Medieval, "medieval_keep", "Keep", new(5, 5, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 4, unit: WorldUnitKind.Guard, fuel: 13),
+        Item(Era.Medieval, "medieval_hall", "Refuge Hall", new(5, 4), BuildingKind.Civic, BuildingArt.Hall, shelter: 9, fuel: 11),
+        Item(Era.Medieval, "medieval_oil_press", "Lamp Oil Press", new(6, 4), BuildingKind.Power, BuildingArt.Workshop, fuelProduction: 136),
+        Item(Era.Industrial, "industrial_row", "Workers' Row Houses", new(6, 5, 1), BuildingKind.Housing, BuildingArt.House, lots: 2, homes: 9, load: 2, demand: 36),
+        Item(Era.Industrial, "industrial_plant", "Coal Power Plant", new(5, 10), BuildingKind.Power, BuildingArt.Power, lots: 2, generation: 96),
+        Item(Era.Industrial, "industrial_barracks", "Infantry Barracks", new(6, 9, 1), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 5, unit: WorldUnitKind.Gunner, demand: 28),
+        Item(Era.Industrial, "industrial_shelter", "Shelter Bunker", new(7, 8), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 12, demand: 12),
+        Item(Era.Modern, "modern_tower", "Residential Tower", new(6, 10, 2), BuildingKind.Housing, BuildingArt.Tower, lots: 2, homes: 16, load: 3, demand: 62),
+        Item(Era.Modern, "modern_grid", "Oil and Gas Power Plant", new(9, 16), BuildingKind.Power, BuildingArt.Power, lots: 2, generation: 160),
+        Item(Era.Modern, "modern_police", "Police Headquarters", new(4, 4, 2), BuildingKind.Police, BuildingArt.Hall, level: 4, unit: WorldUnitKind.PoliceCar, demand: 25),
+        Item(Era.Modern, "modern_command", "Command Center", new(10, 12, 3), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 6, unit: WorldUnitKind.Helicopter, demand: 55),
+        Item(Era.Modern, "modern_shelter", "Evacuation Center", new(10, 12), BuildingKind.Civic, BuildingArt.ShelterBunker, shelter: 16, demand: 24),
+        Item(Era.Future, "future_arcology", "Arcology Tower", new(12, 12, 4), BuildingKind.Housing, BuildingArt.Tower, lots: 3, homes: 26, load: 5, demand: 115),
+        Item(Era.Future, "future_reactor", "Nuclear Ring Reactor", new(12, 28), BuildingKind.Power, BuildingArt.Power, lots: 2, generation: 264),
+        Item(Era.Future, "future_hangar", "Defense Drone Hangar", new(15, 15, 5), BuildingKind.Army, BuildingArt.Fortress, lots: 2, level: 8, unit: WorldUnitKind.Drone, demand: 92),
+        Item(Era.Future, "future_dome", "Shelter Dome", new(10, 12, 1), BuildingKind.Civic, BuildingArt.ShelterBunker, lots: 2, shelter: 24, demand: 44),
+        Item(Era.Future, "future_spire", "Horizon Spire", new(30, 24, 12), BuildingKind.Civic, BuildingArt.Landmark, lots: 4, load: 4, demand: 140),
+        .. FoodRules.Buildings()
     ]);
 
     internal static readonly IReadOnlyDictionary<string, WorldCatalogItem> Items =
@@ -227,9 +232,9 @@ public static class WorldRules
     public static Coins RepairPrice(Condition condition) => condition switch
     {
         Condition.Damaged => new(1),
-        Condition.Severe => new(2, 1),
-        Condition.Critical => new(3, 1),
-        Condition.Ruined => new(4, 2),
+        Condition.Severe => new(1),
+        Condition.Critical => new(2),
+        Condition.Ruined => new(3),
         _ => default
     };
 
@@ -241,20 +246,15 @@ public static class WorldRules
         _ => Condition.Ruined
     };
 
-    public static Condition Repair(Condition current) => current switch
-    {
-        Condition.Ruined => Condition.Critical,
-        Condition.Critical => Condition.Severe,
-        Condition.Severe => Condition.Damaged,
-        _ => Condition.Intact
-    };
+    public static Condition Repair(Condition current) => Condition.Intact;
+    public static readonly Coins BlueprintPrice = new(4, 2);
 
     internal static int Footprint(CatalogItem item) => Math.Max(1, item.Lots);
     public static WorldCatalogItem? Profile(string id) => Items.GetValueOrDefault(id);
 
     public static int UtilityDemand(CatalogItem item, Era era, Condition condition = Condition.Intact)
     {
-        if (condition == Condition.Ruined)
+        if (condition == Condition.Ruined || item.Kind is BuildingKind.Farm or BuildingKind.Pantry)
             return 0;
         if (Profile(item.Id) is { } profile)
         {

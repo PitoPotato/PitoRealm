@@ -4,8 +4,8 @@ public static class Rules
 {
     public static int CoinExchangeRate(Currency from, Currency to) => (from, to) switch
     {
-        (Currency.Gold, Currency.Silver) => 3,
-        (Currency.Silver, Currency.Copper) => 2,
+        (Currency.Gold, Currency.Silver) => 4,
+        (Currency.Silver, Currency.Copper) => 3,
         _ => 0
     };
 

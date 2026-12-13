@@ -63,6 +63,8 @@ public readonly record struct ScheduledCitySnapshot(CitySnapshot City, TimeSpan 
             world = world with
             {
                 ObservedAt = world.ObservedAt + since,
+                Food = world.Food.Project(since, awake > AwakeAt ? awake - AwakeAt : TimeSpan.Zero),
+                Advancement = world.Advancement is { } goal ? goal with { Stored = ProjectStock(goal.Stored, goal.Draw) } : null,
                 Event = world.Event is { } episode ? episode with { ObservedAt = episode.ObservedAt + since } : null,
                 PowerGrid = world.PowerGrid is { } grid
                     ? grid with { StoredUnits = ProjectStock(grid.StoredUnits, grid.DrawPerHour) }

@@ -53,7 +53,7 @@ internal static class WorldCity
         state.World = world;
         state.Pending = null;
         state.SimulatedUntil = now;
-        state.NextNotice = world.Population > 0 ? now.AddHours(36) : null;
+        state.NextNotice = world.Population > 0 ? now.AddDays(7) : null;
         changes.Record("world_upgraded", now, new { world.Era, world.OwnedPlots });
     }
 
@@ -84,9 +84,8 @@ internal static class WorldCity
     {
         GameState state = changes.State;
         WorldData world = state.World!;
-        if (state.RulesVersion <= WorldRules.TimedUtilityVersion || world.Era < Era.Industrial)
-            WorldUtilities.ConvertTimedReserve(world, City(state), state.SimulatedUntil);
-        state.RulesVersion = WorldRules.Version;
+        if (state.RulesVersion <= WorldRules.TimedUtilityVersion || state.RulesVersion == 5 && world.Era < Era.Industrial)
+            WorldUtilities.ConvertTimedReserve(world, City(state), state.SimulatedUntil, legacy: true);
         changes.Dirty = true;
     }
 
@@ -100,7 +99,7 @@ internal static class WorldCity
 
     public static bool HasPower(DistrictData city, WorldData world, DateTimeOffset at)
     {
-        UtilityFlow flow = WorldUtilities.Flow(city, world.Era);
+        UtilityFlow flow = WorldUtilities.Flow(city, world.Era, world.LegacyUtilities);
         return HasUtilities(world, flow, WorldUtilities.Deadline(world, flow), at);
     }
 
@@ -180,9 +179,10 @@ internal static class WorldCity
         _ => false
     };
 
-    public static IReadOnlyList<EraRequirementView> Requirements(DistrictData city, Era era) =>
+    public static IReadOnlyList<EraRequirementView> Requirements(DistrictData city, Era era, bool includeDamaged = false) =>
         Array.AsReadOnly(WorldRules.For(era).Requirements.Select(requirement => new EraRequirementView(requirement.CatalogId,
-            city.Buildings.Count(building => building.Condition == Condition.Intact && CountsFor(building.CatalogId, requirement.CatalogId)),
+            city.Buildings.Count(building => (includeDamaged || building.Condition == Condition.Intact) &&
+                CountsFor(building.CatalogId, requirement.CatalogId)),
             requirement.Count)).ToArray());
 
     public static CommandResult Execute(ChangeSet changes, GameCommand command, DateTimeOffset at)
@@ -202,6 +202,10 @@ internal static class WorldCity
         GameState state = changes.State;
         switch (command)
         {
+            case BuyFoodPack order:
+                return WorldFood.Buy(changes, order, at);
+            case PurchaseVehicle or ConfigureVehicle or SetVehicleDisplay:
+                return GarageRules.Execute(changes, command, at);
             case BuyLand land:
                 if (land.Plot != world.OwnedPlots || land.Plot >= WorldRules.For(world.Era).PlotLimit)
                     return CommandResult.Error("plot_unavailable");
@@ -218,6 +222,8 @@ internal static class WorldCity
                     return CommandResult.Error("final_era");
                 if (Requirements(city, world.Era).Any(requirement => requirement.Built < requirement.Required))
                     return CommandResult.Error("era_requirements");
+                if (CityGoals.View(state, at) is not { Ready: true })
+                    return CommandResult.Error("era_progress");
                 if (!state.Wallet.Covers(era.AdvancePrice))
                     return CommandResult.Error("insufficient_coins");
                 WorldUtilities.AdvanceEra(world, world.Era + 1);
@@ -252,6 +258,12 @@ internal static class WorldCity
                 BuildingData? removing = city.Buildings.Find(building => building.Id == demolish.BuildingId);
                 if (removing is null)
                     return CommandResult.Error("building_not_found");
+                if (removing.Item.Kind == BuildingKind.Pantry)
+                {
+                    FoodView food = WorldFood.View(city, world);
+                    if (food.Stored > food.Capacity + food.Pack - FoodRules.Yield(removing.Item, removing.Condition))
+                        return CommandResult.Error("food_storage_limit");
+                }
                 city.Buildings.Remove(removing);
                 if (state.Blueprints.Find(blueprint => blueprint.Id == removing.EntitlementId) is { } detached)
                     detached.PlacedBuildingId = null;
@@ -315,10 +327,13 @@ internal static class WorldCity
         if (!changes.State.Wallet.Covers(cost))
             return CommandResult.Error("insufficient_coins");
 
+        var food = WorldFood.View(city, world);
+        if (food.RecruitLimit(kind.Era) < quantity) return CommandResult.Error("food_required");
+        WorldFood.FirstRecruit(world, food);
         int firstId = world.NextResidentId;
         AddResidents(world, quantity, kind);
         WorldSimulation.WelcomeResidents(city, world, firstId, at);
-        changes.Record("residents_recruited", at, new { quantity, world.Population, residentKindId = kind.Id }, default(Coins) - cost);
+        changes.Record("residents_recruited", at, new { quantity, world.Population, residentKindId = kind.Id, food.Gift }, default(Coins) - cost);
         return CommandResult.Ok();
     }
 
@@ -371,7 +386,7 @@ internal static class WorldCity
             return CommandResult.Error("fuel_site_exists");
         if (Placement(city, world, item, lot) is { } error)
             return CommandResult.Error(error);
-        Coins price = plan is null ? item.Price : WorldRules.RepairPrice(Condition.Ruined);
+        Coins price = plan is null ? item.Price : WorldRules.BlueprintPrice;
         if (!state.Wallet.Covers(price))
             return CommandResult.Error("insufficient_coins");
         long order = state.NextBuilding++;
@@ -399,7 +414,7 @@ internal static class WorldCity
         WorldData world = changes.State.World!;
         if (world.Population == 0 && (automatic || ResidentCapacity(city) == 0))
             return CommandResult.Error("first_home_required");
-        UtilityFlow flow = WorldUtilities.Flow(city, world.Era);
+        UtilityFlow flow = WorldUtilities.Flow(city, world.Era, world.LegacyUtilities);
         long reserve = WorldUtilities.StockAt(world, flow, at);
         if (automatic && (flow.Draw == 0 || reserve > Rules.LowReserve.Ticks * flow.Draw))
             return CommandResult.Error("reserve_sufficient");
@@ -422,7 +437,7 @@ internal static class WorldCity
         WorldData world = state.World!;
         DistrictData city = City(state);
         bool electric = world.Era >= Era.Industrial;
-        UtilityFlow flow = WorldUtilities.Flow(city, world.Era);
+        UtilityFlow flow = WorldUtilities.Flow(city, world.Era, world.LegacyUtilities);
         DateTimeOffset? deadline = WorldUtilities.Deadline(world, flow);
         decimal stock = WorldUtilities.StockAt(world, flow, now) / (decimal)TimeSpan.TicksPerHour;
         PowerGridView? grid = electric ? new(stock, flow.Demand, flow.AvailableProduction, flow.LocalSupply) : null;
@@ -440,6 +455,8 @@ internal static class WorldCity
                     oldWorld with
                     {
                         ObservedAt = now, PowerGrid = grid, FuelReserve = fuel,
+                        NoticeStudyMinutesRemaining = Math.Max(0, world.NoticeAfterMinutes - state.CompletedMinutes),
+                        Food = WorldFood.View(city, world), Advancement = CityGoals.View(state, now),
                         LastEvent = oldWorld.LastEvent is { } last ? last with { ObservedAt = now } : null
                     });
             }
@@ -471,6 +488,8 @@ internal static class WorldCity
                 world.Event?.View(now), world.LastEvent?.View(now), now, Array.AsReadOnly(Residents(city, world)))
             {
                 PowerGrid = grid,
+                NoticeStudyMinutesRemaining = Math.Max(0, world.NoticeAfterMinutes - state.CompletedMinutes),
+                Food = WorldFood.View(city, world), Garage = GarageRules.View(world), Advancement = CityGoals.View(state, now),
                 FuelReserve = fuel,
                 ResidentCapacity = ResidentCapacity(city),
                 ResidentCounts = new ReadOnlyDictionary<string, int>(world.Residents.GroupBy(resident => resident.KindId)

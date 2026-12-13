@@ -314,6 +314,8 @@ internal sealed class ChangeSet(SqliteConnection connection, SqliteTransaction t
 {
     public GameState State { get; } = state;
     public bool Dirty { get; set; }
+    public DateTimeOffset? ActiveFoodUntil { get; set; }
+    public DateTimeOffset? ActiveFoodFrom { get; set; }
     public bool FocusDirty { get; set; }
 
     public void Record(string type, DateTimeOffset at, object data, Coins delta = default)
