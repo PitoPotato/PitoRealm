@@ -33,9 +33,27 @@ public sealed record StudySubjectTotal(string? SubjectId, long ElapsedMillisecon
 public sealed record StudyPeriod(DateOnly Start, DateOnly End, long ElapsedMilliseconds, long SessionCount,
     IReadOnlyList<StudyDayTotal> Days, IReadOnlyList<StudySubjectTotal> Subjects);
 public sealed record StudyMilestone(int Days, string Name, Coins Reward);
-public sealed record StudyAward(int Days, DateOnly Day, Coins Reward);
+/// <summary>Milestone: first time a streak reaches a milestone. Rebuild: a later streak reaches it again.
+/// Bonus: a recurring reward past the last milestone.</summary>
+public enum StudyAwardKind { Milestone, Rebuild, Bonus }
+
+public sealed record StudyAward(int Days, DateOnly Day, Coins Reward)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public StudyAwardKind Kind { get; init; }
+}
+
 public sealed record StudyStreak(int Current, int Best, long TodayMinutes, bool QualifiedToday,
-    IReadOnlyList<int> UnlockedDays);
+    IReadOnlyList<int> UnlockedDays)
+{
+    /// <summary>Streak freezes held now, after any that cover missed days of the current streak.</summary>
+    public int FreezeCards { get; init; }
+    /// <summary>Missed days of the current streak covered by a freeze.</summary>
+    public int FrozenDays { get; init; }
+    /// <summary>Timer minutes this calendar week; reaching the weekly goal earns a freeze.</summary>
+    public long WeekTimerMinutes { get; init; }
+    public bool FreezeEarnedThisWeek { get; init; }
+}
 public sealed record StudyTimerProgress(long TodayMilliseconds, int CurrentStreak, int HighestMilestone);
 public sealed record StudyCategories(long Revision, IReadOnlyList<StudySubject> Subjects, IReadOnlyList<StudyTask> Tasks);
 public readonly record struct StudyHistoryCursor(DateOnly Day, long RowId);
@@ -62,6 +80,14 @@ public static class StudyRules
     public const int MaximumTaskMinutes = 525_600;
     public const int MaximumManualMinutes = 24 * 60;
     public const int MiniFrameMilestone = 14;
+    /// <summary>Past the last milestone, every this many streak days pays one silver.</summary>
+    public const int BonusSilverDays = 7;
+    /// <summary>Past the last milestone, every this many streak days pays one gold.</summary>
+    public const int BonusGoldDays = 30;
+    /// <summary>A rebuilt streak pays this share of a milestone again, at most once per milestone in <see cref="RebuildCooldownDays"/>.</summary>
+    public const int RebuildPercent = 50;
+    public const int RebuildCooldownDays = 30;
+    public const int MaximumFreezeCards = 2;
 
     public static IReadOnlyList<StudyMilestone> Milestones { get; } = Array.AsReadOnly<StudyMilestone>(
     [
@@ -78,6 +104,32 @@ public static class StudyRules
         new(60, "Sixty days", new(0, 0, 5)),
         new(90, "Ninety days", new(0, 0, 7))
     ]);
+
+    public static int LastMilestoneDays => Milestones[^1].Days;
+
+    /// <summary>The recurring reward for reaching a streak day past the last milestone, or none.</summary>
+    public static Coins BonusFor(int streakDays)
+    {
+        int past = streakDays - LastMilestoneDays;
+        if (past <= 0)
+            return default;
+        return new(0, past % BonusSilverDays == 0 ? 1 : 0, past % BonusGoldDays == 0 ? 1 : 0);
+    }
+
+    /// <summary>Half a milestone's value, rounded down but at least one copper, paid in the largest coins.</summary>
+    public static Coins RebuildReward(Coins milestone)
+    {
+        long silverValue = Rules.CoinExchangeRate(Currency.Silver, Currency.Copper);
+        long goldValue = Rules.CoinExchangeRate(Currency.Gold, Currency.Silver) * silverValue;
+        long copper = Math.Max(1, (milestone.Copper + milestone.Silver * silverValue + milestone.Gold * goldValue)
+            * RebuildPercent / 100);
+        long gold = copper / goldValue;
+        copper -= gold * goldValue;
+        long silver = copper / silverValue;
+        return new(copper - silver * silverValue, silver, gold);
+    }
+
+    public static DateOnly WeekStart(DateOnly day) => day.AddDays(-((int)day.DayOfWeek + 6) % 7);
 
     public static DateOnly LocalDay(DateTimeOffset at) => DateOnly.FromDateTime(at.LocalDateTime);
 
@@ -126,6 +178,15 @@ internal sealed class StudyProfile
     public List<StudyTask> Tasks { get; set; } = [];
     public List<int> UnlockedDays { get; set; } = [];
     public StudyAward? LastAward { get; set; }
+    /// <summary>The day each freeze held now was earned. A freeze covers only days missed after it was earned.</summary>
+    public List<DateOnly> FreezeCards { get; set; } = [];
+    /// <summary>Missed days a freeze has covered. They keep a streak alive but do not add to it.</summary>
+    public List<DateOnly> FrozenDays { get; set; } = [];
+    public DateOnly? FreezeWeek { get; set; }
+    /// <summary>When each milestone last paid a rebuild reward.</summary>
+    public Dictionary<int, DateOnly> RebuildAwards { get; set; } = [];
+    /// <summary>The last day whose streak rewards were settled, so later sessions that day pay nothing more.</summary>
+    public DateOnly? RewardedDay { get; set; }
 }
 
 internal static class StudyTracking
@@ -328,31 +389,159 @@ internal static class StudyTracking
         Touch(changes, profile);
         if (!eligible)
             return;
-        StudyStreak streak = Streak(changes, profile, entry.Day);
-        StudyMilestone? milestone = StudyRules.Milestones.FirstOrDefault(item => item.Days == streak.Current);
-        if (!streak.QualifiedToday || milestone is null || profile.UnlockedDays.Contains(milestone.Days))
+
+        // Freezes that cover missed days of this streak are spent now, before the day's rewards.
+        StreakState state = Evaluate(changes, profile, entry.Day);
+        if (state.Covered.Count > 0)
+        {
+            profile.FrozenDays.AddRange(state.Covered);
+            foreach (DateOnly card in state.CardsUsed)
+                profile.FreezeCards.Remove(card);
+            changes.Record("study_streak_freeze_used", at, new { days = state.Covered });
+        }
+        EarnFreeze(changes, profile, entry.Day, at);
+
+        StudyStreak streak = state.Streak;
+        if (!streak.QualifiedToday || profile.RewardedDay == entry.Day || profile.LastAward?.Day == entry.Day)
             return;
-        profile.UnlockedDays.Add(milestone.Days);
-        var award = new StudyAward(milestone.Days, entry.Day, milestone.Reward);
-        profile.LastAward = award;
-        changes.Record("study_streak_reward", at, award, award.Reward);
+        profile.RewardedDay = entry.Day;
+        StudyMilestone? milestone = StudyRules.Milestones.FirstOrDefault(item => item.Days == streak.Current);
+        if (milestone is not null && !profile.UnlockedDays.Contains(milestone.Days))
+        {
+            profile.UnlockedDays.Add(milestone.Days);
+            Award(changes, profile, new StudyAward(milestone.Days, entry.Day, milestone.Reward), "study_streak_reward", at);
+        }
+        else if (milestone is not null && (!profile.RebuildAwards.TryGetValue(milestone.Days, out DateOnly last) ||
+                 entry.Day.DayNumber - last.DayNumber >= StudyRules.RebuildCooldownDays))
+        {
+            profile.RebuildAwards[milestone.Days] = entry.Day;
+            Award(changes, profile, new StudyAward(milestone.Days, entry.Day, StudyRules.RebuildReward(milestone.Reward))
+            {
+                Kind = StudyAwardKind.Rebuild
+            }, "study_streak_rebuild", at);
+        }
+        if (StudyRules.BonusFor(streak.Current) is { } bonus && bonus != default)
+            Award(changes, profile, new StudyAward(streak.Current, entry.Day, bonus) { Kind = StudyAwardKind.Bonus },
+                "study_streak_bonus", at);
     }
 
-    private static StudyStreak Streak(ChangeSet changes, StudyProfile profile, DateOnly today)
+    private static void Award(ChangeSet changes, StudyProfile profile, StudyAward award, string eventType, DateTimeOffset at)
+    {
+        profile.LastAward = award;
+        changes.Record(eventType, at, award, award.Reward);
+    }
+
+    /// <summary>Reaching the weekly goal with timer study earns one freeze a week, up to the maximum held.</summary>
+    private static void EarnFreeze(ChangeSet changes, StudyProfile profile, DateOnly day, DateTimeOffset at)
+    {
+        DateOnly week = StudyRules.WeekStart(day);
+        if (profile.FreezeWeek == week ||
+            StudyJournal.StreakMilliseconds(changes, week, day) < profile.WeeklyTargetMinutes * Minute)
+            return;
+        profile.FreezeWeek = week;
+        if (profile.FreezeCards.Count >= StudyRules.MaximumFreezeCards)
+            return;
+        profile.FreezeCards.Add(day);
+        changes.Record("study_streak_freeze_earned", at, new { day, held = profile.FreezeCards.Count });
+    }
+
+    private sealed record StreakState(StudyStreak Streak, List<DateOnly> Covered, List<DateOnly> CardsUsed);
+
+    private static StudyStreak Streak(ChangeSet changes, StudyProfile profile, DateOnly today) =>
+        Evaluate(changes, profile, today).Streak;
+
+    private static StreakState Evaluate(ChangeSet changes, StudyProfile profile, DateOnly today)
     {
         var (todayTime, qualifiedDays) = StudyJournal.StreakDays(changes, today);
-        int best = 0;
+        var qualified = qualifiedDays.ToHashSet();
+        var frozen = profile.FrozenDays.Select(day => day.DayNumber).Where(day => day < today.DayNumber).ToHashSet();
+        int earliest = qualified.Concat(frozen).DefaultIfEmpty(int.MaxValue).Min();
+        bool qualifiedToday = qualified.Contains(today.DayNumber);
+
+        // Walk back from yesterday. A run of missed days is covered only if the held freezes can cover all of
+        // them together with the ones already covered, and a streak day lies before it.
+        int current = qualifiedToday ? 1 : 0;
+        var gaps = new List<int>();
+        List<DateOnly> cardsUsed = [];
+        int day = today.DayNumber - 1;
+        while (day >= earliest)
+        {
+            if (qualified.Contains(day))
+                current++;
+            else if (!frozen.Contains(day))
+            {
+                int end = day;
+                while (day >= earliest && !qualified.Contains(day) && !frozen.Contains(day))
+                    day--;
+                if (day < earliest)
+                    break;
+                var trial = new List<int>(gaps);
+                for (int missed = day + 1; missed <= end; missed++)
+                    trial.Add(missed);
+                if (AssignFreezes(trial, profile.FreezeCards) is not { } used)
+                    break;
+                gaps = trial;
+                cardsUsed = used;
+                continue;
+            }
+            day--;
+        }
+
+        // Best counts streak days across committed freezes; the current streak may also use pending ones.
+        int best = current;
         int run = 0;
         int previous = -2;
-        foreach (int day in qualifiedDays)
+        foreach (int streakDay in qualified.Concat(frozen).Order())
         {
-            run = day == previous + 1 ? run + 1 : 1;
-            previous = day;
+            run = streakDay == previous + 1 ? run : 0;
+            if (qualified.Contains(streakDay))
+                run++;
+            previous = streakDay;
             best = Math.Max(best, run);
         }
-        bool qualifiedToday = previous == today.DayNumber;
-        int current = previous >= today.DayNumber - 1 ? run : 0;
-        return new(current, best, todayTime / Minute, qualifiedToday, profile.UnlockedDays.ToArray());
+
+        DateOnly week = StudyRules.WeekStart(today);
+        var streak = new StudyStreak(current, best, todayTime / Minute, qualifiedToday, profile.UnlockedDays.ToArray())
+        {
+            FreezeCards = profile.FreezeCards.Count - cardsUsed.Count,
+            FrozenDays = gaps.Count + CountFrozenInRun(),
+            WeekTimerMinutes = StudyJournal.StreakMilliseconds(changes, week, today) / Minute,
+            FreezeEarnedThisWeek = profile.FreezeWeek == week
+        };
+        return new(streak, gaps.Order().Select(DateOnly.FromDayNumber).ToList(), cardsUsed);
+
+        int CountFrozenInRun()
+        {
+            if (current == 0)
+                return 0;
+            int count = 0;
+            for (int back = today.DayNumber - 1; back >= earliest; back--)
+            {
+                if (frozen.Contains(back))
+                    count++;
+                else if (!qualified.Contains(back) && !gaps.Contains(back))
+                    break;
+            }
+            return count;
+        }
+    }
+
+    /// <summary>Gives each missed day a freeze earned before it, oldest first. Null when they cannot all be covered.</summary>
+    private static List<DateOnly>? AssignFreezes(List<int> missed, List<DateOnly> cards)
+    {
+        if (missed.Count > cards.Count)
+            return null;
+        var available = cards.Order().ToList();
+        var used = new List<DateOnly>();
+        foreach (int day in missed.Order())
+        {
+            int index = available.FindIndex(card => card.DayNumber < day);
+            if (index < 0)
+                return null;
+            used.Add(available[index]);
+            available.RemoveAt(index);
+        }
+        return used;
     }
 
     private static StudyTaskProgress Plan(StudyTask task, DateOnly today, long total, long todayTime)

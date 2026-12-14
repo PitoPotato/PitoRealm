@@ -33,7 +33,7 @@ public partial class App : Application
     private bool demoEnabled;
     private bool sawFirstSnapshot;
     private string? lastFocusId;
-    private int lastStudyAwardDays;
+    private StudyAward? lastStudyAward;
     private DateTimeOffset? lastWorldWarning;
     private bool stopped;
     private int presentationPosted;
@@ -339,14 +339,18 @@ public partial class App : Application
         {
             sawFirstSnapshot = true;
             lastFocusId = last?.Id;
-            lastStudyAwardDays = snapshot.LastStudyAward?.Days ?? 0;
+            lastStudyAward = snapshot.LastStudyAward;
             return;
         }
         string bonus = "";
-        if (snapshot.LastStudyAward is { } award && award.Days != lastStudyAwardDays)
+        if (snapshot.LastStudyAward is { } award && award != lastStudyAward)
         {
-            lastStudyAwardDays = award.Days;
-            bonus = $"{award.Days}-day streak · bonus {Text.Price(award.Reward)}.";
+            lastStudyAward = award;
+            bonus = award.Kind switch
+            {
+                StudyAwardKind.Rebuild => $"{award.Days}-day streak rebuilt · bonus {Text.Price(award.Reward)}.",
+                _ => $"{award.Days}-day streak · bonus {Text.Price(award.Reward)}."
+            };
         }
         if (last is { Status: FocusStatus.Completed } && last.Id != lastFocusId)
         {

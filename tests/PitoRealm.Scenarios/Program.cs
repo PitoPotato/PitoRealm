@@ -37,6 +37,8 @@ using PitoRealm.Host;
     ("one-hour local streaks count timer sessions only, reset on missed dates, and award coins once", StudyStreakRewards),
     ("old saves stop counting manual time toward the streak and keep coins already paid", ManualLogMigration),
     ("a session saved before one minute leaves no history, reward or streak time", ShortSessionsDiscarded),
+    ("weekly goals earn up to two freezes that cover only later missed days", StreakFreezes),
+    ("a rebuilt streak pays half a milestone once a month and long streaks pay recurring bonuses", StreakRebuildAndBonus),
     ("being away pauses from the moment input stopped and never reaches before a resume", AwayPause),
     ("timer colors accumulate daily study and reset during a session at midnight", StudyTimerDailyProgress),
     ("first home, concurrent lot purchase and reserve cap", Placement),
@@ -909,6 +911,8 @@ static void StudyStreakRewards()
     world.Clock.GoTo(LocalStudyTime(2026, 12, 15, 23, 30));
     world.ReopenForStudy();
     DateOnly firstDay = new(2026, 12, 16);
+    // No weekly goal is reachable here, so no freeze can save the streak.
+    world.Ok(new SetWeeklyStudyTarget(StudyRules.MaximumWeeklyMinutes));
     world.Ok(new LogStudy(firstDay.AddDays(-2), 90, null, null, null));
     Equal("study_session_time", world.Engine.Execute(new LogStudy(firstDay, 60, null, null, null)).Code);
     world.Ok(new StartStudySession(40));
@@ -1100,6 +1104,142 @@ static void AwayPause()
     world.Clock.Pass(20 * minute);
     world.Ok(new StopFocus(id));
     Equal(20 * ms, world.Engine.GetStudyDashboard().History.First().ElapsedMilliseconds);
+}
+
+static void StreakFreezes()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 14, 9)); // a Monday
+    world.ReopenForStudy();
+    world.Ok(new SetWeeklyStudyTarget(120));
+    StudyStreak Streak() => world.Engine.GetStudyDashboard().Streak;
+    void Study(int minutes)
+    {
+        world.Ok(new StartStudySession(minutes));
+        world.Clock.Pass(TimeSpan.FromMinutes(minutes));
+        Equal(null, world.Snapshot().ActiveFocus);
+    }
+    void NextDay(int days = 1) => world.Clock.Pass(TimeSpan.FromDays(days) - TimeSpan.FromMinutes(60), awake: false);
+
+    // Manual time never earns a freeze.
+    world.Ok(new LogStudy(new(2026, 12, 14), 600, null, null, null));
+    Study(60);
+    Equal(0, Streak().FreezeCards);
+    Equal(60L, Streak().WeekTimerMinutes);
+    NextDay();
+    Study(60);
+    Equal(1, Streak().FreezeCards);
+    Equal(true, Streak().FreezeEarnedThisWeek);
+    Equal(1, world.Engine.GetHistory(limit: 100).Count(entry => entry.EventType == "study_streak_freeze_earned"));
+    NextDay();
+    Study(60);
+    Equal(1, Streak().FreezeCards);
+    Equal(3, Streak().Current);
+
+    // One missed day: the freeze keeps the streak but the day does not count.
+    NextDay(2);
+    Equal(3, Streak().Current);
+    Equal(0, Streak().FreezeCards);
+    Equal(1, Streak().FrozenDays);
+    Study(60);
+    Equal(4, Streak().Current);
+    Equal(1, world.Engine.GetHistory(limit: 100).Count(entry => entry.EventType == "study_streak_freeze_used"));
+    world.Reopen();
+    Equal(4, Streak().Current);
+    Equal(0, Streak().FreezeCards);
+
+    // The next week earns another freeze; holding is capped at two.
+    for (int day = 0; day < 14; day++)
+    {
+        NextDay();
+        Study(60);
+    }
+    Equal(2, Streak().FreezeCards);
+    Equal(18, Streak().Current);
+
+    // Two missed days need both freezes; three missed days break the streak and keep the freezes.
+    NextDay(3);
+    Equal(18, Streak().Current);
+    Equal(0, Streak().FreezeCards);
+    Study(60);
+    Equal(19, Streak().Current);
+    NextDay();
+    Study(60);
+    Equal(20, Streak().Current);
+    for (int day = 0; day < 7; day++)
+    {
+        NextDay();
+        Study(60);
+    }
+    int held = Streak().FreezeCards;
+    True(held >= 1);
+    NextDay(held + 2);
+    Equal(0, Streak().Current);
+    Equal(held, Streak().FreezeCards);
+    Study(60);
+    Equal(1, Streak().Current);
+    Equal(held, Streak().FreezeCards);
+}
+
+static void StreakRebuildAndBonus()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 16, 9));
+    world.ReopenForStudy();
+    world.Ok(new SetWeeklyStudyTarget(StudyRules.MaximumWeeklyMinutes));
+    Equal(new Coins(1), StudyRules.RebuildReward(new Coins(1)));
+    Equal(new Coins(1), StudyRules.RebuildReward(new Coins(2)));
+    Equal(new Coins(1), StudyRules.RebuildReward(new Coins(Silver: 1)));
+    Equal(new Coins(0, 2, 0), StudyRules.RebuildReward(new Coins(Gold: 1)));
+    Equal(new Coins(0, 2, 3), StudyRules.RebuildReward(new Coins(Gold: 7)));
+
+    HistoryEntry[] Events(string type) => world.Engine.GetHistory(limit: 500).Where(entry => entry.EventType == type).ToArray();
+    void Day(int minutes = 60)
+    {
+        world.Ok(new StartStudySession(minutes));
+        world.Clock.Pass(TimeSpan.FromMinutes(minutes));
+        Equal(null, world.Snapshot().ActiveFocus);
+        world.Clock.Pass(TimeSpan.FromDays(1) - TimeSpan.FromMinutes(minutes), awake: false);
+    }
+
+    for (int day = 0; day < 3; day++)
+        Day();
+    Equal(3, Events("study_streak_reward").Length);
+    // Break, then rebuild: day 1 and 2 pay again at half value, once.
+    world.Clock.Pass(TimeSpan.FromDays(2), awake: false);
+    Day();
+    Day();
+    StudyAward rebuilt = world.Snapshot().LastStudyAward!;
+    Equal(StudyAwardKind.Rebuild, rebuilt.Kind);
+    Equal(2, rebuilt.Days);
+    Equal(new Coins(1), rebuilt.Reward);
+    Equal(2, Events("study_streak_rebuild").Length);
+    // A second session the same day pays nothing more.
+    world.Ok(new StartStudySession(30));
+    world.Clock.Pass(TimeSpan.FromMinutes(30));
+    Equal(2, Events("study_streak_rebuild").Length);
+    // Within 30 days, rebuilding the same milestones pays nothing.
+    world.Clock.Pass(TimeSpan.FromDays(2), awake: false);
+    Day();
+    Day();
+    Equal(2, Events("study_streak_rebuild").Length);
+    // After 30 days it pays again.
+    world.Clock.Pass(TimeSpan.FromDays(30), awake: false);
+    Day();
+    Equal(3, Events("study_streak_rebuild").Length);
+
+    // A fresh unbroken run past day 90 pays 1 silver each 7 days and 1 gold each 30 days.
+    for (int day = 1; day < 90; day++)
+        Day();
+    Equal(12, Events("study_streak_reward").Length);
+    Equal(0, Events("study_streak_bonus").Length);
+    for (int day = 0; day < 30; day++)
+        Day();
+    HistoryEntry[] bonuses = Events("study_streak_bonus");
+    Equal(5, bonuses.Length);
+    Equal(new Coins(0, 4, 1), bonuses.Aggregate(default(Coins), (sum, entry) => sum + entry.Delta));
+    Equal(StudyAwardKind.Bonus, world.Snapshot().LastStudyAward!.Kind);
+    Equal(120, world.Snapshot().LastStudyAward!.Days);
 }
 
 static void StudyTimerDailyProgress()
@@ -2058,7 +2198,8 @@ static void LongTermCity()
     Equal(Era.Future, City().Era);
     Equal(7, City().Garage.Vehicles.Count);
     Equal(0, City().Food.Losses);
-    Equal(3L, town.Snapshot().Wallet.Gold);
+    // 155 streak days past day 90 add 5 gold and 22 silver of recurring bonuses.
+    Equal(8L, town.Snapshot().Wallet.Gold);
 }
 
 static void EraProgression()

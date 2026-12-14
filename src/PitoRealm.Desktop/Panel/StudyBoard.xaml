@@ -221,7 +221,7 @@
                             </StackPanel>
                         </DockPanel>
                         <TextBlock Text="Streak rewards" Style="{StaticResource StudySection}" Margin="0,23,0,6" />
-                        <TextBlock x:Name="StreakSummary" Style="{StaticResource Muted}" Margin="0,0,0,10" />
+                        <TextBlock x:Name="StreakSummary" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10" />
                         <WrapPanel x:Name="Milestones" />
                     </StackPanel>
                 </ScrollViewer>
