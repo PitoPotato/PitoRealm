@@ -49,6 +49,11 @@ public sealed record FocusView(string Id, int TargetMinutes, FocusStatus Status,
     public bool IsStopwatch { get; init; }
     public bool GuardEnabled { get; init; }
     public bool GuardPaused { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PausesWhenAway { get; init; }
+    /// <summary>The pause comes from no keyboard or mouse input, rather than a watched app.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwayPaused { get; init; }
     public Coins RewardCoins { get; init; } = Coins.Of(RewardCurrency);
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StudySubjectId { get; init; }
@@ -152,6 +157,9 @@ public sealed record StartFocus(int Minutes) : GameCommand;
 public sealed record CancelFocus(string SessionId) : GameCommand;
 public sealed record StartStudySession(int? TargetMinutes = null, bool GuardEnabled = false) : GameCommand
 {
+    /// <summary>Pause the session while the player is away from the keyboard and mouse.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PauseWhenAway { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StudyBreakSettings? Breaks { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

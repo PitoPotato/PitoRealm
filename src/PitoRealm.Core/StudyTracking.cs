@@ -293,7 +293,8 @@ internal static class StudyTracking
             return CommandResult.Error("study_note_length");
         var entry = new StudyEntry(NewId(), command.Day, command.Minutes * Minute,
             subjectId, command.TaskId, note, StudySource.Manual);
-        AddEntry(changes, profile, entry, at, eligible: command.Day == today);
+        // Manual time shows in history and statistics only. It never counts toward the streak or the game.
+        AddEntry(changes, profile, entry, at, eligible: false);
         return CommandResult.Ok(entry.Id);
     }
 

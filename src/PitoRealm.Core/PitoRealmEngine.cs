@@ -8,6 +8,7 @@ public sealed class PitoRealmEngine : IDisposable
     private readonly object gate = new();
     private readonly IGameClock clock;
     private readonly Func<bool>? focusActivity;
+    private readonly Func<TimeSpan?>? awayFor;
     private readonly SqliteStore store;
     private readonly bool enableDrills;
     private readonly bool enableDrillControls;
@@ -24,12 +25,18 @@ public sealed class PitoRealmEngine : IDisposable
     private long foodAwake;
     private DateTimeOffset foodUtc;
 
-    public PitoRealmEngine(EngineOptions options, IGameClock? clock = null, Func<bool>? focusActivity = null)
+    /// <param name="awayFor">
+    /// How long the player has been away from the keyboard and mouse, once that passes the away limit; otherwise null.
+    /// Sessions started with <see cref="StartStudySession.PauseWhenAway"/> pause from the moment the player left.
+    /// </param>
+    public PitoRealmEngine(EngineOptions options, IGameClock? clock = null, Func<bool>? focusActivity = null,
+        Func<TimeSpan?>? awayFor = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.DatabasePath);
         this.clock = clock ?? new SystemGameClock();
         this.focusActivity = focusActivity;
+        this.awayFor = awayFor;
         countHungerTime = options.CountHungerTime;
         enableDrills = options.EnableDrills;
         enableDrillControls = options.EnableDrillControls;
@@ -393,9 +400,22 @@ public sealed class PitoRealmEngine : IDisposable
         }
         if (state.Focus is { } session)
         {
-            bool blocked = session.GuardEnabled && focusActivity?.Invoke() == true;
-            if (session.Breaks?.PauseStartedAt is null && session.ObserveGuard(blocked, awake))
-                changes.FocusDirty = true;
+            bool distracted = session.GuardEnabled && focusActivity?.Invoke() == true;
+            TimeSpan? away = session.PauseWhenAway && session.Breaks?.PauseStartedAt is null ? awayFor?.Invoke() : null;
+            bool blocked = distracted || away.HasValue;
+            if (session.Breaks?.PauseStartedAt is null && session.ObserveGuard(blocked, awake, distracted ? null : away))
+            {
+                // The compact checkpoint holds only the pause times. Away pauses also keep their cause and the
+                // last resume, so they save the whole state; they change rarely.
+                if (session.PauseWhenAway)
+                {
+                    // An away pause can take time back, so the saved progress must not keep it.
+                    session.ElapsedTicks = Math.Min(session.ElapsedTicks, session.ElapsedAt(awake));
+                    changes.Dirty = true;
+                }
+                else
+                    changes.FocusDirty = true;
+            }
             if (session.Breaks is { } breaks)
                 AdvanceBreaks(changes, session, breaks, now, awake, blocked, ref trackedDay);
             long elapsed = session.RawElapsedAt(awake);
@@ -452,7 +472,10 @@ public sealed class PitoRealmEngine : IDisposable
                 ObserveBoundary(end, elapsed, ref trackedDay);
                 breaks.End(changes, end, breaks.Settings.WaitForResume);
                 if (!breaks.Settings.WaitForResume)
+                {
+                    session.MarkActive(end);
                     session.ObserveGuard(blocked, end);
+                }
                 changes.Dirty = true;
                 continue;
             }
@@ -489,7 +512,8 @@ public sealed class PitoRealmEngine : IDisposable
         if (state.Study is null)
             return;
         trackedDay = FocusStudyDay.Observe(session, trackedDay, at, elapsed);
-        session.StudyDayTicks = elapsed - trackedDay.TicksBeforeDay;
+        // Time taken back from an away pause can reach before midnight.
+        session.StudyDayTicks = Math.Max(0, elapsed - trackedDay.TicksBeforeDay);
     }
 
     private static CitySnapshot Snapshot(GameState state, DateTimeOffset now, long awake, CitySnapshot? reusable)

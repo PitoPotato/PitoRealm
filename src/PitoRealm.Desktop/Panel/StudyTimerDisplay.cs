@@ -51,7 +51,7 @@ internal static class StudyTimerDisplay
             _ when snapshot.ActiveFocus is not null => "",
             _ when settings.Mode == StudyBreakMode.Fixed =>
                 $"Automatic breaks · {settings.StudyMinutes} min study / {settings.BreakMinutes} min rest",
-            _ => $"Saved break time {Text.Clock(bank)} · Earn {settings.BreakMinutes} min per {settings.StudyMinutes} min of study"
+            _ => $"Earn {settings.BreakMinutes} min of break per {settings.StudyMinutes} min of study · Unused break ends with the session"
         };
     }
 
@@ -63,7 +63,7 @@ internal static class StudyTimerDisplay
         : $"Studied {Text.Clock(elapsedMilliseconds)}";
 
     public static string SummaryDetails(StudySessionSummary summary) =>
-        $"Rest used {Text.Clock(summary.BreakMilliseconds)} · Break balance {Text.Clock(summary.BreakBalanceMilliseconds)}" +
+        $"Rest used {Text.Clock(summary.BreakMilliseconds)} · Unused break {Text.Clock(summary.BreakBalanceMilliseconds)}" +
         $" · Timer reward {RewardAmount(summary.RewardCoins)}";
 
     public static string RewardAmount(Coins reward) => reward == default ? "0 coins" : Text.Price(reward);

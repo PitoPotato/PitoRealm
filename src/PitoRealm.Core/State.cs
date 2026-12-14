@@ -128,6 +128,10 @@ internal sealed class FocusData
     public bool GuardEnabled { get; set; }
     public long? GuardPausedAt { get; set; }
     public long GuardPausedTicks { get; set; }
+    public bool PauseWhenAway { get; set; }
+    public bool PausedAway { get; set; }
+    /// <summary>When study last resumed. An away pause never reaches back before it.</summary>
+    public long ActiveSinceAwakeTicks { get; set; }
     public FocusBreakData? Breaks { get; set; }
     public StudySessionSummary? TimerSummary { get; set; }
 
@@ -147,19 +151,31 @@ internal sealed class FocusData
     public long ElapsedAt(long awakeTicks) => Status != FocusStatus.Running ? ElapsedTicks :
         IsStopwatch ? RawElapsedAt(awakeTicks) : Math.Min(RawElapsedAt(awakeTicks), TargetTicks);
 
-    public bool ObserveGuard(bool blocked, long awakeTicks)
+    /// <param name="away">
+    /// Set when the pause comes from being away: the pause then starts when the player left, so the idle
+    /// minutes never count as study.
+    /// </param>
+    public bool ObserveGuard(bool blocked, long awakeTicks, TimeSpan? away = null)
     {
         if (blocked == GuardPausedAt.HasValue)
             return false;
         if (blocked)
-            GuardPausedAt = awakeTicks;
+        {
+            long from = awakeTicks - (away?.Ticks ?? 0);
+            GuardPausedAt = Math.Clamp(from, Math.Min(awakeTicks, Math.Max(StartedAwakeTicks, ActiveSinceAwakeTicks)), awakeTicks);
+            PausedAway = away.HasValue;
+        }
         else
         {
             GuardPausedTicks += Math.Max(0, awakeTicks - GuardPausedAt!.Value);
             GuardPausedAt = null;
+            PausedAway = false;
+            ActiveSinceAwakeTicks = awakeTicks;
         }
         return true;
     }
+
+    public void MarkActive(long awakeTicks) => ActiveSinceAwakeTicks = Math.Max(ActiveSinceAwakeTicks, awakeTicks);
 
     public FocusView ToView(long awakeTicks)
     {
@@ -176,6 +192,8 @@ internal sealed class FocusData
             IsStopwatch = IsStopwatch,
             GuardEnabled = GuardEnabled,
             GuardPaused = Status == FocusStatus.Running && GuardPausedAt.HasValue,
+            PausesWhenAway = PauseWhenAway,
+            AwayPaused = Status == FocusStatus.Running && GuardPausedAt.HasValue && PausedAway,
             RewardCoins = reward,
             StudySubjectId = StudySubjectId,
             StudyTaskId = StudyTaskId,

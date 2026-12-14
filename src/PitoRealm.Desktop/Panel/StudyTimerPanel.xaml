@@ -154,6 +154,9 @@
                     </Grid>
                 </StackPanel>
                 <TextBlock x:Name="SessionReward" Style="{StaticResource Muted}" Margin="0,9,0,9" />
+                <CheckBox x:Name="PauseWhenAway" Content="Pause when I’m away for 5 minutes" Padding="1,4" />
+                <TextBlock Text="With no keyboard or mouse input, the timer pauses and those minutes don’t count. Turn this off to study from paper."
+                           Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,7" />
                 <Expander Header="Focus guard" Foreground="{StaticResource PanelText}">
                     <StackPanel Margin="0,8,0,0">
                         <CheckBox x:Name="GuardEnabled" Content="Pause while a selected app is active"

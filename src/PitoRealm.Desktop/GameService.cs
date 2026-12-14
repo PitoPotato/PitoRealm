@@ -31,7 +31,7 @@ internal sealed class GameService : IDisposable
         UsesUnified = options.Unified;
         HasTestControls = options.EnableDrillControls;
         focusGuard = new FocusGuard(options.DatabasePath);
-        engine = new PitoRealmEngine(options, clock, focusGuard.IsBlocked);
+        engine = new PitoRealmEngine(options, clock, focusGuard.IsBlocked, focusGuard.AwayFor);
     }
 
     public bool UsesUnified { get; }
@@ -62,16 +62,17 @@ internal sealed class GameService : IDisposable
                 {
                     if (stop.IsCancellationRequested)
                         break;
-                    bool guardChanged = latest?.ActiveFocus is { GuardEnabled: true } guarded &&
+                    bool guardChanged = latest?.ActiveFocus is { } guarded && Watched(guarded) &&
                         guarded.StudyBreak?.PausesStudy != true &&
-                        focusGuard.IsBlocked() != guarded.GuardPaused;
+                        (guarded.GuardEnabled && focusGuard.IsBlocked() ||
+                         guarded.PausesWhenAway && focusGuard.AwayFor() is not null) != guarded.GuardPaused;
                     if (Interlocked.Exchange(ref refreshRequested, 0) != 0 || latest is null || guardChanged || EngineDelay() == TimeSpan.Zero)
                         Refresh(interaction: false);
                     else if (!signaled && DisplayDelay(latest) is not null)
                         Publish(scheduled.Project(clock.UtcNow, clock.AwakeTime), ClockUpdated);
 
                     TimeSpan? engineDelay = EngineDelay();
-                    TimeSpan? displayDelay = latest!.ActiveFocus is { GuardEnabled: true } focus &&
+                    TimeSpan? displayDelay = latest!.ActiveFocus is { } focus && Watched(focus) &&
                         focus.StudyBreak?.PausesStudy != true
                         ? TimeSpan.FromSeconds(1) : DisplayDelay(latest!);
                     delay = engineDelay is null ? displayDelay :
@@ -91,6 +92,9 @@ internal sealed class GameService : IDisposable
             Failed?.Invoke(exception);
         }
     }
+
+    /// <summary>Sessions whose pause depends on the foreground app or on input, sampled every second.</summary>
+    private static bool Watched(FocusView focus) => focus.GuardEnabled || focus.PausesWhenAway;
 
     private TimeSpan? EngineDelay() => scheduled.WakeAfter is { } due
         ? SafeDelay(due - Stopwatch.GetElapsedTime(engineSample))
@@ -188,6 +192,7 @@ internal sealed class GameService : IDisposable
             focusGuard.Apply(settings);
             CommandResult result = engine.Execute(new StartStudySession(minutes, settings.Enabled)
             {
+                PauseWhenAway = settings.AwayMinutes > 0,
                 StudySubjectId = subjectId,
                 StudyTaskId = taskId,
                 Breaks = current.BreakSettings ?? StudyBreakSettings.Default

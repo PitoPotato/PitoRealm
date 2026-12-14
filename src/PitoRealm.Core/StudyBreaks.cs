@@ -113,9 +113,6 @@ internal sealed class FocusBreakData
         changes.Dirty = true;
     }
 
-    public StudyBreakProgress ProgressAt(long elapsed) =>
-        new(Settings.StudyMinutes, Math.Clamp(IntervalTicks - (NextStudyTicks - elapsed), 0, IntervalTicks - 1));
-
     public StudyBreakView View(FocusData session, long awake, long elapsed)
     {
         bool resting = StartedAtAwakeTicks.HasValue;

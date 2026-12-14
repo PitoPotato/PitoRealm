@@ -80,6 +80,9 @@ public static class Rules
     };
 
     public const int MinimumFocusMinutes = 1;
+
+    /// <summary>A session saved with less study than this is discarded instead of entering the history.</summary>
+    public const long MinimumSavedStudyTicks = TimeSpan.TicksPerMinute;
     public const int MaximumFocusMinutes = 12 * 60;
 
     public static Coins FocusEarnings(long minutes)
