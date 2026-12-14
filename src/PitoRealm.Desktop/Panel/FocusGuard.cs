@@ -4,8 +4,12 @@ using System.Text.Json;
 
 namespace PitoRealm.Desktop.Panel;
 
+/// <param name="AllowedTitles">
+/// Words that let a watched app keep counting while its window title contains one of them, such as a study site's
+/// name in a browser tab. Empty means every watched app pauses.
+/// </param>
 internal sealed record FocusGuardSettings(bool Enabled, bool IncludeBrowsers, string[] Apps,
-    int AwayMinutes = FocusGuardSettings.DefaultAwayMinutes)
+    int AwayMinutes = FocusGuardSettings.DefaultAwayMinutes, string[]? AllowedTitles = null)
 {
     /// <summary>Minutes without keyboard or mouse input before a session pauses. 0 turns it off.</summary>
     public const int DefaultAwayMinutes = 5;
@@ -17,6 +21,17 @@ internal sealed record FocusGuardSettings(bool Enabled, bool IncludeBrowsers, st
     public static string[] ParseApps(string text) => text.Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries)
         .Select(CleanName).Where(name => name.Length is > 0 and <= 128)
         .Distinct(StringComparer.OrdinalIgnoreCase).Take(64).ToArray();
+
+    public string[] Titles => AllowedTitles ?? [];
+
+    /// <summary>One allowed word or phrase per line or comma. Single letters would match almost any title.</summary>
+    public static string[] ParseTitles(string text) => text.Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries)
+        .Select(title => title.Trim()).Where(title => title.Length is >= 2 and <= 128)
+        .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToArray();
+
+    /// <summary>Whether a window with this title may stay in front without pausing the session.</summary>
+    public static bool Allows(string? windowTitle, IReadOnlyCollection<string> allowed) =>
+        windowTitle is { Length: > 0 } && allowed.Any(word => windowTitle.Contains(word, StringComparison.OrdinalIgnoreCase));
 
     private static string CleanName(string value)
     {
@@ -33,6 +48,7 @@ internal sealed class FocusGuard
 
     private readonly string settingsPath;
     private HashSet<string> blocked = new(StringComparer.OrdinalIgnoreCase);
+    private string[] allowedTitles = [];
     private int lastProcessId;
     private string? lastProcessName;
 
@@ -50,6 +66,7 @@ internal sealed class FocusGuard
         Settings = settings;
         IEnumerable<string> names = settings.IncludeBrowsers ? settings.Apps.Concat(Browsers) : settings.Apps;
         Volatile.Write(ref blocked, new HashSet<string>(names, StringComparer.OrdinalIgnoreCase));
+        Volatile.Write(ref allowedTitles, settings.Titles);
     }
 
     public void Save(FocusGuardSettings settings)
@@ -75,7 +92,11 @@ internal sealed class FocusGuard
         {
             if (File.Exists(settingsPath) && JsonSerializer.Deserialize<FocusGuardSettings>(File.ReadAllText(settingsPath)) is
                 { Apps: not null } settings)
-                return settings with { Apps = FocusGuardSettings.ParseApps(string.Join('\n', settings.Apps)) };
+                return settings with
+                {
+                    Apps = FocusGuardSettings.ParseApps(string.Join('\n', settings.Apps)),
+                    AllowedTitles = FocusGuardSettings.ParseTitles(string.Join('\n', settings.Titles))
+                };
         }
         catch (IOException)
         {
@@ -91,13 +112,18 @@ internal sealed class FocusGuard
 
     public bool IsBlocked()
     {
-        int processId = ForegroundProcessId();
+        IntPtr window = GetForegroundWindow();
+        int processId = ProcessOf(window);
         if (processId != lastProcessId)
         {
             lastProcessId = processId;
             lastProcessName = ReadProcessName(processId);
         }
-        return lastProcessName is not null && Volatile.Read(ref blocked).Contains(lastProcessName);
+        if (lastProcessName is null || !Volatile.Read(ref blocked).Contains(lastProcessName))
+            return false;
+        // The title changes with the browser tab, so it is read on every sample rather than cached per process.
+        string[] allowed = Volatile.Read(ref allowedTitles);
+        return allowed.Length == 0 || !FocusGuardSettings.Allows(ReadTitle(window), allowed);
     }
 
     /// <summary>How long there has been no keyboard or mouse input, once that reaches the away limit; otherwise null.</summary>
@@ -116,10 +142,18 @@ internal sealed class FocusGuard
 
     public static string? ReadForegroundApp() => ReadProcessName(ForegroundProcessId());
 
-    private static int ForegroundProcessId()
+    private static int ForegroundProcessId() => ProcessOf(GetForegroundWindow());
+
+    private static int ProcessOf(IntPtr window) =>
+        window != IntPtr.Zero && GetWindowThreadProcessId(window, out int processId) != 0 ? processId : 0;
+
+    private static string? ReadTitle(IntPtr window)
     {
-        IntPtr window = GetForegroundWindow();
-        return window != IntPtr.Zero && GetWindowThreadProcessId(window, out int processId) != 0 ? processId : 0;
+        if (window == IntPtr.Zero)
+            return null;
+        Span<char> buffer = stackalloc char[512];
+        int length = GetWindowText(window, ref MemoryMarshal.GetReference(buffer), buffer.Length);
+        return length > 0 ? new string(buffer[..length]) : null;
     }
 
     private static string? ReadProcessName(int processId)
@@ -158,6 +192,9 @@ internal sealed class FocusGuard
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, ref char text, int maxCount);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);

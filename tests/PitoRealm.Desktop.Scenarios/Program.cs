@@ -124,6 +124,7 @@ internal static class Program
                     throw new InvalidDataException("Preview city not ready to advance.");
             }
             Console.WriteLine("PASS rescue countdown, all seven garage models and 14 food buildings");
+            DailyChecks.Run(testRoot);
             PreviewBaseline.Check(updateBaselines, output);
         }
         finally

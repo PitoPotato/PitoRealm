@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Windows;
 using Microsoft.Win32;
 using PitoRealm.Core;
+using PitoRealm.Desktop.Daily;
 using PitoRealm.Desktop.Panel;
 using PitoRealm.Desktop.Scene;
 using PitoRealm.Desktop.Wallpaper;
@@ -25,6 +26,8 @@ public partial class App : Application
     private SceneWindow? scene;
     private DesktopSession? desktopSession;
     private TrayIcon? tray;
+    private Notifier? notifier;
+    private DailyTools? daily;
     private ControlPanel? panel;
     private WorkspaceWindow? workspace;
     private Func<WorkspaceWindow>? createWorkspace;
@@ -152,7 +155,7 @@ public partial class App : Application
             GameService cityGame = game;
             SceneWindow cityScene = scene;
             createWorkspace = () => new WorkspaceWindow(cityGame, appName, demoName is not null, cityScene.SetDockState,
-                UpdatePlacement, ShowMiniTimer, ShowStudySettings);
+                UpdatePlacement, ShowMiniTimer, ShowStudySettings, daily);
             scene.PlotSelected += plot => Dispatcher.BeginInvoke(() =>
             {
                 if (!stopped && !placement.Hidden)
@@ -189,6 +192,12 @@ public partial class App : Application
             launch.CanSwitchMode ? SwitchMode : null, game.UsesUnified ? ShowStudy : null,
             game.UsesUnified ? ShowMiniTimer : null,
             game.UsesUnified ? ShowSettings : null);
+        // An isolated home (automated tests) must not register anything for the current Windows user.
+        notifier = new Notifier(!EngineOptions.HasCustomHome, tray.Notify,
+            action => Dispatcher.BeginInvoke(() => OnNotificationAction(action)));
+        daily = new DailyTools(game, launch.Engine.DatabasePath,
+            launch.Profile == CityProfile.Live && launch.CanSwitchMode && !EngineOptions.HasCustomHome,
+            OnHotkey, message => Notify("PitoRealm", message, NotificationAction.OpenCity));
 
         void UpdatePlacement(StripPlacement next)
         {
@@ -202,7 +211,7 @@ public partial class App : Application
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                tray?.Notify("PitoRealm", $"Could not save the display settings: {exception.Message}");
+                Notify("PitoRealm", $"Could not save the display settings: {exception.Message}", NotificationAction.OpenCity);
             }
         }
 
@@ -291,9 +300,10 @@ public partial class App : Application
         if (stage == 0 && !loss) return;
         string title = loss ? "Residents lost to hunger" :
             food.Hungry && food.Population == 1 ? "Your last resident needs food" : "Food reserve";
-        tray?.Notify(title, food.Hungry
+        Notify(title, food.Hungry
             ? $"{Math.Ceiling(food.Remaining.TotalMinutes)} min to save {food.AtRisk} of {food.Population}. Buy food in City → Services."
-            : stage == 0 ? $"{food.Population} residents remain." : $"About {food.HoursLeft:0.#} hours of food left. Open City → Services.");
+            : stage == 0 ? $"{food.Population} residents remain." : $"About {food.HoursLeft:0.#} hours of food left. Open City → Services.",
+            NotificationAction.OpenCity, Notifier.Button("Open city", NotificationAction.OpenCity));
     }
 
     private void OnUpdated(CitySnapshot snapshot)
@@ -305,11 +315,13 @@ public partial class App : Application
                 return;
             AnnounceCompletion(snapshot);
             AnnounceFood(snapshot);
+            AnnounceBreakOver(snapshot);
             if (snapshot.World?.Event is { Stage: WorldEventStage.Warning, Drill: false } warning &&
                 lastWorldWarning != warning.WarnedAt)
             {
                 lastWorldWarning = warning.WarnedAt;
-                tray?.Notify(warning.Name, $"Expected at {Text.When(warning.StartsAt)}. Open Incidents to prepare.");
+                Notify(warning.Name, $"Expected at {Text.When(warning.StartsAt)}. Open Incidents to prepare.",
+                    NotificationAction.OpenCity, Notifier.Button("Open city", NotificationAction.OpenCity));
             }
         });
     }
@@ -355,12 +367,119 @@ public partial class App : Application
         if (last is { Status: FocusStatus.Completed } && last.Id != lastFocusId)
         {
             string earnings = last.RewardCoins == default ? "" : $" Earned {Text.Price(last.RewardCoins)}.";
-            tray?.Notify(last.SavedEarly ? "Study session saved early" : "Study session completed",
-                $"Studied for {Text.Duration(last.ElapsedMilliseconds)}.{earnings} {bonus}".TrimEnd());
+            Notify(last.SavedEarly ? "Study session saved early" : "Study session completed",
+                $"Studied for {Text.Duration(last.ElapsedMilliseconds)}.{earnings} {bonus}".TrimEnd(),
+                NotificationAction.OpenStudy, Notifier.Button("Open study", NotificationAction.OpenStudy));
         }
         else if (bonus.Length > 0)
-            tray?.Notify("Study streak milestone", bonus);
+            Notify("Study streak milestone", bonus, NotificationAction.OpenStudy);
         lastFocusId = last?.Id;
+    }
+
+    private (string Session, long Phase)? announcedBreakOver;
+
+    /// <summary>A break that waits for the player ends while they are away from the timer, so it gets a Resume button.</summary>
+    private void AnnounceBreakOver(CitySnapshot snapshot)
+    {
+        if (snapshot.ActiveFocus is not { StudyBreak: { AwaitingResume: true } rest } focus)
+            return;
+        if (announcedBreakOver == (focus.Id, rest.Phase))
+            return;
+        announcedBreakOver = (focus.Id, rest.Phase);
+        Notify("Break is over", "Study stays paused until you resume.", NotificationAction.OpenTimer,
+            Notifier.Button("Resume study", NotificationAction.ResumeStudy));
+    }
+
+    private void Notify(string title, string message, NotificationAction click,
+        params (string Label, NotificationAction Action)[] buttons)
+    {
+        if (notifier is not null)
+            notifier.Show(title, message, click, buttons);
+        else
+            tray?.Notify(title, message);
+    }
+
+    private void OnNotificationAction(NotificationAction action)
+    {
+        if (stopped)
+            return;
+        switch (action)
+        {
+            case NotificationAction.OpenCity:
+                ShowPanel();
+                break;
+            case NotificationAction.OpenStudy:
+                if (game?.UsesUnified == true) ShowStudy(); else ShowPanel();
+                break;
+            case NotificationAction.OpenTimer:
+                if (game?.UsesUnified == true) ShowStudyTimer(); else ShowPanel();
+                break;
+            case NotificationAction.ResumeStudy:
+                if (game?.Latest?.ActiveFocus is { StudyBreak.PausesStudy: true } resting)
+                    _ = RunStudyCommand(new EndStudyBreak(resting.Id), "Study resumed.");
+                break;
+            case NotificationAction.SaveAndEnd:
+                if (game?.Latest?.ActiveFocus is { } running)
+                    _ = RunStudyCommand(new SaveFocus(running.Id), null);
+                break;
+        }
+    }
+
+    private async void OnHotkey(StudyHotkey key)
+    {
+        if (stopped || game is not { } service)
+            return;
+        try
+        {
+            CitySnapshot city = await service.RefreshAsync(interaction: false);
+            FocusView? focus = city.ActiveFocus;
+            switch (key)
+            {
+                case StudyHotkey.Start when focus is null:
+                    CommandResult started = await service.StartStudyAsync(null, service.FocusSettings, null, null);
+                    if (started.Success)
+                        Notify("Stopwatch started", $"{StudyHotkeys.Label('E')} saves the session. {StudyHotkeys.Label('B')} takes a break.",
+                            NotificationAction.OpenTimer, Notifier.Button("Open timer", NotificationAction.OpenTimer));
+                    else
+                        Notify("Could not start a session", Text.Error(started.Code), NotificationAction.OpenTimer);
+                    break;
+                case StudyHotkey.Start:
+                    Notify("A session is already running", $"{StudyHotkeys.Label('E')} saves it.", NotificationAction.OpenTimer,
+                        Notifier.Button("Open timer", NotificationAction.OpenTimer));
+                    break;
+                case StudyHotkey.Break when StudyTimerDisplay.BreakCommand(focus, city) is { } command:
+                    await RunStudyCommand(command, command is BeginStudyBreak ? "Break started." : "Study resumed.");
+                    break;
+                case StudyHotkey.Break:
+                    Notify("No break available", focus is null ? "No study session is running."
+                        : "Breaks come automatically in this mode, or you have no saved break time yet.", NotificationAction.OpenTimer);
+                    break;
+                case StudyHotkey.SaveAndEnd when focus is not null:
+                    await RunStudyCommand(new SaveFocus(focus.Id), null);
+                    break;
+                case StudyHotkey.SaveAndEnd:
+                    Notify("No study session is running", $"{StudyHotkeys.Label('S')} starts a stopwatch.", NotificationAction.OpenTimer);
+                    break;
+            }
+        }
+        catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException)
+        {
+            // The app is closing.
+        }
+    }
+
+    /// <param name="done">Confirmation to show, or null when the result already announces itself (a saved session).</param>
+    private async Task RunStudyCommand(GameCommand command, string? done)
+    {
+        if (game is not { } service)
+            return;
+        CommandResult result = await service.ExecuteAsync(command);
+        if (stopped)
+            return;
+        if (!result.Success)
+            Notify("PitoRealm", Text.Error(result.Code), NotificationAction.OpenTimer);
+        else if (done is not null)
+            Notify("Study timer", done, NotificationAction.OpenTimer, Notifier.Button("Open timer", NotificationAction.OpenTimer));
     }
 
     private void ShowPanel()
@@ -489,7 +608,7 @@ public partial class App : Application
         {
             if ((await current.RefreshAsync(interaction: false)).ActiveFocus is not null)
             {
-                tray?.Notify("PitoRealm", "Finish or cancel the study session before switching cities.");
+                Notify("PitoRealm", "Finish or cancel the study session before switching cities.", NotificationAction.OpenTimer);
                 return;
             }
             if (stopped)
@@ -558,6 +677,8 @@ public partial class App : Application
             game.ClockUpdated -= QueuePresentation;
         }
         desktopSession?.Dispose();
+        daily?.Dispose();
+        notifier?.Dispose();
         tray?.Dispose();
         workspace?.CloseWorkspace();
         scene?.Dispose();
@@ -627,6 +748,10 @@ internal sealed record LaunchOptions(EngineOptions Engine, bool Background, stri
                     break;
                 case "--preview":
                     preview = Value();
+                    break;
+                case Notifier.ActivationArgument:
+                    // Windows relaunches a closed app this way when one of its notifications is clicked.
+                    background = true;
                     break;
                 default:
                     throw new ArgumentException($"Unknown argument {args[index]}.");
