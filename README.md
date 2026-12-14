@@ -40,9 +40,18 @@ Yêu cầu .NET 10 SDK. Với SDK trên PATH, chạy các lệnh sau từ thư m
 dotnet build PitoRealm.slnx
 dotnet run --project tests/PitoRealm.Scenarios
 dotnet run --project tests/PitoRealm.Desktop.Scenarios
+dotnet run --project tests/PitoRealm.E2E
 dotnet run --project src/PitoRealm.Host -- catalog
 dotnet run --project src/PitoRealm.Host -- snapshot
 ```
+
+### Kiểm thử
+
+- `tests/PitoRealm.Scenarios` kiểm tra lõi mô phỏng, tiền tệ, học tập và biến cố.
+- `tests/PitoRealm.Desktop.Scenarios` dựng các bảng WPF và dải phố trong bộ nhớ, rồi so ảnh `--preview` với `tests/PitoRealm.Desktop.Scenarios/Baselines/preview-sheet.png` từng điểm ảnh. Khi đổi hình vẽ có chủ ý, chạy lại với `-- --update-baselines` và commit ảnh mới. Nếu ảnh lệch, test ghi `preview-actual.png` và `preview-diff.png` vào thư mục được truyền làm tham số đầu tiên. Điểm ảnh khác nhau tô màu hồng.
+- `tests/PitoRealm.E2E` mở `PitoRealm.Desktop.exe --test` thật và bấm qua UI Automation (FlaUI): mở bảng từ lần mở thứ hai, chạy rồi kết thúc một diễn tập, bắt đầu rồi Save & end một phiên học, sau đó kiểm tra phiên đã nằm trong tệp lưu. Test dùng một `PITOREALM_HOME` tạm nên không chạm thành phố đang chơi và chạy được song song với nó. Khi lỗi, ảnh chụp cửa sổ được ghi vào thư mục truyền làm tham số.
+- Biến môi trường `PITOREALM_HOME` chuyển toàn bộ tệp lưu mặc định, kể cả các bản demo, sang thư mục khác.
+- GitHub Actions (`.github/workflows/ci.yml`) chạy build và cả ba bộ trên `windows-latest` cho mọi pull request và mọi lần đẩy lên `main`. Khi lỗi, ảnh chụp và ảnh lệch được tải lên thành artifact.
 
 Trên máy đã cài SDK cục bộ để phát triển PitoRealm, có thể thay `dotnet` bằng `& (Join-Path $env:LOCALAPPDATA 'PitoRealm/dotnet/dotnet.exe')`. `--db <đường-dẫn>` chọn tệp lưu riêng. Mặc định là `%LOCALAPPDATA%\PitoRealm\city.db`. `--seed pito-demo` đặt seed khi tạo thành phố mới. Mỗi tệp lưu có một tiến trình sở hữu tại một thời điểm. Đóng tiến trình cũ trước khi mở cùng tệp từ công cụ khác.
 

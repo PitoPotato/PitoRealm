@@ -83,7 +83,11 @@ public partial class App : Application
         }
         // Different saves share the same wallpaper strip and launcher. Switch modes in the tray
         // so only one city owns that space at a time.
-        desktopInstance = new Mutex(true, @"LocalPitoRealm.Desktop.Surface", out bool desktopOwner);
+        // An isolated home (automated tests) gets its own surface so it can run beside the player's city.
+        string surface = @"LocalPitoRealm.Desktop.Surface" + (EngineOptions.HasCustomHome
+            ? "." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(EngineOptions.HomeDirectory.ToUpperInvariant())), 0, 8)
+            : "");
+        desktopInstance = new Mutex(true, surface, out bool desktopOwner);
         if (!desktopOwner)
         {
             desktopInstance.Dispose();

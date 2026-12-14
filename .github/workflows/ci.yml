@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build PitoRealm.slnx -c Release
+
+      - name: Core scenarios
+        run: dotnet run --no-build -c Release --project tests/PitoRealm.Scenarios
+
+      - name: Desktop scenarios and preview baseline
+        run: dotnet run --no-build -c Release --project tests/PitoRealm.Desktop.Scenarios -- artifacts/desktop
+
+      - name: End-to-end UI
+        run: dotnet run --no-build -c Release --project tests/PitoRealm.E2E -- artifacts/e2e
+
+      - name: Upload screenshots and preview diffs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-artifacts
+          path: artifacts/
+          if-no-files-found: ignore
