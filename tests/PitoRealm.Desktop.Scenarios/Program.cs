@@ -127,6 +127,17 @@ internal static class Program
             Console.WriteLine("PASS rescue countdown, all seven garage models and 14 food buildings");
             CheckOcclusion();
             DailyChecks.Run(testRoot);
+            var now = DateTimeOffset.UtcNow;
+            FocusView Ended(TimeSpan ago) => new("f", 30, FocusStatus.Completed, now - ago - TimeSpan.FromMinutes(30),
+                now - ago, 0, 0, Currency.Copper);
+            if (!StudyTimerPanel.IsFreshResult(Ended(TimeSpan.FromHours(2)), now - TimeSpan.FromHours(3), now) ||
+                StudyTimerPanel.IsFreshResult(Ended(TimeSpan.FromHours(2)), now - TimeSpan.FromMinutes(1), now) ||
+                !StudyTimerPanel.IsFreshResult(Ended(TimeSpan.FromMinutes(5)), now - TimeSpan.FromMinutes(1), now) ||
+                StudyTimerPanel.IsFreshResult(null, now, now))
+                throw new InvalidDataException("The Timer tab shows an old session's result as new.");
+            if (Text.Duration(20_000) != "under 1 min" || Text.Duration(0) != "0 min")
+                throw new InvalidDataException("A session under a minute reads as 0 min.");
+            Console.WriteLine("PASS the Timer tab hides results of old sessions");
             PreviewBaseline.Check(updateBaselines, output);
         }
         finally

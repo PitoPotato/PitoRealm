@@ -86,7 +86,7 @@ internal static class Text
             return $"{(int)time.TotalDays} d {time.Hours} h";
         if (time.TotalHours >= 1)
             return $"{(int)time.TotalHours} h {time.Minutes} min";
-        return $"{time.Minutes} min";
+        return time.Minutes == 0 && time.Ticks > 0 ? "under 1 min" : $"{time.Minutes} min";
     }
 
     public static string When(DateTimeOffset time) =>

@@ -138,6 +138,14 @@ void RunsDrill(Window window)
     WaitFor(() => drill.IsEnabled ? drill : null, "an enabled Minor attack drill");
     drill.Invoke();
 
+    // Skipping to the outcome ends the attack, but the drill still runs until End drill, so its banner stays.
+    Button outcome = WaitFor(() => Find(window, "FinishTestButton") is { IsOffscreen: false, IsEnabled: true } button
+        ? button.AsButton() : null, "the Skip to outcome button");
+    outcome.Invoke();
+    WaitFor(() => outcome.IsEnabled ? null : outcome, "the drill to reach its outcome");
+    WaitFor(() => Find(window, "AlertCard") is { IsOffscreen: false } banner ? banner : null,
+        "the Drill in progress banner during the outcome");
+
     Button end = WaitFor(() => Find(window, "EndDrillButton") is { IsOffscreen: false, IsEnabled: true } button
         ? button.AsButton() : null, "the End drill button");
     end.Invoke();

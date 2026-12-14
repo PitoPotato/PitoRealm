@@ -320,7 +320,10 @@ internal sealed partial class WorldPanel : UserControl
     {
         WorldEventView? incident = world.Event;
         WorldEventView? last = world.LastEvent;
-        AlertCard.Visibility = incident is null ? Visibility.Collapsed : Visibility.Visible;
+        // A drill keeps its banner through the outcome phase, until the player ends it.
+        AlertCard.Visibility = incident is null && !IsDrill ? Visibility.Collapsed : Visibility.Visible;
+        if (incident is null && IsDrill)
+            AlertText.Text = "Drill in progress";
         if (incident is not null)
         {
             string state = incident.Stage == WorldEventStage.Warning

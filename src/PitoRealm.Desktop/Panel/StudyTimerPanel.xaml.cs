@@ -18,6 +18,9 @@ internal sealed partial class StudyTimerPanel : UserControl
     private StudyCategories? categoryCatalog;
     private StudyTask? presetTask;
     private string? resultId;
+    // Results of sessions that ended before this panel existed, or long ago, are history, not news.
+    private static readonly TimeSpan FreshResult = TimeSpan.FromMinutes(15);
+    private readonly DateTimeOffset createdAt = DateTimeOffset.UtcNow;
     private bool built;
     private bool busy;
     private bool confirmCancel;
@@ -117,7 +120,7 @@ internal sealed partial class StudyTimerPanel : UserControl
         Setup.Visibility = session is null ? Visibility.Visible : Visibility.Collapsed;
         Running.Visibility = session is null ? Visibility.Collapsed : Visibility.Visible;
         TimeProgress.Visibility = session is { IsStopwatch: false } ? Visibility.Visible : Visibility.Collapsed;
-        ShowSessionSummary(session is null ? snapshot.LastFocus : null);
+        ShowSessionSummary(session is null && IsFresh(snapshot.LastFocus) ? snapshot.LastFocus : null);
         if (session is { } active)
         {
             bool resting = active.StudyBreak?.IsResting == true;
@@ -143,6 +146,8 @@ internal sealed partial class StudyTimerPanel : UserControl
         if (snapshot.LastFocus is not { } last || last.Id == resultId)
             return;
         resultId = last.Id;
+        if (!IsFresh(last))
+            return;
         SetStatus(last.Status switch
         {
             FocusStatus.Completed when last.TimerSummary is not null => "",
@@ -156,6 +161,11 @@ internal sealed partial class StudyTimerPanel : UserControl
             _ => ""
         });
     }
+
+    private bool IsFresh(FocusView? last) => IsFreshResult(last, createdAt, DateTimeOffset.UtcNow);
+
+    internal static bool IsFreshResult(FocusView? last, DateTimeOffset panelCreated, DateTimeOffset now) =>
+        last?.EndedAt is { } ended && (ended >= panelCreated || now - ended < FreshResult);
 
     private void ShowSessionSummary(FocusView? last)
     {
