@@ -17,7 +17,8 @@ internal sealed class SceneWindow : IDisposable
 {
     private const string ClassName = "PitoRealm.Scene";
     private const uint FrameMessage = Native.WM_APP + 1;
-    private const uint IdleFrameInterval = 40;
+    // Street motion is drawn at 10 fps and walkers move under 25 logical px/s, so 20 fps loses no visible step.
+    private const uint IdleFrameInterval = 50;
     private const uint CombatFrameInterval = 16;
     private const uint TransparentKey = 0x00FF00FF;
     private const uint RedirectedBackdrop = 0xFF1E2C38;
