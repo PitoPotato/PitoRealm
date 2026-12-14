@@ -128,9 +128,10 @@ internal sealed partial class StudyBoard : UserControl
         TodayWeekTime.Text = $"{data.WeekMinutes:N0} / {data.WeeklyTargetMinutes:N0} min";
         TodayWeekBar.Value = Math.Min(1, (double)data.WeekMinutes / data.WeeklyTargetMinutes);
         TodayStreak.Text = $"{data.Streak.Current} {Plural(data.Streak.Current, "day")}";
-        TodayStreakTime.Text = data.Streak.QualifiedToday
+        TodayStreakTime.Text = (data.Streak.QualifiedToday
             ? "Daily streak reached"
-            : $"{data.Streak.TodayMinutes} / {StudyRules.DailyStreakMinutes} min for today";
+            : $"{data.Streak.TodayMinutes} / {StudyRules.DailyStreakMinutes} min for today") +
+            $" · {data.Streak.FreezeCards}/{StudyRules.MaximumFreezeCards} freezes";
 
         RenderPlan(data);
         RenderProgress(data);
@@ -209,10 +210,20 @@ internal sealed partial class StudyBoard : UserControl
         RenderPeriod(data);
         RenderStudyCalendar(data.YearDays);
 
-        StudyMilestone? next = StudyRules.Milestones.FirstOrDefault(item => !data.Streak.UnlockedDays.Contains(item.Days));
+        StudyStreak streak = data.Streak;
+        StudyMilestone? next = StudyRules.Milestones.FirstOrDefault(item => !streak.UnlockedDays.Contains(item.Days));
         string nextText = next is null ? "All milestones earned." : $"Next reward at {next.Days} {Plural(next.Days, "day")}.";
-        StreakSummary.Text = $"Best streak {data.Streak.Best} {Plural(data.Streak.Best, "day")} · " +
-            $"{StudyRules.DailyStreakMinutes} min per day · {nextText}";
+        string frozen = streak.FrozenDays > 0
+            ? $" {streak.FrozenDays} missed {Plural(streak.FrozenDays, "day")} covered by a freeze." : "";
+        string freeze = streak.FreezeEarnedThisWeek
+            ? "This week’s freeze is earned."
+            : $"{streak.WeekTimerMinutes:N0} / {data.WeeklyTargetMinutes:N0} timer min this week earns a freeze.";
+        StreakSummary.Text = $"Best streak {streak.Best} {Plural(streak.Best, "day")} · " +
+            $"{StudyRules.DailyStreakMinutes} min per day · {nextText}{frozen}\n" +
+            $"Freezes {streak.FreezeCards}/{StudyRules.MaximumFreezeCards}: each covers one missed day after it was earned. {freeze}\n" +
+            $"After {StudyRules.LastMilestoneDays} days: 1 silver every {StudyRules.BonusSilverDays} days and 1 gold every " +
+            $"{StudyRules.BonusGoldDays} days. A rebuilt streak pays {StudyRules.RebuildPercent}% of a milestone again, " +
+            $"once per milestone every {StudyRules.RebuildCooldownDays} days.";
         Milestones.Children.Clear();
         foreach (StudyMilestone milestone in StudyRules.Milestones)
         {
@@ -225,7 +236,9 @@ internal sealed partial class StudyBoard : UserControl
             tile.Children.Add(title);
             string extra = milestone.Days == StudyRules.MiniFrameMilestone ? " + thicker MINI frame" : "";
             tile.Children.Add(Muted($"{Text.Price(milestone.Reward)}{extra}"));
-            tile.Children.Add(Muted(earned ? "Earned" : milestone == next ? "Next milestone" : "Locked"));
+            tile.Children.Add(Muted(earned
+                ? $"Earned · rebuild pays {Text.Price(StudyRules.RebuildReward(milestone.Reward))}"
+                : milestone == next ? "Next milestone" : "Locked"));
             Border card = Card(tile);
             card.Width = 255;
             card.Margin = new Thickness(0, 0, 8, 8);

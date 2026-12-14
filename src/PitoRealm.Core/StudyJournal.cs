@@ -201,6 +201,17 @@ internal static class StudyJournal
         return totals;
     }
 
+    /// <summary>Timer study, the time that counts toward streaks, from <paramref name="start"/> to <paramref name="end"/>.</summary>
+    public static long StreakMilliseconds(ChangeSet changes, DateOnly start, DateOnly end)
+    {
+        using SqliteCommand command = changes.Command("""
+            SELECT COALESCE(SUM(streak_ms), 0) FROM study_day_totals WHERE day >= $start AND day <= $end;
+            """);
+        command.Parameters.AddWithValue("$start", StoreDay(start));
+        command.Parameters.AddWithValue("$end", StoreDay(end));
+        return (long)command.ExecuteScalar()!;
+    }
+
     public static (long Today, List<int> QualifiedDays) StreakDays(ChangeSet changes, DateOnly today)
     {
         using SqliteCommand command = changes.Command("""
