@@ -7,6 +7,7 @@ using PitoRealm.Core;
 using PitoRealm.Desktop;
 using PitoRealm.Desktop.Panel;
 using PitoRealm.Desktop.Scene;
+using PitoRealm.Desktop.Wallpaper;
 
 internal static class Program
 {
@@ -124,6 +125,7 @@ internal static class Program
                     throw new InvalidDataException("Preview city not ready to advance.");
             }
             Console.WriteLine("PASS rescue countdown, all seven garage models and 14 food buildings");
+            CheckOcclusion();
             PreviewBaseline.Check(updateBaselines, output);
         }
         finally
@@ -132,6 +134,50 @@ internal static class Program
             app.Shutdown();
         }
     }
+    private static void CheckOcclusion()
+    {
+        static Native.RECT Box(int left, int top, int right, int bottom) =>
+            new() { Left = left, Top = top, Right = right, Bottom = bottom };
+        var strip = Box(0, 952, 1920, 1032);
+        void Expect(bool actual, bool expected, string scene)
+        {
+            if (actual != expected)
+                throw new InvalidDataException($"Strip occlusion: {scene} should {(expected ? "" : "not ")}hide the strip.");
+        }
+
+        Expect(StripOcclusion.Hides(strip, [Box(0, 0, 1920, 1032)]), true, "a maximized window");
+        Expect(StripOcclusion.Hides(strip, [Box(0, 0, 960, 1032), Box(960, 0, 1920, 1032)]), true, "two snapped halves");
+        Expect(StripOcclusion.Hides(strip, [Box(0, 0, 640, 1032), Box(640, 516, 1920, 1032), Box(1280, 0, 1920, 516)]), true,
+            "a three-window layout");
+        Expect(StripOcclusion.Hides(strip, [Box(0, 0, 959, 1032), Box(961, 0, 1920, 1032)]), true, "halves with a hairline seam");
+        Expect(StripOcclusion.Hides(strip, [Box(0, 0, 960, 1032)]), false, "one half");
+        Expect(StripOcclusion.Hides(strip, [Box(0, 0, 1920, 1000)]), false, "a window above the strip's lower rows");
+        Expect(StripOcclusion.Hides(strip, [Box(0, 0, 900, 1032), Box(1000, 0, 1920, 1032)]), false,
+            "two windows with a 100 px gap");
+        Expect(StripOcclusion.Hides(strip, []), false, "an empty desktop");
+        // The first cover removes columns 100-200 entirely; the second adds columns 200-300 down to y 1000.
+        long visible = StripOcclusion.VisibleArea(strip, [Box(100, 900, 200, 2000), Box(150, 0, 300, 1000)]);
+        if (visible != 1920L * 80 - 100 * 80 - 100 * 48)
+            throw new InvalidDataException($"Strip occlusion: overlapping covers left {visible} px visible.");
+
+        const int framed = 0x00C00000 | 0x00040000, popup = unchecked((int)0x80000000);
+        const int layered = 0x00080000, clickThrough = 0x00000020, composition = 0x00200000;
+        void Opaque(bool expected, string kind, int style, int extended, (byte, uint)? attributes = null)
+        {
+            if (StripOcclusion.LooksOpaque(style, extended, attributes) != expected)
+                throw new InvalidDataException($"Strip occlusion: a {kind} should {(expected ? "" : "not ")}count as opaque.");
+        }
+        Opaque(true, "classic window", framed, 0);
+        Opaque(true, "Chromium browser window", framed, composition);
+        Opaque(true, "Electron window with full layered alpha", framed, layered | composition, (255, 2));
+        Opaque(false, "frameless composition overlay", popup, composition);
+        Opaque(false, "click-through overlay", popup, layered | clickThrough, (0, 2));
+        Opaque(false, "half-transparent window", framed, layered, (128, 2));
+        Opaque(false, "color-keyed window", framed, layered, (255, 3));
+        Opaque(false, "per-pixel-alpha window", framed, layered);
+        Console.WriteLine("PASS strip occlusion: snapped and stacked windows hide the strip, overlays do not");
+    }
+
     private static void Save(BitmapSource frame, string path)
     {
         using var file=File.Create(path);

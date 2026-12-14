@@ -35,7 +35,7 @@ internal sealed class SceneWindow : IDisposable
     private readonly CityPainter painter = new();
     private readonly ScenePlotPicker picker;
     private readonly SceneLauncher launcher;
-    private ForegroundOcclusion? occlusion;
+    private StripOcclusion? occlusion;
     private readonly string appName;
     private readonly Stopwatch animationClock = Stopwatch.StartNew();
     private (CitySnapshot City, DemoRaidCue? Raid)? pending;
@@ -179,8 +179,8 @@ internal sealed class SceneWindow : IDisposable
         // A thread gets a message queue on its first message call; posts made before that are lost.
         Native.PeekMessage(out _, IntPtr.Zero, 0, 0, Native.PM_NOREMOVE);
         started.Set();
-        using var foreground = new ForegroundOcclusion(Post);
-        occlusion = foreground;
+        using var coverage = new StripOcclusion(Post);
+        occlusion = coverage;
         try
         {
             while (Native.GetMessage(out Native.MSG message, IntPtr.Zero, 0, 0) > 0)
@@ -342,15 +342,32 @@ internal sealed class SceneWindow : IDisposable
             return;
         }
 
-        var size = new Native.SIZE { Width = bitmapWidth, Height = bitmapHeight };
-        var source = new Native.POINT();
-        var blend = new Native.BLENDFUNCTION { SourceConstantAlpha = 255, AlphaFormat = Native.AC_SRC_ALPHA };
-        if (!Native.UpdateLayeredWindow(window, IntPtr.Zero, IntPtr.Zero, size, memoryDc, source, 0, blend, Native.ULW_ALPHA))
+        if (!PresentLayered())
         {
             var error = new System.ComponentModel.Win32Exception();
             throw new InvalidOperationException($"Windows could not present the translucent strip (error {error.NativeErrorCode}).", error);
         }
         dirty = default;
+    }
+
+    private unsafe bool PresentLayered()
+    {
+        var size = new Native.SIZE { Width = bitmapWidth, Height = bitmapHeight };
+        var source = new Native.POINT();
+        var blend = new Native.BLENDFUNCTION { SourceConstantAlpha = 255, AlphaFormat = Native.AC_SRC_ALPHA };
+        Native.RECT changed = dirty;
+        // Only the changed rectangle goes to the compositor; a whole-strip update would copy every row each frame.
+        var info = new Native.UPDATELAYEREDWINDOWINFO
+        {
+            Size = (uint)sizeof(Native.UPDATELAYEREDWINDOWINFO),
+            WindowSize = &size,
+            SourceDc = memoryDc,
+            Source = &source,
+            Blend = &blend,
+            Flags = Native.ULW_ALPHA,
+            Dirty = &changed
+        };
+        return Native.UpdateLayeredWindowIndirect(window, in info);
     }
 
     private void SetMaintenance(bool enabled)
