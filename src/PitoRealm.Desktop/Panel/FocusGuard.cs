@@ -4,8 +4,12 @@ using System.Text.Json;
 
 namespace PitoRealm.Desktop.Panel;
 
-internal sealed record FocusGuardSettings(bool Enabled, bool IncludeBrowsers, string[] Apps)
+internal sealed record FocusGuardSettings(bool Enabled, bool IncludeBrowsers, string[] Apps,
+    int AwayMinutes = FocusGuardSettings.DefaultAwayMinutes)
 {
+    /// <summary>Minutes without keyboard or mouse input before a session pauses. 0 turns it off.</summary>
+    public const int DefaultAwayMinutes = 5;
+
     public static FocusGuardSettings Default { get; } = new(false, false,
     ["cs2", "dota2", "FortniteClient-Win64-Shipping", "League of Legends", "Minecraft.Windows", "RobloxPlayerBeta",
         "VALORANT-Win64-Shipping"]);
@@ -96,6 +100,20 @@ internal sealed class FocusGuard
         return lastProcessName is not null && Volatile.Read(ref blocked).Contains(lastProcessName);
     }
 
+    /// <summary>How long there has been no keyboard or mouse input, once that reaches the away limit; otherwise null.</summary>
+    public TimeSpan? AwayFor()
+    {
+        int minutes = Settings.AwayMinutes;
+        if (minutes <= 0)
+            return null;
+        var input = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref input))
+            return null;
+        // Both counters wrap every 49.7 days; unsigned subtraction keeps the difference right.
+        TimeSpan idle = TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - input.Time));
+        return idle >= TimeSpan.FromMinutes(minutes) ? idle : null;
+    }
+
     public static string? ReadForegroundApp() => ReadProcessName(ForegroundProcessId());
 
     private static int ForegroundProcessId()
@@ -126,6 +144,17 @@ internal sealed class FocusGuard
             return null;
         }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        public uint Size;
+        public uint Time;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();

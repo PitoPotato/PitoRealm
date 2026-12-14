@@ -47,7 +47,7 @@ internal sealed class SqliteStore : IDisposable
             command.Transaction = transaction;
             command.CommandText = "PRAGMA user_version;";
             long version = (long)command.ExecuteScalar()!;
-            if (version is < 0 or > 5)
+            if (version is < 0 or > 6)
                 throw new InvalidDataException($"Unsupported PitoRealm database schema version {version}.");
 
             if (version == 0)
@@ -161,6 +161,19 @@ internal sealed class SqliteStore : IDisposable
                         ON CONFLICT(task_id, day) DO UPDATE SET elapsed_ms = elapsed_ms + excluded.elapsed_ms;
                     END;
                     PRAGMA user_version = 5;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            if (version < 6)
+            {
+                // Manual logs only track progress: they never count toward the streak or its rewards.
+                // Coins already paid stay paid.
+                command.CommandText = """
+                    UPDATE study_session SET streak_eligible = 0 WHERE source = 1 AND streak_eligible = 1;
+                    UPDATE study_day_totals SET streak_ms = COALESCE((
+                        SELECT SUM(elapsed_ms) FROM study_session
+                        WHERE study_session.day = study_day_totals.day AND streak_eligible = 1), 0);
+                    PRAGMA user_version = 6;
                     """;
                 command.ExecuteNonQuery();
             }

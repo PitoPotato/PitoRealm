@@ -25,7 +25,7 @@ var scenarios = new (string Name, Action<Window> Run)[]
 {
     ("the panel opens from a second launch and shows the city", ShowsCity),
     ("a drill starts from Incidents and ends back on the saved city", RunsDrill),
-    ("a study session starts from Study and Save & end records it", RunsStudySession)
+    ("a study session under one minute ends with Save & end and says it was not saved", RunsStudySession)
 };
 
 int failures = 0;
@@ -92,13 +92,13 @@ try
     else if (failures <= scenarios.Length)
     {
         failures++;
-        Console.Error.WriteLine("SKIP the study session reached the save: an earlier check failed");
+        Console.Error.WriteLine("SKIP the short session stayed out of the save: an earlier check failed");
     }
 }
 catch (Exception exception)
 {
     failures++;
-    Console.Error.WriteLine($"FAIL the study session reached the save{Environment.NewLine}{exception}");
+    Console.Error.WriteLine($"FAIL the short session stayed out of the save{Environment.NewLine}{exception}");
 }
 finally
 {
@@ -157,6 +157,8 @@ void RunsStudySession(Window window)
     end.Invoke();
     WaitFor(() => Find(window, "StartButton") is { IsOffscreen: false } button ? button : null,
         "the timer to return to Start");
+    WaitFor(() => Find(window, "StatusNote").Name.Contains("not saved", StringComparison.Ordinal) ? window : null,
+        "the note that a session under one minute is not saved");
 }
 
 void CheckSavedSession()
@@ -168,11 +170,12 @@ void CheckSavedSession()
     }.ToString());
     connection.Open();
     using SqliteCommand command = connection.CreateCommand();
-    command.CommandText = "SELECT COUNT(*) FROM study_session WHERE source = 0 -- StudySource.Timer";
+    // StudySource.Timer is 0. Sessions under one minute must never reach the history.
+    command.CommandText = "SELECT COUNT(*) FROM study_session WHERE source = 0 AND elapsed_ms < 60000";
     long sessions = Convert.ToInt64(command.ExecuteScalar());
-    if (sessions < 1)
-        throw new InvalidDataException("Save & end did not store a timer session in the test save.");
-    Console.WriteLine("PASS the study session reached the save");
+    if (sessions != 0)
+        throw new InvalidDataException($"{sessions} timer sessions under one minute reached the test save.");
+    Console.WriteLine("PASS the short session stayed out of the save");
 }
 
 static AutomationElement Find(AutomationElement root, string automationId) =>

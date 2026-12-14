@@ -54,19 +54,19 @@ internal static class CityCommands
             return CommandResult.Error("study_subject_unavailable");
 
         return CreateFocus(changes, command.TargetMinutes.GetValueOrDefault(), at, awakeTicks,
-            command.GuardEnabled ? focusActivity : null, subjectId, command.StudyTaskId, breaks);
+            command.GuardEnabled ? focusActivity : null, subjectId, command.StudyTaskId, breaks, command.PauseWhenAway);
     }
 
     private static CommandResult CreateFocus(ChangeSet changes, int minutes, DateTimeOffset at, long awakeTicks,
         Func<bool>? focusActivity = null, string? studySubjectId = null, string? studyTaskId = null,
-        StudyBreakSettings? breaks = null)
+        StudyBreakSettings? breaks = null, bool pauseWhenAway = false)
     {
         if (changes.State.Focus is not null)
             return CommandResult.Error("focus_already_running");
 
-        long carriedStudy = breaks is { Mode: StudyBreakMode.Accumulate } &&
-            changes.State.StudyBreakProgress is { } progress && progress.IntervalMinutes == breaks.StudyMinutes
-            ? progress.Ticks : 0;
+        // Break time belongs to one session: each session starts with an empty bank and a fresh interval.
+        changes.State.StudyBreakBankTicks = 0;
+        changes.State.StudyBreakProgress = null;
         var session = new FocusData
         {
             Id = Guid.NewGuid().ToString("N"),
@@ -77,11 +77,13 @@ internal static class CityCommands
             StartedAt = at,
             StartedAwakeTicks = awakeTicks,
             GuardEnabled = focusActivity is not null,
+            PauseWhenAway = pauseWhenAway,
+            ActiveSinceAwakeTicks = awakeTicks,
             GuardPausedAt = focusActivity?.Invoke() == true ? awakeTicks : null,
             Breaks = breaks is null ? null : new FocusBreakData
             {
                 Settings = breaks,
-                NextStudyTicks = breaks.StudyMinutes * TimeSpan.TicksPerMinute - carriedStudy
+                NextStudyTicks = breaks.StudyMinutes * TimeSpan.TicksPerMinute
             }
         };
         changes.State.Focus = session;
@@ -120,6 +122,7 @@ internal static class CityCommands
             return CommandResult.Error("study_break_unavailable");
 
         breaks.Resume(changes, awake);
+        session.MarkActive(awake);
         if (session.GuardEnabled)
             session.ObserveGuard(focusActivity?.Invoke() == true, awake);
         changes.Dirty = true;
@@ -143,22 +146,31 @@ internal static class CityCommands
     {
         GameState state = changes.State;
         if (state.Focus is not { } session || session.Id != sessionId)
-            return state.LastFocus is { Status: FocusStatus.Completed } completed && completed.Id == sessionId &&
-                (!stopwatchOnly || completed.IsStopwatch)
-                ? CommandResult.Ok(completed.Id) : CommandResult.Error("focus_not_found");
+            return state.LastFocus is { } finished && finished.Id == sessionId &&
+                (finished.Status == FocusStatus.Completed || IsTooShort(finished)) &&
+                (!stopwatchOnly || finished.IsStopwatch)
+                ? CommandResult.Ok(finished.Id) : CommandResult.Error("focus_not_found");
         if (stopwatchOnly && !session.IsStopwatch)
             return CommandResult.Error("focus_not_stopwatch");
         session.Breaks?.ChargeBank(changes, awakeTicks);
-        FinishFocus(changes, session, FocusStatus.Completed, at, session.ElapsedAt(awakeTicks), awakeTicks);
+        long elapsed = session.ElapsedAt(awakeTicks);
+        // Less than a minute of study is not a session: it leaves no history entry and no reward.
+        FinishFocus(changes, session, elapsed < Rules.MinimumSavedStudyTicks ? FocusStatus.Cancelled : FocusStatus.Completed,
+            at, elapsed, awakeTicks);
         return CommandResult.Ok(session.Id);
     }
+
+    private static bool IsTooShort(FocusData session) =>
+        session.Status == FocusStatus.Cancelled && session.ElapsedTicks < Rules.MinimumSavedStudyTicks;
 
     public static void FinishFocus(ChangeSet changes, FocusData session, FocusStatus status,
         DateTimeOffset at, long elapsedTicks, long awakeTicks = 0)
     {
         GameState state = changes.State;
-        if (session.Breaks is { Settings.Mode: StudyBreakMode.Accumulate } breaks)
-            state.StudyBreakProgress = breaks.ProgressAt(elapsedTicks);
+        long unusedBreakTicks = state.StudyBreakBankTicks;
+        // Unused break time ends with the session that earned it.
+        state.StudyBreakBankTicks = 0;
+        state.StudyBreakProgress = null;
         session.ElapsedTicks = elapsedTicks;
         session.Status = status;
         session.EndedAt = at;
@@ -170,7 +182,7 @@ internal static class CityCommands
             Coins reward = Rules.FocusEarnings(minutes);
             session.TimerSummary = new(session.IsStopwatch ? null : session.Minutes,
                 (session.Breaks?.BreakTicksAt(awakeTicks) ?? 0) / TimeSpan.TicksPerMillisecond,
-                changes.State.StudyBreakBankTicks / TimeSpan.TicksPerMillisecond, reward);
+                unusedBreakTicks / TimeSpan.TicksPerMillisecond, reward);
             session.Reward = reward.Gold > 0 ? Currency.Gold : reward.Silver > 0 ? Currency.Silver : Currency.Copper;
             state.CompletedMinutes = checked(state.CompletedMinutes + minutes);
             changes.Record("focus_completed", at, session.ToView(0), reward);

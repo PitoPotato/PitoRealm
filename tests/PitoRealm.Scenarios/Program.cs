@@ -23,7 +23,7 @@ using PitoRealm.Host;
     ("custom countdowns and stopwatch reward complete blocks exactly once", StudyModes),
     ("foreground distraction pauses qualification while the city clock keeps running", StudyGuard),
     ("fixed breaks freeze the study clock, can be skipped, and never extend rewards", FixedStudyBreaks),
-    ("accumulated breaks preserve unused time through new sessions and restart", AccumulatedStudyBreaks),
+    ("accumulated breaks belong to one session and never carry into the next", AccumulatedStudyBreaks),
     ("breaks do not overlap guard pauses or advance study across midnight", BreaksWithGuard),
     ("saving a countdown early pays once for study and preserves its summary", SaveStudyEarly),
     ("manual resume freezes study and spending after either kind of break expires", WaitForStudyResume),
@@ -34,7 +34,10 @@ using PitoRealm.Host;
     ("the study calendar tracks a full local year and preserves the journal day", StudyYearCalendar),
     ("study summary backfill and task reassignment preserve streaks and time totals", StudySummaryMigration),
     ("timer sessions track a subject with or without a goal", StudyTimerCategories),
-    ("one-hour local streaks combine sessions, reset on missed dates, and award coins once", StudyStreakRewards),
+    ("one-hour local streaks count timer sessions only, reset on missed dates, and award coins once", StudyStreakRewards),
+    ("old saves stop counting manual time toward the streak and keep coins already paid", ManualLogMigration),
+    ("a session saved before one minute leaves no history, reward or streak time", ShortSessionsDiscarded),
+    ("being away pauses from the moment input stopped and never reaches before a resume", AwayPause),
     ("timer colors accumulate daily study and reset during a session at midnight", StudyTimerDailyProgress),
     ("first home, concurrent lot purchase and reserve cap", Placement),
     ("landmark capacity, movement and single blueprint ownership", Landmarks),
@@ -91,9 +94,13 @@ static void StudySummaryMigration()
     string subject = world.Ok(new SaveStudySubject("Physics")).EntityId!;
     string first = world.Ok(new SaveStudyTask("Read", subject, yesterday.AddDays(1), 180)).EntityId!;
     string second = world.Ok(new SaveStudyTask("Practice", subject, yesterday.AddDays(1), 180)).EntityId!;
-    world.Ok(new LogStudy(yesterday, 75, subject, first, ""));
-    world.Clock.Pass(TimeSpan.FromDays(1));
-    world.Ok(new LogStudy(StudyRules.LocalDay(world.Clock.UtcNow), 60, subject, first, ""));
+    string session = world.Ok(new StartStudySession { StudyTaskId = first }).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(75));
+    world.Ok(new SaveFocus(session));
+    world.Clock.Pass(TimeSpan.FromDays(1) - TimeSpan.FromMinutes(75));
+    session = world.Ok(new StartStudySession { StudyTaskId = first }).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(60));
+    world.Ok(new SaveFocus(session));
     StudyDashboard original = world.Engine.GetStudyDashboard();
     Equal(2, original.Streak.Current);
 
@@ -178,11 +185,11 @@ static void StudyAnalytics()
     world.Ok(new LogStudy(today.AddDays(-1), 20, math, null, null));
     world.Ok(new LogStudy(today.AddDays(-1), 15, null, null, null));
     string running = world.Ok(new StartStudySession { StudySubjectId = math }).EntityId!;
-    world.Clock.Pass(TimeSpan.FromSeconds(45));
+    world.Clock.Pass(TimeSpan.FromSeconds(75));
     Equal(0L, world.Engine.GetStudyDashboard().TodayPeriod!.SessionCount);
     world.Ok(new SaveFocus(running));
     string englishSession = world.Ok(new StartStudySession { StudySubjectId = english }).EntityId!;
-    world.Clock.Pass(TimeSpan.FromSeconds(45));
+    world.Clock.Pass(TimeSpan.FromSeconds(75));
     world.Ok(new SaveFocus(englishSession));
     string discarded = world.Ok(new StartStudySession { StudySubjectId = english }).EntityId!;
     world.Clock.Pass(TimeSpan.FromMinutes(1));
@@ -190,18 +197,18 @@ static void StudyAnalytics()
 
     StudyDashboard data = world.Engine.GetStudyDashboard();
     StudyPeriod day = data.TodayPeriod!;
-    Equal(90_000L, day.ElapsedMilliseconds);
+    Equal(150_000L, day.ElapsedMilliseconds);
     Equal(2L, day.SessionCount);
-    True(day.Subjects.All(subject => subject.ElapsedMilliseconds == 45_000 && subject.Share == 0.5));
+    True(day.Subjects.All(subject => subject.ElapsedMilliseconds == 75_000 && subject.Share == 0.5));
     Equal(2, day.Subjects.Count);
-    Equal(90_000L, data.CalendarWeek!.ElapsedMilliseconds);
-    Equal(1L, data.WeekMinutes);
+    Equal(150_000L, data.CalendarWeek!.ElapsedMilliseconds);
+    Equal(2L, data.WeekMinutes);
 
     StudyPeriod recent = data.LastSevenDays!;
     Equal(today.AddDays(-6), recent.Start);
     Equal(today, recent.End);
     Equal(5L, recent.SessionCount);
-    Equal(2_790_000L, recent.ElapsedMilliseconds);
+    Equal(2_850_000L, recent.ElapsedMilliseconds);
     Equal(recent.ElapsedMilliseconds, recent.Days.Sum(bucket => bucket.ElapsedMilliseconds));
     True(recent.Subjects.Select(subject => subject.SubjectId).SequenceEqual(new[] { math, null, english }));
 
@@ -615,36 +622,34 @@ static void AccumulatedStudyBreaks()
     world.Ok(new BeginStudyBreak(id));
     world.Clock.Pass(4 * minute);
     world.Ok(new StopFocus(id));
-    Equal(20 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+    // Unused break time ends with its session: the summary keeps it, the bank empties.
+    Equal(0L, world.Snapshot().StudyBreakBankMilliseconds);
+    Equal(20 * ms, world.Snapshot().LastFocus!.TimerSummary!.BreakBalanceMilliseconds);
     Equal(90 * ms, world.Snapshot().LastFocus!.ElapsedMilliseconds);
     Equal(new Coins(Copper: 1, Silver: 1), world.Snapshot().LastFocus!.RewardCoins);
     world.Reopen();
     Equal(settings, world.Snapshot().BreakSettings);
-    Equal(20 * ms, world.Snapshot().StudyBreakBankMilliseconds);
-
-    id = world.Ok(new StartStudySession(30)).EntityId!;
-    world.Ok(new BeginStudyBreak(id));
-    world.Clock.Pass(21 * minute);
-    Equal(ms, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
     Equal(0L, world.Snapshot().StudyBreakBankMilliseconds);
-    world.Clock.Pass(29 * minute);
-    Equal(10 * ms, world.Snapshot().StudyBreakBankMilliseconds);
 
-    id = world.Ok(new StartStudySession()).EntityId!;
+    // A new session starts with no break time and a full study interval to earn the first credit.
+    id = world.Ok(new StartStudySession(60)).EntityId!;
+    Equal("study_break_unavailable", world.Engine.Execute(new BeginStudyBreak(id)).Code);
+    world.Clock.Pass(29 * minute);
+    Equal(0L, world.Snapshot().StudyBreakBankMilliseconds);
+    world.Clock.Pass(minute);
+    Equal(10 * ms, world.Snapshot().StudyBreakBankMilliseconds);
     world.Ok(new BeginStudyBreak(id));
     world.Clock.Pass(3 * minute);
     Equal(7 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+
+    // Closing the app interrupts the session, and its break time goes with it.
     world.Reopen();
     Equal(FocusStatus.Interrupted, world.Snapshot().LastFocus!.Status);
-    Equal(7 * ms, world.Snapshot().StudyBreakBankMilliseconds);
-
-    world.Ok(new StartStudySession(20));
+    Equal(0L, world.Snapshot().StudyBreakBankMilliseconds);
+    id = world.Ok(new StartStudySession(20)).EntityId!;
+    Equal("study_break_unavailable", world.Engine.Execute(new BeginStudyBreak(id)).Code);
     world.Clock.Pass(20 * minute);
-    Equal(7 * ms, world.Snapshot().StudyBreakBankMilliseconds);
-    world.Reopen();
-    world.Ok(new StartStudySession(20));
-    world.Clock.Pass(10 * minute);
-    Equal(17 * ms, world.Snapshot().StudyBreakBankMilliseconds);
+    Equal(0L, world.Snapshot().StudyBreakBankMilliseconds);
 }
 
 static void BreaksWithGuard()
@@ -701,7 +706,7 @@ static void SaveStudyEarly()
     Equal(72L, result.CompletedFocusMinutes);
     var expected = new StudySessionSummary(180, 6 * ms, 9 * ms, new Coins(Silver: 1));
     Equal(expected, result.LastFocus.TimerSummary);
-    Equal(9 * ms, result.StudyBreakBankMilliseconds);
+    Equal(0L, result.StudyBreakBankMilliseconds);
     Equal(expected.RewardCoins, world.Engine.GetHistory().Single(row => row.EventType == "focus_completed").Delta);
 
     world.Reopen();
@@ -915,38 +920,186 @@ static void StudyStreakRewards()
     Equal(40L, data.Streak.TodayMinutes);
     Equal(0, data.Streak.Current);
 
+    // Manual time shows in the history and statistics, but never completes a streak day or pays coins.
     var log = new LogStudy(firstDay, 20, null, null, null);
     string id = world.Ok(log, "today-completion").EntityId!;
     world.Reopen();
     Equal(id, world.Ok(log, "today-completion").EntityId);
-    Equal(new Coins(2), world.Snapshot().Wallet);
+    data = world.Engine.GetStudyDashboard();
+    Equal(3_600_000L, data.TodayPeriod!.ElapsedMilliseconds);
+    Equal(40L, data.Streak.TodayMinutes);
+    Equal(false, data.Streak.QualifiedToday);
+    Equal(new Coins(1), world.Snapshot().Wallet);
+    Equal(null, world.Snapshot().LastStudyAward);
+
+    Coins StudyTimer(int minutes)
+    {
+        Coins before = world.Snapshot().Wallet;
+        world.Ok(new StartStudySession(minutes));
+        world.Clock.Pass(TimeSpan.FromMinutes(minutes));
+        Equal(null, world.Snapshot().ActiveFocus);
+        return world.Snapshot().Wallet - before;
+    }
+
+    Equal(new Coins(1), StudyTimer(20));
     Equal(true, world.Engine.GetStudyDashboard().Streak.QualifiedToday);
     Equal(1, world.Snapshot().LastStudyAward!.Days);
 
     for (int day = 1; day <= 13; day++)
     {
         world.Clock.Pass(TimeSpan.FromDays(1), awake: false);
-        DateOnly date = firstDay.AddDays(day);
         Equal(day, world.Engine.GetStudyDashboard().Streak.Current);
-        world.Ok(new LogStudy(date, 60, null, null, null));
+        world.Ok(new LogStudy(StudyRules.LocalDay(world.Clock.UtcNow), 60, null, null, null));
+        Equal(day, world.Engine.GetStudyDashboard().Streak.Current);
+        StudyTimer(60);
     }
     Equal(14, world.Engine.GetStudyDashboard().Streak.Best);
     Equal(14, world.Snapshot().LastStudyAward!.Days);
     Equal(14, world.Snapshot().StudyTimer!.CurrentStreak);
     Equal(14, world.Snapshot().StudyTimer!.HighestMilestone);
-    Equal(new Coins(5, 3, 4), world.Snapshot().Wallet);
-    Equal(7, world.Engine.GetHistory(limit: 100).Count(entry => entry.EventType == "study_streak_reward"));
+    HistoryEntry[] awards = world.Engine.GetHistory(limit: 200).Where(entry => entry.EventType == "study_streak_reward").ToArray();
+    Equal(7, awards.Length);
+    Equal(new Coins(4, 3, 4), awards.Aggregate(default(Coins), (sum, entry) => sum + entry.Delta));
 
     world.Clock.Pass(TimeSpan.FromDays(2), awake: false);
-    DateOnly today = firstDay.AddDays(15);
+    DateOnly today = StudyRules.LocalDay(world.Clock.UtcNow);
     world.Ok(new LogStudy(today.AddDays(-1), 60, null, null, null));
     Equal(0, world.Engine.GetStudyDashboard().Streak.Current);
     Equal(0, world.Snapshot().StudyTimer!.CurrentStreak);
     Equal(14, world.Snapshot().StudyTimer!.HighestMilestone);
     world.Ok(new LogStudy(today, 60, null, null, null));
+    Equal(0, world.Engine.GetStudyDashboard().Streak.Current);
+    StudyTimer(60);
     Equal(1, world.Engine.GetStudyDashboard().Streak.Current);
     Equal(14, world.Engine.GetStudyDashboard().Streak.Best);
-    Equal(new Coins(5, 3, 4), world.Snapshot().Wallet);
+    Equal(7, world.Engine.GetHistory(limit: 200).Count(entry => entry.EventType == "study_streak_reward"));
+}
+
+static void ManualLogMigration()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 16, 12));
+    world.ReopenForStudy();
+    DateOnly today = new(2026, 12, 16);
+    world.Ok(new LogStudy(today, 90, null, null, null));
+    world.Ok(new StartStudySession(30));
+    world.Clock.Pass(TimeSpan.FromMinutes(30));
+    Coins wallet = world.Snapshot().Wallet;
+    world.Engine.Dispose();
+
+    // Version 5 counted a manual entry for the same day toward the streak.
+    using (var db = new SqliteConnection($"Data Source={world.Options.DatabasePath};Pooling=False"))
+    {
+        db.Open();
+        using SqliteCommand sql = db.CreateCommand();
+        sql.CommandText = """
+            UPDATE study_session SET streak_eligible = 1 WHERE source = 1;
+            UPDATE study_day_totals SET streak_ms = 120 * 60000;
+            PRAGMA user_version = 5;
+            """;
+        sql.ExecuteNonQuery();
+    }
+    world.Reopen();
+    StudyDashboard data = world.Engine.GetStudyDashboard();
+    Equal(30L, data.Streak.TodayMinutes);
+    Equal(false, data.Streak.QualifiedToday);
+    Equal(120L * 60_000, data.TodayPeriod!.ElapsedMilliseconds);
+    Equal(wallet, world.Snapshot().Wallet);
+    using (var db = new SqliteConnection($"Data Source={world.Options.DatabasePath};Mode=ReadOnly;Pooling=False"))
+    {
+        db.Open();
+        using SqliteCommand sql = db.CreateCommand();
+        sql.CommandText = "PRAGMA user_version;";
+        Equal(6L, (long)sql.ExecuteScalar()!);
+    }
+}
+
+static void ShortSessionsDiscarded()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 16, 12));
+    world.ReopenForStudy();
+    Coins wallet = world.Snapshot().Wallet;
+    long completed = world.Snapshot().CompletedFocusMinutes;
+
+    string id = world.Ok(new StartStudySession(30)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromSeconds(59));
+    world.Ok(new SaveFocus(id), "short-save");
+    world.Ok(new SaveFocus(id), "short-save");
+    world.Ok(new SaveFocus(id), "short-save-retry");
+    CitySnapshot result = world.Snapshot();
+    Equal(null, result.ActiveFocus);
+    Equal(FocusStatus.Cancelled, result.LastFocus!.Status);
+    Equal(59_000L, result.LastFocus.ElapsedMilliseconds);
+    Equal(wallet, result.Wallet);
+    Equal(completed, result.CompletedFocusMinutes);
+    Equal(0, world.Engine.GetStudyDashboard().History.Count);
+    Equal(0L, result.StudyTimer!.TodayMilliseconds);
+
+    string stopwatch = world.Ok(new StartStudySession(null)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromSeconds(30));
+    world.Ok(new StopFocus(stopwatch));
+    Equal(0, world.Engine.GetStudyDashboard().History.Count);
+
+    // One full minute is a session.
+    stopwatch = world.Ok(new StartStudySession(null)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(1));
+    world.Ok(new StopFocus(stopwatch));
+    Equal(FocusStatus.Completed, world.Snapshot().LastFocus!.Status);
+    Equal(60_000L, world.Engine.GetStudyDashboard().History.Single().ElapsedMilliseconds);
+}
+
+static void AwayPause()
+{
+    TimeSpan? away = null;
+    using var world = new World(unified: true, awayFor: () => away);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 16, 12));
+    world.ReopenForStudy();
+    var minute = TimeSpan.FromMinutes(1);
+    const long ms = 60_000;
+
+    // Without the option, being away changes nothing.
+    string plain = world.Ok(new StartStudySession(null)).EntityId!;
+    world.Clock.Pass(10 * minute);
+    away = 6 * minute;
+    Equal(false, world.Snapshot().ActiveFocus!.GuardPaused);
+    Equal(10 * ms, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
+    world.Ok(new StopFocus(plain));
+    away = null;
+
+    string id = world.Ok(new StartStudySession(null) { PauseWhenAway = true }).EntityId!;
+    world.Clock.Pass(20 * minute);
+    Equal(true, world.Snapshot().ActiveFocus!.PausesWhenAway);
+    Equal(20 * ms, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
+
+    // Input stopped 5 minutes ago: the pause starts then, so those minutes come off the timer.
+    away = 5 * minute;
+    FocusView paused = world.Snapshot().ActiveFocus!;
+    Equal(true, paused.GuardPaused);
+    Equal(true, paused.AwayPaused);
+    Equal(15 * ms, paused.ElapsedMilliseconds);
+    world.Clock.Pass(10 * minute);
+    away = 15 * minute;
+    Equal(15 * ms, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
+
+    // Input is back: study resumes from now.
+    away = null;
+    Equal(false, world.Snapshot().ActiveFocus!.GuardPaused);
+    world.Clock.Pass(3 * minute);
+    Equal(18 * ms, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
+
+    // An away pause never reaches back before the last resume, and survives a restart.
+    away = 20 * minute;
+    Equal(15 * ms, world.Snapshot().ActiveFocus!.ElapsedMilliseconds);
+    world.Reopen();
+    Equal(FocusStatus.Interrupted, world.Snapshot().LastFocus!.Status);
+    Equal(15 * ms, world.Snapshot().LastFocus!.ElapsedMilliseconds);
+
+    id = world.Ok(new StartStudySession(null) { PauseWhenAway = true }).EntityId!;
+    away = null;
+    world.Clock.Pass(20 * minute);
+    world.Ok(new StopFocus(id));
+    Equal(20 * ms, world.Engine.GetStudyDashboard().History.First().ElapsedMilliseconds);
 }
 
 static void StudyTimerDailyProgress()
@@ -2679,23 +2832,25 @@ internal sealed class FakeClock : IGameClock
 internal sealed class World : IDisposable
 {
     private readonly Func<bool>? focusActivity;
+    private readonly Func<TimeSpan?>? awayFor;
     public FakeClock Clock { get; } = new();
     public EngineOptions Options { get; private set; }
     public PitoRealmEngine Engine { get; private set; }
 
     public World(string seed = "pito-demo", bool unified = false, bool drills = false, bool controls = false,
-        Func<bool>? focusActivity = null)
+        Func<bool>? focusActivity = null, Func<TimeSpan?>? awayFor = null)
     {
         this.focusActivity = focusActivity;
+        this.awayFor = awayFor;
         Options = new(Path.Combine(Path.GetTempPath(), $"PitoRealm-scenario-{Guid.NewGuid():N}.db"), seed,
             Unified: unified, EnableDrills: drills, EnableDrillControls: controls);
-        Engine = new(Options, Clock, focusActivity);
+        Engine = new(Options, Clock, focusActivity, awayFor);
     }
 
     public void Reopen()
     {
         Engine.Dispose();
-        Engine = new(Options, Clock, focusActivity);
+        Engine = new(Options, Clock, focusActivity, awayFor);
     }
 
     public void ReopenUnified()
@@ -2716,7 +2871,7 @@ internal sealed class World : IDisposable
             command.ExecuteNonQuery();
         }
         Options = Options with { EnableStudyTracking = true };
-        Engine = new(Options, Clock, focusActivity);
+        Engine = new(Options, Clock, focusActivity, awayFor);
     }
 
     public CitySnapshot Snapshot() => Engine.GetSnapshot();

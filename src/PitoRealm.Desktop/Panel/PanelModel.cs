@@ -212,6 +212,8 @@ internal sealed class PanelModel : Observable
                 $"Last session: studied for {Text.Duration(last.ElapsedMilliseconds)}" +
                 (last.RewardCoins == default ? "" : $", earned {Text.Price(last.RewardCoins)}") +
                 (last.EndedAt is { } ended ? $" at {Text.When(ended)}." : "."),
+            { Status: FocusStatus.Cancelled } last when last.ElapsedMilliseconds < Rules.MinimumSavedStudyTicks / TimeSpan.TicksPerMillisecond =>
+                "Last session ended before 1 minute of study, so it was not saved.",
             { Status: FocusStatus.Cancelled } last =>
                 $"Last session canceled after {Text.Duration(last.ElapsedMilliseconds)}. No coins earned.",
             { Status: FocusStatus.Interrupted } =>

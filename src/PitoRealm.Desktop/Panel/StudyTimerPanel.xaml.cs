@@ -45,6 +45,7 @@ internal sealed partial class StudyTimerPanel : UserControl
         RenderMedal(null);
         FocusGuardSettings saved = game.FocusSettings;
         GuardEnabled.IsChecked = saved.Enabled;
+        PauseWhenAway.IsChecked = saved.AwayMinutes > 0;
         GuardBrowsers.IsChecked = saved.IncludeBrowsers;
         AppNamesBox.Text = string.Join(", ", saved.Apps);
         built = true;
@@ -125,6 +126,7 @@ internal sealed partial class StudyTimerPanel : UserControl
             if (!active.IsStopwatch)
                 TimeProgress.Value = active.ElapsedMilliseconds / (active.TargetMinutes * 60_000.0);
             string guard = waiting ? "Waiting to resume" : resting ? "On a break" :
+                active.AwayPaused ? "Paused · away from keyboard · move the mouse or type to resume" :
                 active.GuardPaused ? "Paused · return to studying to resume" :
                 active.GuardEnabled ? "Studying · focus guard on" : "Studying";
             if (GuardNote.Text != guard)
@@ -146,6 +148,8 @@ internal sealed partial class StudyTimerPanel : UserControl
             FocusStatus.Completed when last.RewardCoins != default =>
                 $"Studied for {Text.Duration(last.ElapsedMilliseconds)} · earned {Text.Price(last.RewardCoins)}.",
             FocusStatus.Completed => $"Studied for {Text.Duration(last.ElapsedMilliseconds)} · saved to your history.",
+            FocusStatus.Cancelled when last.ElapsedMilliseconds < Rules.MinimumSavedStudyTicks / TimeSpan.TicksPerMillisecond =>
+                "Under 1 minute of study · not saved to your history.",
             FocusStatus.Cancelled => "Session canceled.",
             FocusStatus.Interrupted => "Closing the app interrupted the previous session.",
             _ => ""
@@ -269,7 +273,8 @@ internal sealed partial class StudyTimerPanel : UserControl
                 return;
         }
         var settings = new FocusGuardSettings(GuardEnabled.IsChecked == true, GuardBrowsers.IsChecked == true,
-            FocusGuardSettings.ParseApps(AppNamesBox.Text));
+            FocusGuardSettings.ParseApps(AppNamesBox.Text),
+            PauseWhenAway.IsChecked == true ? FocusGuardSettings.DefaultAwayMinutes : 0);
         if (settings is { Enabled: true, IncludeBrowsers: false, Apps.Length: 0 })
         {
             SetStatus("Add an app or enable browser tracking.");

@@ -153,6 +153,8 @@ internal sealed partial class StudyTimerWindow : Window
             {
                 FocusStatus.Completed when last.SavedEarly => "Session saved early",
                 FocusStatus.Completed => "Session complete",
+                FocusStatus.Cancelled when last.ElapsedMilliseconds < Rules.MinimumSavedStudyTicks / TimeSpan.TicksPerMillisecond =>
+                    "Under 1 min · not saved",
                 FocusStatus.Cancelled => "Canceled",
                 FocusStatus.Interrupted => "Interrupted",
                 _ => ""
@@ -183,6 +185,7 @@ internal sealed partial class StudyTimerWindow : Window
 
         string label = status.Length > 0 ? status : waiting ? "Break ended · ready to resume" :
             resting ? "On a break" :
+            session?.AwayPaused == true ? "Paused · away" :
             session?.GuardPaused == true ? "Paused · focus guard" :
             session?.StudyBreak is { Mode: StudyBreakMode.Fixed, UntilNextMilliseconds: > 0 and <= BreakNoticeMilliseconds and var next } ?
                 $"Break in {(next + 59_999) / 60_000} min" :
