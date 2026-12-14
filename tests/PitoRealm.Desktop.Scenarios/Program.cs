@@ -13,6 +13,8 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        bool updateBaselines = args.Contains("--update-baselines");
+        args = args.Where(arg => arg != "--update-baselines").ToArray();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         string testRoot = Directory.CreateTempSubdirectory("PitoRealm-ui-").FullName;
         string? output = args.Length == 0 ? null : Directory.CreateDirectory(args[0]).FullName;
@@ -122,6 +124,7 @@ internal static class Program
                     throw new InvalidDataException("Preview city not ready to advance.");
             }
             Console.WriteLine("PASS rescue countdown, all seven garage models and 14 food buildings");
+            PreviewBaseline.Check(updateBaselines, output);
         }
         finally
         {

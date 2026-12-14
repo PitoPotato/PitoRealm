@@ -196,7 +196,16 @@ public sealed record EngineOptions(string DatabasePath, string? Seed = null, boo
     public bool EnableStudyTracking { get; init; }
     public bool ImportStudyHistory { get; init; } = true;
 
-    public static EngineOptions ForLocalUser() => new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "PitoRealm", "city.db"), Unified: true);
+    /// <summary>Points every default save at another folder, so automated tests never touch the player's city.</summary>
+    public const string HomeVariable = "PITOREALM_HOME";
+
+    /// <summary>The folder that holds the default saves: <see cref="HomeVariable"/> when set, otherwise %LOCALAPPDATA%\PitoRealm.</summary>
+    public static string HomeDirectory => Environment.GetEnvironmentVariable(HomeVariable) is { Length: > 0 } home
+        ? Path.GetFullPath(home)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PitoRealm");
+
+    /// <summary>True when <see cref="HomeVariable"/> moves the default saves away from the player's folder.</summary>
+    public static bool HasCustomHome => Environment.GetEnvironmentVariable(HomeVariable) is { Length: > 0 };
+
+    public static EngineOptions ForLocalUser() => new(Path.Combine(HomeDirectory, "city.db"), Unified: true);
 }

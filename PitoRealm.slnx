@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PitoRealm.Desktop.Scenarios/PitoRealm.Desktop.Scenarios.csproj" />
+    <Project Path="tests/PitoRealm.E2E/PitoRealm.E2E.csproj" />
     <Project Path="tests/PitoRealm.Scenarios/PitoRealm.Scenarios.csproj" />
   </Folder>
 </Solution>

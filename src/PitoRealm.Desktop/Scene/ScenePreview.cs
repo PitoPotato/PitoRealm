@@ -14,6 +14,35 @@ internal static class ScenePreview
 
     public static void Save(string path)
     {
+        PixelCanvas sheet = RenderSheet();
+        int width2 = sheet.Width * Zoom;
+        int height2 = sheet.Height * Zoom * 2;
+        var output = new uint[width2 * height2];
+        for (int y = 0; y < height2; y++)
+        {
+            int half = y / (sheet.Height * Zoom);
+            int sourceY = y % (sheet.Height * Zoom) / Zoom;
+            uint background = half == 0
+                ? Lerp(0xFFDCE6F2, 0xFFB7C9DD, sourceY / (double)sheet.Height)
+                : Lerp(0xFF1D2738, 0xFF0F151F, sourceY / (double)sheet.Height);
+            for (int x = 0; x < width2; x++)
+                output[y * width2 + x] = Rgba.Over(sheet.Pixels[sourceY * sheet.Width + x / Zoom], background);
+        }
+
+        BitmapSource image = BitmapSource.Create(width2, height2, 96, 96, PixelFormats.Bgra32, null, output, width2 * 4);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        using FileStream file = File.Create(path);
+        encoder.Save(file);
+    }
+
+    /// <summary>
+    /// The preview sheet at one pixel per art pixel, before backgrounds and zoom. The same build always
+    /// draws the same pixels, so tests compare it with a stored baseline.
+    /// </summary>
+    public static PixelCanvas RenderSheet()
+    {
         (Condition Condition, bool Lit)[] variants =
         [
             (Condition.Intact, true), (Condition.Damaged, true), (Condition.Severe, true),
@@ -45,27 +74,7 @@ internal static class ScenePreview
 
         CopyCityRow(painter.Paint(DemoCity.Create(), sheet.Width), cityStart);
         CopyCityRow(painter.Paint(DemoCity.Fresh(), sheet.Width), cityStart + 1);
-
-        int width2 = sheet.Width * Zoom;
-        int height2 = sheet.Height * Zoom * 2;
-        var output = new uint[width2 * height2];
-        for (int y = 0; y < height2; y++)
-        {
-            int half = y / (sheet.Height * Zoom);
-            int sourceY = y % (sheet.Height * Zoom) / Zoom;
-            uint background = half == 0
-                ? Lerp(0xFFDCE6F2, 0xFFB7C9DD, sourceY / (double)sheet.Height)
-                : Lerp(0xFF1D2738, 0xFF0F151F, sourceY / (double)sheet.Height);
-            for (int x = 0; x < width2; x++)
-                output[y * width2 + x] = Rgba.Over(sheet.Pixels[sourceY * sheet.Width + x / Zoom], background);
-        }
-
-        BitmapSource image = BitmapSource.Create(width2, height2, 96, 96, PixelFormats.Bgra32, null, output, width2 * 4);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(image));
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        using FileStream file = File.Create(path);
-        encoder.Save(file);
+        return sheet;
 
         void DrawTextureRow(IEnumerable<CatalogItem> items, int row, (Condition Condition, bool Lit) variant, bool world)
         {

@@ -9,3 +9,4 @@
 *.db.classic
 *.study.json
 desktop.json
+artifacts/
