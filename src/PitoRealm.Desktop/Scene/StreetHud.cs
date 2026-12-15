@@ -90,13 +90,14 @@ internal sealed class StreetHud
         const int textRow = 35 - ControlTop;
         const int buttonRow = 34 - ControlTop;
         populationRight = 166;
-        if (state.World is { } world)
+        // Population shows only when residents outnumber homes; the Home page and City tab carry the full count.
+        if (state.World is { } world && world.Population > world.ResidentCapacity)
         {
             string population = $"POP {world.Population}/{world.ResidentCapacity}";
             int end = 166 + PixelCanvas.TextWidth(population);
             if (end < wallet - Gap)
             {
-                canvas.Text(166, textRow, population, world.Population > world.ResidentCapacity ? 0xFFFFAC92 : 0xFFB9D6D1);
+                canvas.Text(166, textRow, population, 0xFFFFAC92);
                 populationRight = end;
             }
         }
