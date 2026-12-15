@@ -85,6 +85,37 @@
                     </Grid>
                 </ScrollViewer>
             </TabItem>
+            <TabItem x:Name="DailyTab" Header="_Daily use">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid Margin="14,10,14,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <CheckBox x:Name="StartWithWindows" Content="Start with Windows" Click="OnStartWithWindows" />
+                            <TextBlock x:Name="StartupNote" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,14"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <CheckBox x:Name="GlobalHotkeys" Content="Study shortcuts from any app" Click="OnGlobalHotkeys" />
+                            <TextBlock x:Name="HotkeyList" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            <TextBlock x:Name="HotkeyNote" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <CheckBox x:Name="DailyBackups" Content="Back up the city every day" Click="OnDailyBackups" />
+                            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,8"
+                                       Text="Keeps the last 7 days in the backups\daily folder beside your save. To restore one, exit PitoRealm and copy it over city.db." />
+                            <WrapPanel>
+                                <Button x:Name="BackUpNowButton" Content="Back up now" Click="OnBackUpNow" MinHeight="37" Margin="0,0,8,5" />
+                                <Button x:Name="OpenBackupsButton" Content="Open backups folder" Click="OnOpenBackups" MinHeight="37" Margin="0,0,0,5" />
+                            </WrapPanel>
+                            <TextBlock x:Name="BackupStatus" Style="{StaticResource Muted}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </UserControl>

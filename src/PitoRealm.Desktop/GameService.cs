@@ -207,6 +207,16 @@ internal sealed class GameService : IDisposable
         }
     });
 
+    /// <summary>Copies the save to a new file without pausing the city.</summary>
+    public Task BackupAsync(string destination) => Task.Run(() =>
+    {
+        lock (commandGate)
+        {
+            ObjectDisposedException.ThrowIf(stopping, this);
+            engine.Backup(destination);
+        }
+    });
+
     public Task<IReadOnlyList<HistoryEntry>> HistoryAsync(long? beforeSequence, int limit) =>
         Task.Run(() => engine.GetHistory(beforeSequence, limit));
 

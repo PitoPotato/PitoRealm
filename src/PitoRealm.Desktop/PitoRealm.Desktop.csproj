@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -25,6 +26,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="PitoRealm.Desktop.Scenarios" />
     <ProjectReference Include="../PitoRealm.Core/PitoRealm.Core.csproj" />
+    <!-- Toast notifications with buttons for an unpackaged app. Needs the Windows 10 target framework above. -->
+    <PackageReference Include="CommunityToolkit.WinUI.Notifications" Version="7.1.2" />
     <EmbeddedResource Include="Assets/PitoRealm.ico" />
     <EmbeddedResource Include="Assets/StudyFlame/*.png" />
   </ItemGroup>

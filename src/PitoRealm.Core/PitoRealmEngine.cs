@@ -257,6 +257,24 @@ public sealed class PitoRealmEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Copies the save to <paramref name="destination"/> while the engine keeps running. The copy is a complete
+    /// database that opens like any other save. Fails if the destination already exists.
+    /// </summary>
+    public void Backup(string destination)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        string target = Path.GetFullPath(destination);
+        if (File.Exists(target))
+            throw new IOException($"'{target}' already exists.");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            store.BackupTo(target);
+        }
+    }
+
     public StudyCategories GetStudyCategories()
     {
         lock (gate)

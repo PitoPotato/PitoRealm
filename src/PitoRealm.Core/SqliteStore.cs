@@ -316,6 +316,15 @@ internal sealed class SqliteStore : IDisposable
         return entries;
     }
 
+    /// <summary>Writes a consistent, compacted copy of the save. The destination must not exist yet.</summary>
+    public void BackupTo(string destination)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "VACUUM INTO $destination;";
+        command.Parameters.AddWithValue("$destination", destination);
+        command.ExecuteNonQuery();
+    }
+
     public void Dispose()
     {
         connection.Dispose();

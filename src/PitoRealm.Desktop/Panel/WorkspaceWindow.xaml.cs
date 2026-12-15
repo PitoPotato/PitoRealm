@@ -20,7 +20,7 @@ internal sealed partial class WorkspaceWindow : Window
     private bool closingForShutdown;
 
     public WorkspaceWindow(GameService game, string title, bool allowDrills, Action<bool, StreetSelection?> publish,
-        Action<StripPlacement> updatePlacement, Action openMini, Action openStudySettings)
+        Action<StripPlacement> updatePlacement, Action openMini, Action openStudySettings, Daily.DailyTools? daily = null)
     {
         this.game = game;
         this.publish = publish;
@@ -30,7 +30,7 @@ internal sealed partial class WorkspaceWindow : Window
         Icon = TrayIcon.WindowIcon();
         cityPanel = new WorldPanel(game, title, allowDrills);
         studyBoard = new StudyBoard(game, this, openMini, openStudySettings);
-        settingsPanel = new DisplaySettingsPanel(game, updatePlacement, CloseSettings);
+        settingsPanel = new DisplaySettingsPanel(game, updatePlacement, CloseSettings, daily);
         CityPage.Content = cityPanel;
         StudyPage.Content = studyBoard;
         SettingsContent.Content = settingsPanel;
