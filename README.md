@@ -81,7 +81,7 @@ dotnet run --project src/PitoRealm.Desktop -- --preview 'C:\path\preview.png'
 
 Dùng **Switch city** trong menu chuột phải của icon khay hệ thống để chuyển giữa các thành phố. Mỗi thành phố ghi tiến độ vào tệp lưu riêng.
 
-Trong mục **Biến cố** của demo, chọn mức đột kích hoặc bạo động rồi bấm **Chạy diễn tập**. Diễn tập chạy trên bản sao trong bộ nhớ với 6 giây cảnh báo. Dùng **Kết thúc diễn tập** để trở về thành phố đang lưu.
+Trong mục **Biến cố** của demo, chọn mức đột kích hoặc bạo động rồi bấm **Chạy diễn tập**. Diễn tập chạy trên bản sao trong bộ nhớ với 6 giây cảnh báo. Mỗi lượt 10 phút của biến cố thật được chạy trong 1 giây, nên diễn tập kết thúc giống biến cố thật. Diễn tập đột kích nặng dài 96 giây. Dùng **Kết thúc diễn tập** để trở về thành phố đang lưu.
 
 Ở bản **Kiểm thử**, mở **Incidents** để gọi cướp có vũ trang, vây thành, xe hơi nước mất kiểm soát, drone, đĩa bay hoặc bạo động do mất điện. Có thể bỏ qua cảnh báo, tua đến kết quả hoặc kết thúc để hoàn tác. Các nút tua chỉ áp dụng cho bản sao diễn tập.
 
@@ -175,7 +175,18 @@ Thành phố mới nhận cảnh báo định kỳ đầu tiên sau 7 ngày có 
 
 Mọi mốc ở bảng tính theo giờ thực. Đột kích nhẹ, vừa và nặng có thể đánh hỏng tối đa 2, 4 và 8 công trình. Người chơi vẫn học để lấy xu, xây, sửa nhà, nạp điện và mua tiếp tế trong biến cố. Chốt mới và tiếp tế được tính vào lượt mô phỏng tiếp theo, mỗi lượt cách 10 phút. Một công trình đi qua năm mức **Nguyên vẹn → Hư → Hư nặng → Sắp sập → Phế tích** và được sửa về nguyên vẹn trong một lần. Phí lần lượt là 1, 1, 2 và 3 đồng theo bốn mức hư hại. Công trình bị tấn công liên tục có thể sập sớm nhất sau 4 giờ kể từ khi đột kích bắt đầu. Khi còn điện, cửa sổ hắt quầng sáng ra xung quanh.
 
-Dân chạy vào nhà hoặc nơi trú ẩn khi có đột kích. Sau 45 phút gián đoạn vì thiếu nhiên liệu hoặc mất điện, thành phố cảnh báo bạo động. Từ mốc 90 phút, một số cư dân đang đi trên phố tiến tới các căn nhà. Thiệt hại đầu tiên có thể xuất hiện sau 2 giờ gián đoạn, và nhà có thể sập sớm nhất ở mốc 4 giờ. Khôi phục dịch vụ dừng hoặc ngăn bạo động. Khi tải biến cố đang diễn ra từ bản cũ, game cấp lại thời gian cảnh báo và giữ thiệt hại đã có.
+Mỗi chốt quân sự hoặc đồn cảnh sát cử một đơn vị.
+- Đơn vị có 4 + điểm phòng thủ máu và 1 + điểm/2 sức đánh. Ví dụ, drone của nhà chứa Tương lai có 12 máu và 5 sức đánh.
+- Gói tiếp tế cộng thêm sức đánh như ghi trên gói, kèm 2 máu cho mỗi điểm.
+- Khi một đơn vị ngã, chốt còn đứng sẽ cử đơn vị mới sau 1 giờ.
+- Lính cổng đồng có thể rời vị trí để đánh.
+- Kỷ nguyên Nguyên thủy và Đồ đá gặp 2, 3 và 5 kẻ địch thay cho 3, 5 và 8.
+- Mỗi đột kích nhẹ, vừa và nặng làm chết tối đa 1, 2 và 4 cư dân.
+- Nơi trú ẩn nhận đủ số chỗ ghi trên bảng.
+
+Với các con số này, một chốt cùng kỷ nguyên chặn được đột kích nhẹ, và hai chốt chặn được đột kích vừa. Từ kỷ nguyên Đồ đá trở đi, ba chốt kèm một gói tiếp tế chặn được đột kích nặng.
+
+Dân chạy vào nhà hoặc nơi trú ẩn khi có đột kích. Sau 45 phút gián đoạn vì thiếu nhiên liệu hoặc mất điện, thành phố cảnh báo bạo động. Từ mốc 90 phút, một số cư dân đang đi trên phố tiến tới các căn nhà. Thiệt hại đầu tiên có thể xuất hiện sau 2 giờ gián đoạn, và nhà có thể sập sớm nhất ở mốc 4 giờ. Khôi phục dịch vụ dừng hoặc ngăn bạo động. Quân đội và cảnh sát ở mọi kỷ nguyên đều ra đối phó bạo động với đủ sức, dù đang mất điện. Họ chỉ đánh người đã đập phá. Khi tải biến cố đang diễn ra từ bản cũ, game cấp lại thời gian cảnh báo và giữ thiệt hại đã có.
 
 Trước Công nghiệp, 3 xu đồng mua một gói nhiên liệu, lần lượt 720, 1.440, 2.880 và 3.600 đơn vị theo đời. Công suất nguồn nguyên vẹn lần lượt là 12, 44, 90 và 136 đơn vị/giờ. Nguyên thủy và Đồ đá dùng củi, Đồ đồng dùng than củi, Trung cổ dùng dầu đèn. Thành phố có một điểm sản xuất nhiên liệu và có thể nâng cấp nó từ bãi gom củi lên trại đốn củi, lò than củi rồi xưởng ép dầu đèn. Nguồn tại chỗ đáp ứng một phần hoặc toàn bộ nhu cầu và kho bổ sung phần thiếu.
 

@@ -8,6 +8,8 @@ internal static class WorldSimulation
     private static readonly TimeSpan DrillWarning = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan RaidCooldown = TimeSpan.FromDays(14);
     private static readonly TimeSpan RiotCooldown = TimeSpan.FromHours(36);
+    // One hour of real event steps.
+    private const int DefenderReturnSteps = 6;
 
     public static void BeginDrill(GameState state, WorldEventRule rule, DateTimeOffset now)
     {
@@ -204,7 +206,7 @@ internal static class WorldSimulation
         BuildingData[] riotTargets = homes.Length > 0 ? homes : buildings;
         BuildingData[] shelters = buildings.Where(building => (WorldRules.Profile(building.CatalogId)?.ShelterCapacity ?? 0) > 0)
             .ToArray();
-        int shelterCapacity = shelters.Sum(building => WorldRules.Profile(building.CatalogId)!.ShelterCapacity / 4);
+        int shelterCapacity = shelters.Sum(building => WorldRules.Profile(building.CatalogId)!.ShelterCapacity);
         WorldResidentView[] residents = WorldCity.Residents(city, world);
         bool riot = rule.Kind == WorldEventKind.Riot;
         int crowdSize = riot ? Math.Min(rule.Units, residents.Length) : 0;
@@ -295,11 +297,15 @@ internal static class WorldSimulation
     private static void RefreshDefense(DistrictData city, WorldData world, WorldEventData episode,
         WorldEventKind kind, DateTimeOffset at)
     {
-        bool power = WorldCity.HasPower(city, world, at);
+        // A riot follows an outage, so posts answer it at full strength instead of losing a point to it.
+        bool power = kind == WorldEventKind.Riot || WorldCity.HasPower(city, world, at);
+        // Each post's latest unit answers for it; a fallen unit is replaced after a pause.
         var forces = episode.Units.Where(unit => unit.Team == WorldTeam.Defender && unit.TransportId is null)
-            .ToDictionary(unit => unit.BuildingId!, StringComparer.Ordinal);
-        var posts = city.Buildings.Where(building => building.Item.Kind == BuildingKind.Police ||
-            building.Item.Kind == BuildingKind.Army && (kind == WorldEventKind.Raid || world.Era < Era.Industrial))
+            .GroupBy(unit => unit.BuildingId!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
+        foreach (WorldUnitData fallen in forces.Values.Where(unit => unit.Health == 0 && unit.FellAtTick is null))
+            fallen.FellAtTick = episode.Tick;
+        var posts = city.Buildings.Where(building => building.Item.Kind is BuildingKind.Police or BuildingKind.Army)
             .ToDictionary(building => building.Id, StringComparer.Ordinal);
         int stocked = world.DefenseKits.GetValueOrDefault(world.Era);
         if (episode.SupplyBonus == 0 && stocked > 0 && posts.Values.Any(post =>
@@ -318,7 +324,7 @@ internal static class WorldSimulation
                 continue;
             }
             int points = WorldCity.Defense(post, power);
-            defender.Strength = points == 0 ? 0 : 1 + points / 3 + episode.SupplyBonus;
+            defender.Strength = points == 0 ? 0 : DefenderStrength(points, episode.SupplyBonus);
             if (points == 0 && defender.Health > 0)
                 defender.Action = WorldUnitAction.Stopped;
         }
@@ -326,14 +332,17 @@ internal static class WorldSimulation
         foreach (BuildingData post in posts.Values)
         {
             int points = WorldCity.Defense(post, power);
-            if (points == 0 || forces.ContainsKey(post.Id) || count >= 18)
+            if (points == 0 || count >= 18 || forces.TryGetValue(post.Id, out WorldUnitData? present) &&
+                (present.Health > 0 || episode.Tick - present.FellAtTick < DefenderReturnSteps))
                 continue;
             WorldUnitData unit = Add(episode, WorldCity.DefenseUnit(post), WorldTeam.Defender, WorldCity.Center(post),
-                2 + points / 2, 1 + points / 3 + episode.SupplyBonus);
+                4 + points + 2 * episode.SupplyBonus, DefenderStrength(points, episode.SupplyBonus));
             unit.BuildingId = post.Id;
             count++;
         }
     }
+
+    private static int DefenderStrength(int points, int supplyBonus) => 1 + points / 2 + supplyBonus;
 
     private static WorldUnitData Add(WorldEventData episode, WorldUnitKind kind, WorldTeam team, int position,
         int health, int strength)
@@ -393,7 +402,7 @@ internal static class WorldSimulation
                 WorldUnitKind.Drone => (145, 220),
                 WorldUnitKind.Gunner or WorldUnitKind.Patrol => (94, 96),
                 WorldUnitKind.Mammoth => (24, 155),
-                WorldUnitKind.Sentinel => (86, 0),
+                WorldUnitKind.Sentinel => (86, 60),
                 WorldUnitKind.Guard => (105, 74),
                 _ => (35, 118)
             };
@@ -424,7 +433,7 @@ internal static class WorldSimulation
                 continue;
             }
             WorldUnitData? civilian = Near(units, enemy, WorldTeam.Civilian);
-            if (damageAllowed && civilian is not null && enemy.Kind is not (WorldUnitKind.Drone or WorldUnitKind.Mammoth
+            if (damageAllowed && civilian is not null && episode.CivilianLosses < rule.MaximumLosses && enemy.Kind is not (WorldUnitKind.Drone or WorldUnitKind.Mammoth
                 or WorldUnitKind.SiegeRam or WorldUnitKind.SteamEngine) &&
                 Math.Abs(civilian.Position - enemy.Position) <= 26)
             {
