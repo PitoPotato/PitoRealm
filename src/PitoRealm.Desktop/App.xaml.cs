@@ -102,7 +102,7 @@ public partial class App : Application
         }
         showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, key + ".show");
         showWait = ThreadPool.RegisterWaitForSingleObject(showRequest,
-            (_, _) => Dispatcher.BeginInvoke(ShowPanel), null, Timeout.Infinite, executeOnlyOnce: false);
+            (_, _) => Dispatcher.BeginInvoke(() => ShowPanel()), null, Timeout.Infinite, executeOnlyOnce: false);
 
         try
         {
@@ -406,7 +406,7 @@ public partial class App : Application
         switch (action)
         {
             case NotificationAction.OpenCity:
-                ShowPanel();
+                ShowPanel(home: false);
                 break;
             case NotificationAction.OpenStudy:
                 if (game?.UsesUnified == true) ShowStudy(); else ShowPanel();
@@ -482,13 +482,19 @@ public partial class App : Application
             Notify("Study timer", done, NotificationAction.OpenTimer, Notifier.Button("Open timer", NotificationAction.OpenTimer));
     }
 
-    private void ShowPanel()
+    private void ShowPanel() => ShowPanel(home: true);
+
+    private void ShowPanel(bool home)
     {
         if (stopped)
             return;
         if (GetWorkspace() is { } window)
         {
-            window.ShowCity();
+            // The workspace opens on Home, which links to whatever in the city needs attention.
+            if (home)
+                window.ShowHome();
+            else
+                window.ShowCity();
             return;
         }
         if (panel is null)
@@ -505,7 +511,7 @@ public partial class App : Application
 
     private void TogglePanel()
     {
-        if (workspace?.IsCityOpen == true && workspace.IsActive)
+        if ((workspace?.IsCityOpen == true || workspace?.IsHomeOpen == true) && workspace.IsActive)
             workspace.Hide();
         else if (panel?.IsVisible == true)
             panel.Hide();

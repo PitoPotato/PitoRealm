@@ -320,7 +320,10 @@ internal sealed partial class WorldPanel : UserControl
     {
         WorldEventView? incident = world.Event;
         WorldEventView? last = world.LastEvent;
-        AlertCard.Visibility = incident is null ? Visibility.Collapsed : Visibility.Visible;
+        // A drill keeps its banner through the outcome phase, until the player ends it.
+        AlertCard.Visibility = incident is null && !IsDrill ? Visibility.Collapsed : Visibility.Visible;
+        if (incident is null && IsDrill)
+            AlertText.Text = "Drill in progress";
         if (incident is not null)
         {
             string state = incident.Stage == WorldEventStage.Warning
@@ -462,6 +465,14 @@ internal sealed partial class WorldPanel : UserControl
     private void OnWalletShortcut(object sender, RoutedEventArgs e) => OpenWallet();
     private void OnPopulationShortcut(object sender, RoutedEventArgs e) => ResidentsTab.IsSelected = true;
     internal void OpenWallet() => WalletTab.IsSelected = true;
+
+    internal void OpenPage(HomePanel.CityPage page) => (page switch
+    {
+        HomePanel.CityPage.Services => ServiceTab,
+        HomePanel.CityPage.Incidents => EventTab,
+        HomePanel.CityPage.Eras => EraTab,
+        _ => StreetTab
+    }).IsSelected = true;
 
     private void SetMessage(string value)
     {

@@ -34,6 +34,9 @@ internal static class StudyJournal
             Insert(changes, entry, streakEligible: false);
     }
 
+    /// <summary>Separates a session's id from the number of a later part, for sessions that switched subjects.</summary>
+    public const char PartSeparator = '~';
+
     public static void Insert(ChangeSet changes, StudyEntry entry, bool streakEligible, long? dayMilliseconds = null)
     {
         using SqliteCommand command = changes.Command("""
@@ -132,7 +135,7 @@ internal static class StudyJournal
     public static List<DailySubjectTotal> ReadDailyTotals(ChangeSet changes, DateOnly start, DateOnly end)
     {
         using SqliteCommand command = changes.Command("""
-            SELECT day, subject_id, SUM(elapsed_ms), COUNT(*)
+            SELECT day, subject_id, SUM(elapsed_ms), SUM(CASE WHEN instr(id, '~') = 0 THEN 1 ELSE 0 END)
             FROM study_session WHERE day BETWEEN $start AND $end GROUP BY day, subject_id;
             """);
         command.Parameters.AddWithValue("$start", StoreDay(start));

@@ -9,39 +9,6 @@
             <DataTemplate x:Key="CategoryLabel">
                 <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
             </DataTemplate>
-            <Style x:Key="TimerChoice" TargetType="RadioButton">
-                <Setter Property="MinHeight" Value="44" />
-                <Setter Property="Foreground" Value="{StaticResource PanelText}" />
-                <Setter Property="Background" Value="{StaticResource PanelSurface}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Cursor" Value="Hand" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="RadioButton">
-                            <Border x:Name="Choice" Padding="10,6" Background="{TemplateBinding Background}"
-                                    BorderBrush="Transparent" BorderThickness="0,0,0,2">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Choice" Property="Background" Value="{StaticResource PanelHover}" />
-                                </Trigger>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Choice" Property="Background" Value="#3E423A" />
-                                    <Setter TargetName="Choice" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
-                                    <Setter Property="Foreground" Value="{StaticResource PanelAccent}" />
-                                </Trigger>
-                                <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Choice" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
-                                </Trigger>
-                                <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="Choice" Property="Opacity" Value="0.55" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid Margin="8,17,8,18">
@@ -72,11 +39,14 @@
             <TextBlock x:Name="BreakNote" Style="{StaticResource Muted}" Margin="0,10,0,3" />
             <Button Content="Study settings" Click="OnSettings" HorizontalAlignment="Left" Margin="0,4,0,0" />
             <Border x:Name="SessionSummary" Background="{StaticResource StreetNav}" Padding="12" Margin="0,12,0,0"
+                    BorderBrush="{StaticResource PanelAccent}" BorderThickness="1"
                     Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock x:Name="SummaryTitle" FontWeight="SemiBold" Foreground="{StaticResource PanelAccent}" />
                     <TextBlock x:Name="SummaryStudy" TextWrapping="Wrap" Margin="0,5,0,3" />
                     <TextBlock x:Name="SummaryBreaks" Style="{StaticResource Muted}" />
+                    <Button x:Name="SummaryDone" Content="Done" Click="OnSummaryDone" HorizontalAlignment="Right"
+                            Margin="0,8,0,0" Padding="16,4" AutomationProperties.Name="Close session summary" />
                 </StackPanel>
             </Border>
         </StackPanel>
@@ -107,13 +77,7 @@
                 </Grid>
                 <TextBlock x:Name="CategoryNote" Style="{StaticResource Muted}" Margin="0,0,0,10"
                            Text="Add subjects and goals in Study → Plan." Visibility="Collapsed" />
-                <UniformGrid Columns="2">
-                    <RadioButton x:Name="CountdownMode" GroupName="TimerMode" Style="{StaticResource TimerChoice}"
-                                 Content="Countdown" IsChecked="True" Checked="OnModeChanged" Margin="0,0,5,0" />
-                    <RadioButton x:Name="StopwatchMode" GroupName="TimerMode" Style="{StaticResource TimerChoice}"
-                                 Content="Stopwatch" Checked="OnModeChanged" Margin="5,0,0,0" />
-                </UniformGrid>
-                <StackPanel x:Name="CountdownSetup" Margin="0,10,0,0">
+                <StackPanel x:Name="CountdownSetup">
                     <UniformGrid Columns="3">
                         <RadioButton x:Name="Preset30" GroupName="FocusDuration" Style="{StaticResource TimerChoice}"
                                      IsChecked="True" Checked="OnPreset" Tag="30" Margin="0,0,4,0"
@@ -138,57 +102,76 @@
                             </StackPanel>
                         </RadioButton>
                     </UniformGrid>
-                    <Grid Margin="0,10,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="78" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Label x:Name="DurationLabel" Content="Custom duration" Target="{Binding ElementName=DurationBox}"
-                               Padding="0" VerticalAlignment="Center" Foreground="{StaticResource PanelText}" />
-                        <TextBox x:Name="DurationBox" Grid.Column="1" Text="30" MaxLength="3" TextChanged="OnDurationChanged"
-                                 HorizontalContentAlignment="Center"
-                                 AutomationProperties.LabeledBy="{Binding ElementName=DurationLabel}" />
-                        <TextBlock Text="min" Grid.Column="2" VerticalAlignment="Center" Margin="7,0,0,0"
-                                   Foreground="{StaticResource PanelMuted}" />
-                    </Grid>
                 </StackPanel>
                 <TextBlock x:Name="SessionReward" Style="{StaticResource Muted}" Margin="0,9,0,9" />
-                <CheckBox x:Name="PauseWhenAway" Content="Pause when I’m away for 5 minutes" Padding="1,4" />
-                <TextBlock Text="With no keyboard or mouse input, the timer pauses and those minutes don’t count. Turn this off to study from paper."
-                           Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,7" />
-                <Expander Header="Focus guard" Foreground="{StaticResource PanelText}">
-                    <StackPanel Margin="0,8,0,0">
-                        <CheckBox x:Name="GuardEnabled" Content="Pause while a selected app is active"
-                                  Checked="OnGuardChanged" Unchecked="OnGuardChanged" Padding="1,4" />
-                        <StackPanel x:Name="GuardOptions" Margin="0,6,0,0" Visibility="Collapsed">
-                            <CheckBox x:Name="GuardBrowsers" Content="Include Chrome, Edge, Firefox and other common browsers" />
-                            <TextBlock Text="The timer pauses whenever a browser is active, unless its window title contains an allowed word below."
-                                       Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,7" />
-                            <Label x:Name="AppListLabel" Content="Watched apps · process names (.exe)"
-                                   Target="{Binding ElementName=AppNamesBox}" Foreground="{StaticResource PanelText}" Padding="0" />
-                            <TextBox x:Name="AppNamesBox" Margin="0,4,0,6" AcceptsReturn="True" TextWrapping="Wrap"
-                                     Height="70" VerticalScrollBarVisibility="Auto" MaxLength="8192" VerticalContentAlignment="Top"
-                                     AutomationProperties.LabeledBy="{Binding ElementName=AppListLabel}" />
-                            <Button x:Name="CaptureApp" Content="Capture active app in 5 seconds" Click="OnCaptureApp"
-                                    HorizontalAlignment="Left" Margin="0,0,0,4" />
-                            <TextBlock x:Name="CaptureNote" Text="Press the button, then switch to the app to add."
-                                       Style="{StaticResource Muted}" />
-                            <Label x:Name="AllowedTitlesLabel" Content="Allowed window titles · e.g. LQDOJ, Codeforces"
-                                   Target="{Binding ElementName=AllowedTitlesBox}" Foreground="{StaticResource PanelText}"
-                                   Padding="0" Margin="0,10,0,0" />
-                            <TextBox x:Name="AllowedTitlesBox" Margin="0,4,0,4" AcceptsReturn="True" TextWrapping="Wrap"
-                                     Height="50" VerticalScrollBarVisibility="Auto" MaxLength="4096" VerticalContentAlignment="Top"
-                                     AutomationProperties.LabeledBy="{Binding ElementName=AllowedTitlesLabel}" />
-                            <TextBlock Text="A watched app or browser keeps counting while its window title contains one of these words. Separate them with commas."
-                                       Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                <Button x:Name="StartButton" Content="Start 30 min" Click="OnStart" MinHeight="44"
+                        Style="{StaticResource PrimaryButton}" Margin="0,0,0,0" />
+                <Expander x:Name="MoreOptions" Margin="0,12,0,0" Foreground="{StaticResource PanelText}"
+                          AutomationProperties.Name="More timer options">
+                    <Expander.Header>
+                        <StackPanel>
+                            <TextBlock Text="More options" FontWeight="SemiBold" />
+                            <TextBlock x:Name="OptionsSummary" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
                         </StackPanel>
-                        <TextBlock Text="During a guarded session, PitoRealm checks the name and title of the active window."
-                                   Style="{StaticResource Muted}" Margin="0,5,0,0" />
+                    </Expander.Header>
+                    <StackPanel Margin="0,10,0,0">
+                        <UniformGrid Columns="2">
+                            <RadioButton x:Name="CountdownMode" GroupName="TimerMode" Style="{StaticResource TimerChoice}"
+                                         Content="Countdown" IsChecked="True" Checked="OnModeChanged" Margin="0,0,5,0" />
+                            <RadioButton x:Name="StopwatchMode" GroupName="TimerMode" Style="{StaticResource TimerChoice}"
+                                         Content="Stopwatch" Checked="OnModeChanged" Margin="5,0,0,0" />
+                        </UniformGrid>
+                        <Grid x:Name="CustomDurationRow" Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="78" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Label x:Name="DurationLabel" Content="Custom duration" Target="{Binding ElementName=DurationBox}"
+                                       Padding="0" VerticalAlignment="Center" Foreground="{StaticResource PanelText}" />
+                                <TextBox x:Name="DurationBox" Grid.Column="1" Text="30" MaxLength="3" TextChanged="OnDurationChanged"
+                                         HorizontalContentAlignment="Center"
+                                         AutomationProperties.LabeledBy="{Binding ElementName=DurationLabel}" />
+                                <TextBlock Text="min" Grid.Column="2" VerticalAlignment="Center" Margin="7,0,0,0"
+                                           Foreground="{StaticResource PanelMuted}" />
+                        </Grid>
+                        <Border Height="10" />
+                        <CheckBox x:Name="PauseWhenAway" Content="Pause when I’m away for 5 minutes" Padding="1,4"
+                                  Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                        <TextBlock Text="With no keyboard or mouse input, the timer pauses and those minutes don’t count. Turn this off to study from paper."
+                                   Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,7" />
+                        <Expander Header="Focus guard" Foreground="{StaticResource PanelText}">
+                            <StackPanel Margin="0,8,0,0">
+                                <CheckBox x:Name="GuardEnabled" Content="Pause while a selected app is active"
+                                          Checked="OnGuardChanged" Unchecked="OnGuardChanged" Padding="1,4" />
+                                <StackPanel x:Name="GuardOptions" Margin="0,6,0,0" Visibility="Collapsed">
+                                    <CheckBox x:Name="GuardBrowsers" Content="Include Chrome, Edge, Firefox and other common browsers" />
+                                    <TextBlock Text="The timer pauses whenever a browser is active, unless its window title contains an allowed word below."
+                                               Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,7" />
+                                    <Label x:Name="AppListLabel" Content="Watched apps · process names (.exe)"
+                                           Target="{Binding ElementName=AppNamesBox}" Foreground="{StaticResource PanelText}" Padding="0" />
+                                    <TextBox x:Name="AppNamesBox" Margin="0,4,0,6" AcceptsReturn="True" TextWrapping="Wrap"
+                                             Height="70" VerticalScrollBarVisibility="Auto" MaxLength="8192" VerticalContentAlignment="Top"
+                                             AutomationProperties.LabeledBy="{Binding ElementName=AppListLabel}" />
+                                    <Button x:Name="CaptureApp" Content="Capture active app in 5 seconds" Click="OnCaptureApp"
+                                            HorizontalAlignment="Left" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="CaptureNote" Text="Press the button, then switch to the app to add."
+                                               Style="{StaticResource Muted}" />
+                                    <Label x:Name="AllowedTitlesLabel" Content="Allowed window titles · e.g. LQDOJ, Codeforces"
+                                           Target="{Binding ElementName=AllowedTitlesBox}" Foreground="{StaticResource PanelText}"
+                                           Padding="0" Margin="0,10,0,0" />
+                                    <TextBox x:Name="AllowedTitlesBox" Margin="0,4,0,4" AcceptsReturn="True" TextWrapping="Wrap"
+                                             Height="50" VerticalScrollBarVisibility="Auto" MaxLength="4096" VerticalContentAlignment="Top"
+                                             AutomationProperties.LabeledBy="{Binding ElementName=AllowedTitlesLabel}" />
+                                    <TextBlock Text="A watched app or browser keeps counting while its window title contains one of these words. Separate them with commas."
+                                               Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBlock Text="During a guarded session, PitoRealm checks the name and title of the active window."
+                                           Style="{StaticResource Muted}" Margin="0,5,0,0" />
+                            </StackPanel>
+                        </Expander>
                     </StackPanel>
                 </Expander>
-                <Button x:Name="StartButton" Content="Start 30 min" Click="OnStart" MinHeight="44"
-                        Style="{StaticResource PrimaryButton}" Margin="0,12,0,0" />
             </StackPanel>
             <StackPanel x:Name="Running" Visibility="Collapsed" Margin="0,13,0,0">
                 <TextBlock x:Name="GuardNote" TextWrapping="Wrap" Foreground="{StaticResource PanelAccent}"

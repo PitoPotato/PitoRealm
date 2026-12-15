@@ -1,0 +1,59 @@
+<UserControl x:Class="PitoRealm.Desktop.Panel.HomePanel" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{DynamicResource PanelFont}" FontSize="13" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <ResourceDictionary Source="StreetTheme.xaml" />
+    </UserControl.Resources>
+    <ScrollViewer Background="{StaticResource PanelBackground}" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="22,18,22,20">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                <TextBlock x:Name="Greeting" Text="Today" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PanelText}" />
+                <TextBlock x:Name="DateLine" Style="{StaticResource Muted}" VerticalAlignment="Bottom" Margin="12,0,0,4" />
+            </StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.5*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Background="{StaticResource CityInset}" BorderBrush="{StaticResource PanelAccent}" BorderThickness="1" Padding="16">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <Button x:Name="ChangeSubject" DockPanel.Dock="Right" Click="OnOpenTimer" Padding="10,3"
+                                    ToolTip="Choose subject, task and options on the Timer tab" />
+                            <TextBlock Text="Start a focus session" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       Foreground="{StaticResource PanelText}" />
+                        </DockPanel>
+                        <UniformGrid x:Name="Durations" Columns="3" Margin="0,0,0,10" />
+                        <Button x:Name="StartButton" Click="OnStart" MinHeight="46" FontSize="15" Style="{StaticResource PrimaryButton}" />
+                        <TextBlock x:Name="StartNote" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Background="{StaticResource CityInset}" BorderBrush="{StaticResource CityEdge}" BorderThickness="1" Padding="16">
+                    <StackPanel>
+                        <TextBlock x:Name="StreakLine" FontSize="20" FontWeight="Bold" Foreground="{StaticResource PanelAccent}" />
+                        <TextBlock x:Name="StreakNote" TextWrapping="Wrap" Margin="0,4,0,10" Foreground="{StaticResource PanelText}" />
+                        <ProgressBar x:Name="TodayProgress" Height="8" Maximum="1" BorderThickness="0" Foreground="{StaticResource PanelAccent}" Background="{StaticResource PanelSurface}" />
+                        <TextBlock x:Name="TodayLine" Style="{StaticResource Muted}" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <TextBlock Text="Needs attention" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" Margin="0,20,0,8" />
+            <StackPanel x:Name="Alerts" AutomationProperties.Name="Needs attention" />
+            <Border x:Name="GoalCard" Background="{StaticResource CityInset}" BorderBrush="{StaticResource CityEdge}" BorderThickness="1"
+                    Padding="14,12" Margin="0,14,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="View era" Click="OnEras" VerticalAlignment="Center" Margin="12,0,0,0" Padding="12,4" />
+                    <StackPanel>
+                        <TextBlock x:Name="GoalTitle" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" />
+                        <ProgressBar x:Name="GoalProgress" Height="8" Maximum="1" BorderThickness="0" Foreground="{StaticResource PanelAccent}" Background="{StaticResource PanelSurface}" Margin="0,7,0,6" />
+                        <TextBlock x:Name="GoalNote" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

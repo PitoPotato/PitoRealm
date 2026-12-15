@@ -134,6 +134,8 @@ internal sealed class FocusData
     public long ActiveSinceAwakeTicks { get; set; }
     public FocusBreakData? Breaks { get; set; }
     public StudySessionSummary? TimerSummary { get; set; }
+    /// <summary>Earlier parts of this session, each studied for another subject or task, in order.</summary>
+    public List<FocusPart> Parts { get; set; } = [];
 
     [System.Text.Json.Serialization.JsonIgnore]
     public long? StudyDayTicks { get; set; }
@@ -201,6 +203,13 @@ internal sealed class FocusData
             TimerSummary = TimerSummary
         };
     }
+}
+
+internal sealed class FocusPart
+{
+    public string? StudySubjectId { get; set; }
+    public string? StudyTaskId { get; set; }
+    public long ElapsedTicks { get; set; }
 }
 
 internal sealed class IncidentData

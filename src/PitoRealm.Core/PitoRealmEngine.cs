@@ -180,7 +180,7 @@ public sealed class PitoRealmEngine : IDisposable
                     return receipt;
                 }
 
-                bool common = command is StartFocus or StartStudySession or CancelFocus or StopFocus or SaveFocus or ConvertCoins or SetAutoTopUp
+                bool common = command is StartFocus or StartStudySession or SwitchStudySubject or CancelFocus or StopFocus or SaveFocus or ConvertCoins or SetAutoTopUp
                     or ConfigureStudyBreaks or BeginStudyBreak or EndStudyBreak;
                 CommandResult result = command switch
                 {

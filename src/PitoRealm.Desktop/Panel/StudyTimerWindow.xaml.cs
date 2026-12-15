@@ -34,6 +34,10 @@ internal sealed partial class StudyTimerWindow : Window
     private int flameFrame;
     private bool restingFlame;
     private (int Count, int Milestone)? medal;
+    private StudyCategories? categories;
+    private bool loadingCategories;
+    // What the next session studies. Starts from the last session's choice.
+    private (string? Subject, string? Task)? nextChoice;
 
     private StudyTimerWindow(GameService game, Action showStudy, Action showSettings)
     {
@@ -117,6 +121,7 @@ internal sealed partial class StudyTimerWindow : Window
             game.Updated += OnUpdate;
             game.ClockUpdated += OnUpdate;
             SystemParameters.StaticPropertyChanged += OnMotionPreference;
+            categories = null;
             Render(game.Latest);
         }
         else
@@ -193,6 +198,7 @@ internal sealed partial class StudyTimerWindow : Window
         if (MiniStatus.Text != label)
             MiniStatus.Text = label;
         MiniStatus.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RenderSubject(snapshot);
         MiniAction.IsEnabled = !busy;
         MiniAction.Content = session is null ? "Start" : "Save & end";
         AutomationProperties.SetName(MiniAction, session is null ? "Start study" : "Save and end study session");
@@ -208,7 +214,149 @@ internal sealed partial class StudyTimerWindow : Window
             BreakAction.Visibility = Visibility.Collapsed;
         MiniAction.Style = BreakAction.Visibility == Visibility.Collapsed
             ? (Style)FindResource("PrimaryButton") : (Style)FindResource(typeof(Button));
+        UpdateActions();
     }
+
+    /// <summary>
+    /// The buttons fold into a thin edge until the pointer or keyboard is on the timer, while a menu is open,
+    /// or while a break asks for an answer.
+    /// </summary>
+    private void UpdateActions()
+    {
+        bool show = IsMouseOver || IsKeyboardFocusWithin || Options.IsOpen || SubjectMenu.IsOpen || busy ||
+                    confirmCancel || BreakAction.Visibility == Visibility.Visible;
+        ActionContent.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        MiniActionFrame.Padding = show ? new Thickness(5, 4, 5, 5) : new Thickness(0, 0, 0, 5);
+    }
+
+    private void OnPointerChanged(object sender, System.Windows.Input.MouseEventArgs args) => UpdateActions();
+
+    private void OnFocusWithinChanged(object sender, DependencyPropertyChangedEventArgs args) => UpdateActions();
+
+    private (string? Subject, string? Task) CurrentChoice(CitySnapshot? snapshot)
+    {
+        if (session is { } active)
+            return (active.StudySubjectId, active.StudyTaskId);
+        if (nextChoice is { } chosen)
+            return chosen;
+        return snapshot?.LastFocus is { } last ? (last.StudySubjectId, last.StudyTaskId) : (null, null);
+    }
+
+    private void RenderSubject(CitySnapshot? snapshot)
+    {
+        if (categories is null)
+            LoadCategories();
+        var (subjectId, taskId) = CurrentChoice(snapshot);
+        StudySubject? subject = categories?.Subjects.FirstOrDefault(item => item.Id == subjectId);
+        StudyTask? task = categories?.Tasks.FirstOrDefault(item => item.Id == taskId && item.CompletedOn is null);
+        string text = subject is null ? "No subject" : task is null ? subject.Name : $"{subject.Name} · {task.Title}";
+        SubjectText.Text = $"{text} ▾";
+        AutomationProperties.SetName(SubjectButton, $"Studying {text}. Choose another subject or task");
+        SubjectButton.IsEnabled = !busy && session?.StudyBreak?.IsResting != true;
+    }
+
+    private async void LoadCategories()
+    {
+        if (loadingCategories)
+            return;
+        loadingCategories = true;
+        StudyCategories loaded;
+        try
+        {
+            loaded = await game.StudyCategoriesAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Study tracking is off for this save: the timer still runs without subjects.
+            loaded = new StudyCategories(0, [], []);
+        }
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            categories = loaded;
+            loadingCategories = false;
+            if (IsVisible)
+                RenderSubject(game.Latest);
+        });
+    }
+
+    private async void OnSubjectButton(object sender, RoutedEventArgs args)
+    {
+        if (SubjectMenu.IsOpen)
+        {
+            SubjectMenu.IsOpen = false;
+            return;
+        }
+        try
+        {
+            categories = await game.StudyCategoriesAsync();
+        }
+        catch (Exception)
+        {
+            categories ??= new StudyCategories(0, [], []);
+        }
+        BuildSubjectChoices();
+        SubjectMenu.IsOpen = true;
+        UpdateActions();
+        if (SubjectChoices.Children.OfType<Button>().FirstOrDefault(button => button.Tag is true) is { } current)
+            current.Focus();
+        else if (SubjectChoices.Children.OfType<Button>().FirstOrDefault() is { } first)
+            first.Focus();
+    }
+
+    private void BuildSubjectChoices()
+    {
+        SubjectChoices.Children.Clear();
+        var (subjectId, taskId) = CurrentChoice(game.Latest);
+        SubjectChoices.Children.Add(Choice("No subject", null, null, subjectId is null, indent: false));
+        foreach (StudySubject subject in categories?.Subjects ?? [])
+        {
+            SubjectChoices.Children.Add(Choice(subject.Name, subject.Id, null, subjectId == subject.Id && taskId is null, indent: false));
+            foreach (StudyTask task in categories!.Tasks.Where(item => item.SubjectId == subject.Id && item.CompletedOn is null))
+                SubjectChoices.Children.Add(Choice(task.Title, subject.Id, task.Id, taskId == task.Id, indent: true));
+        }
+        if (categories?.Subjects.Count is null or 0)
+            SubjectChoices.Children.Add(new TextBlock
+            {
+                Text = "Add subjects and tasks in Study → Plan.", TextWrapping = TextWrapping.Wrap, FontSize = 12,
+                Margin = new Thickness(6, 6, 6, 2), Foreground = (System.Windows.Media.Brush)FindResource("PanelMuted")
+            });
+    }
+
+    private Button Choice(string label, string? subjectId, string? taskId, bool current, bool indent)
+    {
+        var button = new Button
+        {
+            Content = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis },
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(indent ? 14 : 0, 0, 0, 2),
+            Padding = new Thickness(8, 4, 8, 4),
+            FontWeight = indent ? FontWeights.Normal : FontWeights.SemiBold,
+            Tag = current
+        };
+        if (current)
+            button.Foreground = (System.Windows.Media.Brush)FindResource("PanelAccent");
+        AutomationProperties.SetName(button, indent ? $"Task {label}" : label);
+        button.Click += async (_, _) => await Pick(subjectId, taskId);
+        return button;
+    }
+
+    private async Task Pick(string? subjectId, string? taskId)
+    {
+        SubjectMenu.IsOpen = false;
+        if (session is { } active)
+        {
+            await Run(() => game.ExecuteAsync(new SwitchStudySubject(active.Id)
+            {
+                StudySubjectId = taskId is null ? subjectId : null,
+                StudyTaskId = taskId
+            }));
+            return;
+        }
+        nextChoice = (subjectId, taskId);
+        Render(game.Latest);
+    }
+
+    private void OnSubjectMenuClosed(object? sender, EventArgs args) => UpdateActions();
 
     private async void OnMiniAction(object sender, RoutedEventArgs args)
     {
@@ -216,7 +364,13 @@ internal sealed partial class StudyTimerWindow : Window
             return;
         if (session is not { } active)
         {
-            await Run(() => game.StartStudyAsync(duration, game.FocusSettings, null, null));
+            var (subjectId, taskId) = CurrentChoice(game.Latest);
+            // A task finished or a subject removed since it was picked: start without it rather than fail.
+            if (taskId is not null && categories?.Tasks.Any(task => task.Id == taskId && task.CompletedOn is null) != true)
+                taskId = null;
+            if (subjectId is not null && categories?.Subjects.Any(subject => subject.Id == subjectId) != true)
+                subjectId = null;
+            await Run(() => game.StartStudyAsync(duration, game.FocusSettings, taskId is null ? subjectId : null, taskId));
             return;
         }
         await Run(() => game.ExecuteAsync(new SaveFocus(active.Id)));
@@ -300,6 +454,7 @@ internal sealed partial class StudyTimerWindow : Window
 
     private void OnOptionsClosed(object? sender, EventArgs args)
     {
+        UpdateActions();
         if (!confirmCancel)
             return;
         confirmCancel = false;

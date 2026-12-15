@@ -205,16 +205,46 @@ internal static class StudyTracking
     {
         if (changes.State.Study is not { } profile || focus.ElapsedTicks < TimeSpan.TicksPerMillisecond)
             return;
-        StudyTask? task = profile.Tasks.Find(item => item.Id == focus.StudyTaskId);
-        var entry = new StudyEntry(focus.Id, StudyRules.LocalDay(at), focus.ElapsedTicks / TimeSpan.TicksPerMillisecond,
-            focus.StudySubjectId ?? task?.SubjectId, task?.Id, "", StudySource.Timer)
+        long total = focus.ElapsedTicks / TimeSpan.TicksPerMillisecond;
+        // A session that switched subjects is stored as one entry per part. The first keeps the session's id and
+        // summary; the rest add a suffix so history can still count them as one session.
+        var parts = focus.Parts
+            .Select(part => (part.StudySubjectId, part.StudyTaskId, Milliseconds: part.ElapsedTicks / TimeSpan.TicksPerMillisecond))
+            .ToList();
+        long earlier = parts.Sum(part => part.Milliseconds);
+        parts.Add((focus.StudySubjectId, focus.StudyTaskId, Math.Max(0, total - earlier)));
+        if (parts.Count > 1 && parts[^1].Milliseconds < Rules.MinimumSavedStudyTicks / TimeSpan.TicksPerMillisecond)
         {
-            TimerSummary = focus.TimerSummary
-        };
-        // History and streak rewards use the whole session. The flame uses the portion after midnight.
+            // A last part under a minute joins the one before it.
+            var last = parts[^1];
+            parts.RemoveAt(parts.Count - 1);
+            parts[^1] = parts[^1] with { Milliseconds = parts[^1].Milliseconds + last.Milliseconds };
+        }
+
+        // The flame counts only the time after midnight, which is the end of the session.
         long? dayMilliseconds = focus.StudyDayTicks / TimeSpan.TicksPerMillisecond;
-        AddEntry(changes, profile, entry, at, eligible: true,
-            dayMilliseconds: dayMilliseconds == entry.ElapsedMilliseconds ? null : dayMilliseconds);
+        long afterMidnight = dayMilliseconds ?? total;
+        var dayShares = new long[parts.Count];
+        for (int index = parts.Count - 1; index >= 0; index--)
+        {
+            dayShares[index] = Math.Min(parts[index].Milliseconds, afterMidnight);
+            afterMidnight -= dayShares[index];
+        }
+
+        DateOnly day = StudyRules.LocalDay(at);
+        for (int index = 0; index < parts.Count; index++)
+        {
+            var (subjectId, taskId, milliseconds) = parts[index];
+            StudyTask? task = profile.Tasks.Find(item => item.Id == taskId);
+            var entry = new StudyEntry(index == 0 ? focus.Id : $"{focus.Id}{StudyJournal.PartSeparator}{index + 1}", day,
+                milliseconds, subjectId ?? task?.SubjectId, task?.Id, "", StudySource.Timer)
+            {
+                TimerSummary = index == 0 ? focus.TimerSummary : null
+            };
+            // History and streak rewards use the whole session; rewards are settled once a day, so parts never pay twice.
+            AddEntry(changes, profile, entry, at, eligible: true,
+                dayMilliseconds: dayShares[index] == milliseconds ? null : dayShares[index]);
+        }
     }
 
     public static StudyTimerDay TimerDay(ChangeSet changes, StudyProfile profile, DateOnly today)

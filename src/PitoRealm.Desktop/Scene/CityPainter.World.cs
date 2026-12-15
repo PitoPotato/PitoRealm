@@ -146,25 +146,32 @@ internal sealed partial class CityPainter
         CompositeBuildingGlow();
     }
 
+    // The bar names a number only when it needs attention: a calm city shows the street, coins and buttons alone.
+    internal const long StatusWarningMilliseconds = 24 * 3_600_000L;
+
     private void PaintWorldStatus(DistrictView district, WorldView world)
     {
         bool alert = world.Event is not null;
         canvas.Fill(0, WorldStatusTop, canvas.Width, Height - WorldStatusTop, StatusBackground);
         canvas.Fill(0, WorldStatusTop, canvas.Width, 1, alert ? WarningInk : StatusBorder);
-        Shape(canvas, 7, 35, world.FuelReserve is not null ? Flame : Bolt, district.HasPower ? PowerInk : WarningInk);
+        int x = 7;
         int draw = world.PowerGrid?.DrawPerHour ?? world.FuelReserve?.DrawPerHour ?? 0;
-        string status = !district.HasPower ? "OFF" : draw == 0
-            ? district.ReservedLoad > 0 ? "LOCAL" : "IDLE"
-            : PowerRemaining(district.ReserveMilliseconds);
-        canvas.Text(15, 35, status, district.HasPower ? Ink : WarningInk);
-        canvas.Text(49, 35, $"PD {district.PolicePoints}", PoliceInk);
-        canvas.Text(77, 35, $"MIL {district.ArmyPoints}", ArmyInk);
+        if (!district.HasPower || draw > 0 && district.ReserveMilliseconds < StatusWarningMilliseconds)
+        {
+            Shape(canvas, x, 35, world.FuelReserve is not null ? Flame : Bolt, district.HasPower ? PowerInk : WarningInk);
+            x += 8 + canvas.Text(x + 8, 35, district.HasPower ? PowerRemaining(district.ReserveMilliseconds) : "OFF", WarningInk) + 6;
+        }
+        if (world.Population > 0 && world.Food.HoursLeft is { } hours && hours * 3_600_000m < StatusWarningMilliseconds)
+            x += canvas.Text(x, 35, $"FOOD {PowerRemaining((long)(hours * 3_600_000m))}", WarningInk) + 6;
         if (world.Event is { } episode)
         {
             DateTimeOffset deadline = episode.Stage == WorldEventStage.Warning ? episode.StartsAt : episode.RetreatAt;
             long remaining = Math.Max(0, (long)(deadline - episode.ObservedAt).TotalMilliseconds);
             string time = remaining < 60_000 ? Clock(remaining) : PowerRemaining(remaining);
-            canvas.Text(114, 35, $"! {time}", WarningInk);
+            x += canvas.Text(x, 35, $"! {time}", WarningInk) + 6;
+            // Defense only matters while an incident is near.
+            x += canvas.Text(x, 35, $"PD {district.PolicePoints}", PoliceInk) + 5;
+            canvas.Text(x, 35, $"MIL {district.ArmyPoints}", ArmyInk);
         }
     }
 

@@ -5,7 +5,8 @@
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize" WindowStyle="None" ShowInTaskbar="False"
         AllowsTransparency="True" Topmost="True"
         UseLayoutRounding="True" SnapsToDevicePixels="True" FontFamily="{DynamicResource PanelFont}" FontSize="13"
-        KeyDown="OnKeyDown" Background="Transparent" Foreground="{DynamicResource PanelText}">
+        KeyDown="OnKeyDown" MouseEnter="OnPointerChanged" MouseLeave="OnPointerChanged"
+        IsKeyboardFocusWithinChanged="OnFocusWithinChanged" Background="Transparent" Foreground="{DynamicResource PanelText}">
     <Window.Resources>
         <ResourceDictionary Source="StreetTheme.xaml" />
     </Window.Resources>
@@ -24,13 +25,19 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="56" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Viewbox StretchDirection="DownOnly">
                     <TextBlock x:Name="MiniClock" FontSize="48"
                                Typography.NumeralAlignment="Tabular" FontWeight="Bold"
                                Foreground="{StaticResource PanelAccent}" />
                 </Viewbox>
-                <TextBlock Grid.Row="1" x:Name="MiniStatus" FontSize="12" TextAlignment="Center"
+                <Button Grid.Row="1" x:Name="SubjectButton" Click="OnSubjectButton" HorizontalAlignment="Center"
+                        Padding="6,1" MinHeight="0" Margin="0,0,0,2" Cursor="Hand" Background="Transparent" BorderThickness="0"
+                        Foreground="{StaticResource PanelAccent}" ToolTip="Choose what you are studying">
+                    <TextBlock x:Name="SubjectText" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+                </Button>
+                <TextBlock Grid.Row="2" x:Name="MiniStatus" FontSize="12" TextAlignment="Center"
                            Foreground="{StaticResource PanelMuted}" TextWrapping="Wrap" Visibility="Collapsed"
                            AutomationProperties.LiveSetting="Polite" />
             </Grid>
@@ -43,7 +50,7 @@
                RenderOptions.BitmapScalingMode="NearestNeighbor" MouseLeftButtonDown="OnDragMini" />
         <Border x:Name="MiniActionFrame" Grid.Row="2" Margin="17,0,17,0" Padding="5,4,5,5" Background="{StaticResource PanelBackground}"
                 BorderBrush="{StaticResource PanelBorder}" BorderThickness="1,0,1,1">
-            <StackPanel>
+            <StackPanel x:Name="ActionContent">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -64,6 +71,15 @@
                         Style="{StaticResource PrimaryButton}" />
             </StackPanel>
         </Border>
+        <Popup x:Name="SubjectMenu" PlacementTarget="{Binding ElementName=SubjectButton}" Placement="Bottom"
+               StaysOpen="False" AllowsTransparency="True" Closed="OnSubjectMenuClosed">
+            <Border Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource PanelBorder}"
+                    BorderThickness="1" Padding="6" KeyDown="OnKeyDown" KeyboardNavigation.TabNavigation="Cycle">
+                <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="SubjectChoices" Width="210" AutomationProperties.Name="Subjects and tasks" />
+                </ScrollViewer>
+            </Border>
+        </Popup>
         <Popup x:Name="Options" PlacementTarget="{Binding ElementName=OptionsButton}" Placement="Bottom"
                StaysOpen="False" AllowsTransparency="True" Opened="OnOptionsOpened" Closed="OnOptionsClosed">
             <Border Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource PanelBorder}"

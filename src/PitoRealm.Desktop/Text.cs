@@ -25,6 +25,48 @@ internal static class Text
 
     public static string Wallet(Coins coins) => $"{coins.Copper} copper · {coins.Silver} silver · {coins.Gold} gold";
 
+    /// <summary>What the wallet lacks for a price, such as "Need 3 more silver", or null when it is enough.</summary>
+    public static string? Shortfall(Coins wallet, Coins price)
+    {
+        if (wallet.Covers(price))
+            return null;
+        var parts = new List<string>();
+        if (price.Gold > wallet.Gold)
+            parts.Add($"{price.Gold - wallet.Gold} more gold");
+        if (price.Silver > wallet.Silver)
+            parts.Add($"{price.Silver - wallet.Silver} more silver");
+        if (price.Copper > wallet.Copper)
+            parts.Add($"{price.Copper - wallet.Copper} more copper");
+        return "Need " + string.Join(", ", parts) + (CoveredByExchange(wallet, price) ? " · exchange in Wallet" : "");
+    }
+
+    /// <summary>
+    /// Whether one-way exchanges, gold to silver to copper, would let the wallet pay the price. Uses the
+    /// wallet's real rates, so it agrees with what the Wallet tab can do.
+    /// </summary>
+    public static bool CoveredByExchange(Coins wallet, Coins price)
+    {
+        long gold = wallet.Gold - price.Gold;
+        if (gold < 0)
+            return false;
+        long silver = wallet.Silver - price.Silver;
+        long silverRate = Rules.CoinExchangeRate(Currency.Gold, Currency.Silver);
+        if (silver < 0)
+        {
+            long trades = (-silver + silverRate - 1) / silverRate;
+            if (trades > gold)
+                return false;
+            gold -= trades;
+            silver += trades * silverRate;
+        }
+        long copper = wallet.Copper - price.Copper;
+        if (copper >= 0)
+            return true;
+        long copperRate = Rules.CoinExchangeRate(Currency.Silver, Currency.Copper);
+        long neededSilver = (-copper + copperRate - 1) / copperRate;
+        return silver + gold * silverRate >= neededSilver;
+    }
+
     public static string Price(Coins price)
     {
         var parts = new List<string>();
@@ -61,16 +103,6 @@ internal static class Text
             : $"Need {Price(missing)}";
     }
 
-    private static bool CoveredByExchange(Coins wallet, Coins price)
-    {
-        if (wallet.Gold < price.Gold)
-            return false;
-        long silver = wallet.Silver + 3 * (wallet.Gold - price.Gold);
-        if (silver < price.Silver)
-            return false;
-        return wallet.Copper + 2 * (silver - price.Silver) >= price.Copper;
-    }
-
     public static string Clock(long milliseconds)
     {
         var time = TimeSpan.FromMilliseconds(Math.Max(0, milliseconds));
@@ -86,7 +118,7 @@ internal static class Text
             return $"{(int)time.TotalDays} d {time.Hours} h";
         if (time.TotalHours >= 1)
             return $"{(int)time.TotalHours} h {time.Minutes} min";
-        return $"{time.Minutes} min";
+        return time.Minutes == 0 && time.Ticks > 0 ? "under 1 min" : $"{time.Minutes} min";
     }
 
     public static string When(DateTimeOffset time) =>

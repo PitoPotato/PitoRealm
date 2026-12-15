@@ -150,4 +150,37 @@
             </Setter.Value>
         </Setter>
     </Style>
+        <Style x:Key="TimerChoice" TargetType="RadioButton">
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Foreground" Value="{StaticResource PanelText}" />
+            <Setter Property="Background" Value="{StaticResource PanelSurface}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Choice" Padding="10,6" Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent" BorderThickness="0,0,0,2">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Choice" Property="Background" Value="{StaticResource PanelHover}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Choice" Property="Background" Value="#3E423A" />
+                                <Setter TargetName="Choice" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
+                                <Setter Property="Foreground" Value="{StaticResource PanelAccent}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Choice" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Choice" Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 </ResourceDictionary>
