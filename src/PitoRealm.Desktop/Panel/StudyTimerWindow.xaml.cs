@@ -26,6 +26,7 @@ internal sealed partial class StudyTimerWindow : Window
     private FocusView? session;
     private string? resultId;
     private bool renderedOnce;
+    private bool breakNeedsAnswer;
     private string status = "";
     private bool busy;
     private bool canPresent = true;
@@ -173,6 +174,7 @@ internal sealed partial class StudyTimerWindow : Window
         renderedOnce = true;
         bool resting = session?.StudyBreak?.IsResting == true;
         bool waiting = session?.StudyBreak?.AwaitingResume == true;
+        breakNeedsAnswer = waiting;
         long clock = session is { } active ? StudyTimerDisplay.Clock(active) : duration.GetValueOrDefault() * 60_000L;
         MiniClock.Text = Text.Clock(clock);
         string clockLabel = resting ? "Break time remaining" : session?.IsStopwatch == true ? "Study time" : "Study countdown";
@@ -224,12 +226,13 @@ internal sealed partial class StudyTimerWindow : Window
 
     /// <summary>
     /// The buttons fold into a thin edge until the pointer or keyboard is on the timer, while a menu is open,
-    /// or while a break asks for an answer.
+    /// or while a break that has ended waits for the learner to resume. A break that can merely be taken
+    /// (the button is there once the session has earned one) stays folded like the other buttons.
     /// </summary>
     private void UpdateActions()
     {
         bool show = IsMouseOver || IsKeyboardFocusWithin || Options.IsOpen || SubjectMenu.IsOpen || busy ||
-                    confirmCancel || BreakAction.Visibility == Visibility.Visible;
+                    confirmCancel || breakNeedsAnswer;
         ActionContent.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         MiniActionFrame.Padding = show ? new Thickness(5, 4, 5, 5) : new Thickness(0, 0, 0, 5);
     }
