@@ -117,6 +117,7 @@ public sealed record CommandResult(bool Success, string Code, string? EntityId =
 [JsonDerivedType(typeof(StartFocus), "startFocus")]
 [JsonDerivedType(typeof(CancelFocus), "cancelFocus")]
 [JsonDerivedType(typeof(StartStudySession), "startStudySession")]
+[JsonDerivedType(typeof(SwitchStudySubject), "switchStudySubject")]
 [JsonDerivedType(typeof(ConfigureStudyBreaks), "configureStudyBreaks")]
 [JsonDerivedType(typeof(BeginStudyBreak), "beginStudyBreak")]
 [JsonDerivedType(typeof(EndStudyBreak), "endStudyBreak")]
@@ -162,6 +163,17 @@ public sealed record StartStudySession(int? TargetMinutes = null, bool GuardEnab
     public bool PauseWhenAway { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StudyBreakSettings? Breaks { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StudySubjectId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StudyTaskId { get; init; }
+}
+/// <summary>
+/// Moves the running session to another subject or task. Minutes studied so far stay with the previous one,
+/// and the session, its breaks and its reward continue as one.
+/// </summary>
+public sealed record SwitchStudySubject(string SessionId) : GameCommand
+{
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StudySubjectId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -31,6 +31,7 @@ using PitoRealm.Host;
     ("old focus history migrates once and excess work reduces the remaining daily goal", StudyPlanning),
     ("study history uses exclusive cursors for entries on the same day and earlier dates", StudyHistoryPages),
     ("study analytics use exact time, rolling dates and paged history filters", StudyAnalytics),
+    ("switching subject mid-session splits the minutes and keeps one session and one reward", StudySubjectSwitch),
     ("the study calendar tracks a full local year and preserves the journal day", StudyYearCalendar),
     ("study summary backfill and task reassignment preserve streaks and time totals", StudySummaryMigration),
     ("timer sessions track a subject with or without a goal", StudyTimerCategories),
@@ -243,6 +244,38 @@ static void StudyAnalytics()
     StudyDashboard updated = world.Engine.GetStudyDashboard(40, uncategorized);
     Equal(2, updated.History.Count);
     Equal(0.5, updated.TodayPeriod!.Subjects.Single(subject => subject.SubjectId is null).Share);
+}
+
+static void StudySubjectSwitch()
+{
+    using var world = new World(unified: true);
+    world.Clock.GoTo(LocalStudyTime(2026, 12, 14, 8));
+    world.ReopenForStudy();
+    string math = world.Ok(new SaveStudySubject("Math")).EntityId!;
+    string english = world.Ok(new SaveStudySubject("English")).EntityId!;
+    string reading = world.Ok(new SaveStudyTask("Read chapter 3", english, null, null)).EntityId!;
+    string session = world.Ok(new StartStudySession(30) { StudySubjectId = math }).EntityId!;
+
+    // Under a minute on the first choice only corrects it.
+    world.Clock.Pass(TimeSpan.FromSeconds(20));
+    world.Ok(new SwitchStudySubject(session) { StudySubjectId = english });
+    world.Clock.Pass(TimeSpan.FromMinutes(10));
+    world.Ok(new SwitchStudySubject(session) { StudyTaskId = reading });
+    Equal(reading, world.Snapshot().ActiveFocus!.StudyTaskId);
+    Equal(english, world.Snapshot().ActiveFocus!.StudySubjectId);
+    world.Ok(new SwitchStudySubject(session) { StudySubjectId = math });
+    True(!world.Engine.Execute(new SwitchStudySubject(session) { StudySubjectId = "missing" }).Success);
+    world.Clock.Pass(TimeSpan.FromMinutes(20));
+
+    CitySnapshot done = world.Snapshot();
+    Equal(FocusStatus.Completed, done.LastFocus!.Status);
+    Equal(new Coins(Copper: 1), done.LastFocus.RewardCoins);
+    StudyPeriod day = world.Engine.GetStudyDashboard().TodayPeriod!;
+    Equal(1L, day.SessionCount);
+    Equal(1_800_000L, day.ElapsedMilliseconds);
+    Equal(1_180_000L, day.Subjects.Single(subject => subject.SubjectId == math).ElapsedMilliseconds);
+    Equal(620_000L, day.Subjects.Single(subject => subject.SubjectId == english).ElapsedMilliseconds);
+    True(!world.Engine.Execute(new SwitchStudySubject(session) { StudySubjectId = english }).Success);
 }
 
 static void StudyYearCalendar()

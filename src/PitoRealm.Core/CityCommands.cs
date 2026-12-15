@@ -9,6 +9,7 @@ internal static class CityCommands
             StartFocus start when Rules.RewardFor(start.Minutes) is not null => CreateFocus(changes, start.Minutes, at, awakeTicks),
             StartFocus => CommandResult.Error("invalid_focus_preset"),
             StartStudySession study => StartStudy(changes, study, at, awakeTicks, focusActivity),
+            SwitchStudySubject change => SwitchSubject(changes, change, at, awakeTicks),
             ConfigureStudyBreaks configure => ConfigureBreaks(changes, configure),
             BeginStudyBreak begin => BeginBreak(changes, begin, awakeTicks),
             EndStudyBreak end => EndBreak(changes, end, awakeTicks, focusActivity),
@@ -39,22 +40,57 @@ internal static class CityCommands
         StudyBreakSettings? breaks = command.Breaks ?? changes.State.BreakSettings;
         if (breaks is { IsValid: false })
             return CommandResult.Error("invalid_study_break_settings");
-        StudyProfile? profile = changes.State.Study;
-        string? subjectId = command.StudySubjectId;
-        if (command.StudyTaskId is { } taskId)
+        if (ResolveSubject(changes.State.Study, command.StudySubjectId, command.StudyTaskId) is { } invalid)
+            return invalid;
+        string? subjectId = command.StudyTaskId is { } taskId
+            ? changes.State.Study!.Tasks.Find(item => item.Id == taskId)!.SubjectId : command.StudySubjectId;
+
+        return CreateFocus(changes, command.TargetMinutes.GetValueOrDefault(), at, awakeTicks,
+            command.GuardEnabled ? focusActivity : null, subjectId, command.StudyTaskId, breaks, command.PauseWhenAway);
+    }
+
+    /// <summary>Returns an error when the subject or task cannot be studied, otherwise null.</summary>
+    private static CommandResult? ResolveSubject(StudyProfile? profile, string? subjectId, string? taskId)
+    {
+        if (taskId is not null)
         {
             StudyTask? task = profile?.Tasks.Find(item => item.Id == taskId && item.CompletedOn is null);
             if (task is null)
                 return CommandResult.Error("study_task_unavailable");
             if (subjectId is not null && subjectId != task.SubjectId)
                 return CommandResult.Error("study_category_unavailable");
-            subjectId = task.SubjectId;
+            return null;
         }
-        else if (subjectId is not null && profile?.Subjects.Exists(subject => subject.Id == subjectId) != true)
-            return CommandResult.Error("study_subject_unavailable");
+        return subjectId is not null && profile?.Subjects.Exists(subject => subject.Id == subjectId) != true
+            ? CommandResult.Error("study_subject_unavailable") : null;
+    }
 
-        return CreateFocus(changes, command.TargetMinutes.GetValueOrDefault(), at, awakeTicks,
-            command.GuardEnabled ? focusActivity : null, subjectId, command.StudyTaskId, breaks, command.PauseWhenAway);
+    private static CommandResult SwitchSubject(ChangeSet changes, SwitchStudySubject command, DateTimeOffset at, long awakeTicks)
+    {
+        if (changes.State.Focus is not { Status: FocusStatus.Running } session || session.Id != command.SessionId)
+            return CommandResult.Error("focus_not_found");
+        if (ResolveSubject(changes.State.Study, command.StudySubjectId, command.StudyTaskId) is { } invalid)
+            return invalid;
+        string? subjectId = command.StudyTaskId is { } taskId
+            ? changes.State.Study!.Tasks.Find(item => item.Id == taskId)!.SubjectId : command.StudySubjectId;
+        if (subjectId == session.StudySubjectId && command.StudyTaskId == session.StudyTaskId)
+            return CommandResult.Ok(session.Id);
+
+        long elapsed = session.ElapsedAt(awakeTicks);
+        long current = elapsed - session.Parts.Sum(part => part.ElapsedTicks);
+        // Under a minute on the old subject is a correction of the choice, not study worth its own entry.
+        if (current >= Rules.MinimumSavedStudyTicks)
+            session.Parts.Add(new FocusPart
+            {
+                StudySubjectId = session.StudySubjectId,
+                StudyTaskId = session.StudyTaskId,
+                ElapsedTicks = current
+            });
+        session.StudySubjectId = subjectId;
+        session.StudyTaskId = command.StudyTaskId;
+        changes.Record("focus_subject_switched", at, new { session = session.Id, subject = subjectId, task = command.StudyTaskId });
+        changes.Dirty = true;
+        return CommandResult.Ok(session.Id);
     }
 
     private static CommandResult CreateFocus(ChangeSet changes, int minutes, DateTimeOffset at, long awakeTicks,
