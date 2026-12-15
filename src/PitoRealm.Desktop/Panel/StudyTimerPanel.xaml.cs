@@ -21,6 +21,7 @@ internal sealed partial class StudyTimerPanel : UserControl
     // Results of sessions that ended before this panel existed, or long ago, are history, not news.
     private static readonly TimeSpan FreshResult = TimeSpan.FromMinutes(15);
     private readonly DateTimeOffset createdAt = DateTimeOffset.UtcNow;
+    private string? dismissedSummary;
     private bool built;
     private bool busy;
     private bool confirmCancel;
@@ -162,6 +163,14 @@ internal sealed partial class StudyTimerPanel : UserControl
         });
     }
 
+    private void OnSummaryDone(object sender, RoutedEventArgs args)
+    {
+        dismissedSummary = game.Latest?.LastFocus?.Id;
+        SessionSummary.Visibility = Visibility.Collapsed;
+        SetStatus("");
+        StartButton.Focus();
+    }
+
     private bool IsFresh(FocusView? last) => IsFreshResult(last, createdAt, DateTimeOffset.UtcNow);
 
     internal static bool IsFreshResult(FocusView? last, DateTimeOffset panelCreated, DateTimeOffset now) =>
@@ -169,13 +178,14 @@ internal sealed partial class StudyTimerPanel : UserControl
 
     private void ShowSessionSummary(FocusView? last)
     {
-        if (last is not { Status: FocusStatus.Completed, TimerSummary: { } summary })
+        if (last is not { Status: FocusStatus.Completed, TimerSummary: { } summary } || last.Id == dismissedSummary)
         {
             SessionSummary.Visibility = Visibility.Collapsed;
             return;
         }
 
-        SummaryTitle.Text = last.SavedEarly ? "Session saved early" : "Session summary";
+        string reward = last.RewardCoins == default ? "" : $" · +{Text.Price(last.RewardCoins)}";
+        SummaryTitle.Text = (last.SavedEarly ? "Session saved early" : "Session saved") + reward;
         SummaryStudy.Text = StudyTimerDisplay.Progress(last);
         SummaryBreaks.Text = StudyTimerDisplay.SummaryDetails(summary);
         SessionSummary.Visibility = Visibility.Visible;
@@ -219,7 +229,12 @@ internal sealed partial class StudyTimerPanel : UserControl
             return;
         bool stopwatch = StopwatchMode.IsChecked == true;
         int? minutes = EnteredMinutes();
-        CountdownSetup.Visibility = stopwatch ? Visibility.Collapsed : Visibility.Visible;
+        CountdownSetup.Visibility = CustomDurationRow.Visibility = stopwatch ? Visibility.Collapsed : Visibility.Visible;
+        // The folded options still say what they are set to, so most sessions start without opening them.
+        OptionsSummary.Text = string.Join(" · ",
+            stopwatch ? "Stopwatch" : minutes is { } custom ? $"Countdown {custom} min" : "Countdown",
+            PauseWhenAway.IsChecked == true ? "away pause on" : "away pause off",
+            GuardEnabled.IsChecked == true ? "focus guard on" : "focus guard off");
         ClockFace.Text = stopwatch ? "00:00" : minutes is { } duration ? Text.Clock(duration * 60_000L) : "--:--";
         ClockNote.Text = stopwatch ? "Stop the timer when you're done" : "Save anytime or finish the countdown";
         SessionReward.Text = stopwatch
@@ -230,10 +245,14 @@ internal sealed partial class StudyTimerPanel : UserControl
         StartButton.IsEnabled = !busy && CanStartWithCategory && (stopwatch || minutes.HasValue);
     }
 
+    private void OnOptionChanged(object sender, RoutedEventArgs args) => UpdateSetup();
+
     private void OnGuardChanged(object sender, RoutedEventArgs args)
     {
-        if (built)
-            GuardOptions.Visibility = GuardEnabled.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (!built)
+            return;
+        GuardOptions.Visibility = GuardEnabled.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSetup();
     }
 
     private async void OnCaptureApp(object sender, RoutedEventArgs args)
