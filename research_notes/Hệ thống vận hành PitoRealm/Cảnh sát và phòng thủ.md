@@ -1,113 +1,113 @@
-# Cảnh sát, quân đội và sự kiện của PitoRealm
+# PitoRealm police, military and events
 
-## Cảnh sát, quân đội và sửa chữa có vai trò gì
+## What role do the police, military and corrections play?
 
-### Kết luận
+### Conclusion
 
-Cảnh sát và công an là một lực lượng dân sự trong hệ thống, xử lý sự cố bên trong khu phố. Quân đội là lực lượng phòng thủ các mối nguy giả tưởng từ bên ngoài. Đội sửa chữa là lệnh phục hồi công trình do người chơi chi trả trực tiếp và dùng được cả khi thành phố mất dịch vụ.
+The police and police are a civilian force in the system, handling incidents within the neighborhood. The army is a defense force against fictional external threats. The repair team is a building restoration command paid directly by the player and can be used even when the city loses service.
 
-### Phát hiện có nguồn
+### Source detected
 
-- Dev diary của Cities: Skylines II mô tả tầng che phủ tại chỗ của đồn cảnh sát và tầng tuần tra khác, có thể giới hạn xe công vụ theo khu được phân công. Cùng hệ thống đặt cứu hỏa ở một dịch vụ riêng, cho thấy ích lợi của danh mục vai trò đơn giản và phạm vi dễ đọc. [Paradox, City Services](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/city-services-districts-policies) · [Paradox, Traffic AI](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/traffic-ai)
-- Desktopia đặt làng pixel dưới màn hình và cho tuyển, nâng cấp lính để bảo vệ làng. Các đợt nguy hiểm tăng khi làng lớn, đồng thời nhà cửa có thể hư hại vì sự cố hoặc kẻ địch. Đây là đối chiếu gần vì cùng ngữ cảnh desktop. [Trang Steam của Desktopia](https://store.steampowered.com/app/2018130/Desktopia_A_Desktop_Village_Simulator/)
-- Kingdom Two Crowns có hình thức phòng vệ bằng tuyển người và xây công sự trên một dải pixel ngang. Devlog Conquest mô tả thành quả sụt giảm khi đi vắng, gồm tường sập và mất đơn vị. Phòng vệ được xây tốt giúp còn lại nhiều phần để tiếp tục, phù hợp ý tưởng quay lại khôi phục thành phố. [Kingdom Two Crowns](https://kingdomthegame.com/kingdom-two-crowns/) · [Devlog Conquest Update](https://store.steampowered.com/news/posts/?appids=701160&enddate=1634310001&feed=steam_community_announcements)
+- Cities: Skylines II's dev diary describes the local police station cover layer and other patrol layer, which can limit official vehicles to assigned zones. The same system places firefighting in a separate service, demonstrating the benefits of a simple role list and easy-to-read scope. [Paradox, City Services](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/city-services-districts-policies) · [Paradox, Traffic AI](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/traffic-ai)
+- Desktopia places a pixel village under the screen and recruits and upgrades soldiers to protect the village. Dangerous waves increase as the village grows, and buildings can be damaged by incidents or enemies. This is a close comparison because it's the same desktop context. [Desktopia](https://store.steampowered.com/app/2018130/Desktopia_A_Desktop_Village_Simulator/)'s Steam page
+- Kingdom Two Crowns takes the form of defense by recruiting people and building fortifications on a horizontal strip of pixels. The Conquest Devlog describes performance drops while away, including collapsing walls and unit loss. Well-built defenses leave plenty of room to continue, fitting the idea of ​​returning to restore the city. [Kingdom Two Crowns](https://kingdomthegame.com/kingdom-two-crowns/) · [Devlog Conquest Update](https://store.steampowered.com/news/posts/?appids=701160&enddate=1634310001&feed=steam_community_announcements)
 
-### Thiết kế đề xuất
+### Proposed design
 
-Khi khu số 2 có dân hoạt động, mở danh mục bảo vệ thành phố. Khu 1 không nằm trong danh sách mục tiêu sự cố tấn công trong bản thử, nhưng vẫn mất dịch vụ và hư hại vì thiếu bảo trì. Mỗi khu từ số 2 trở đi có một ô hỗ trợ dân sự và một ô hỗ trợ quân đội. Hai ô này tách khỏi diện tích và tải nhà ở. Một công trình chỉ bảo vệ khu của nó. Các hình xe và đơn vị trên dải phố là hiệu ứng của trạng thái, không mô phỏng đường đi từng người để tính kết quả.
+When area 2 has active population, open the city protection list. Zone 1 was not included in the attack target list in the trial, but was still out of service and damaged due to lack of maintenance. Each zone from number 2 onwards has one civilian support cell and one military support cell. These two cells are separate from the area and housing load. A structure only protects its area. The images of vehicles and units on the street are effects of the state, not simulating each person's path to calculate results.
 
-| Mã đề xuất | Công trình | Giá | Điểm đúng vai khi nguyên vẹn và có dịch vụ | Chức năng |
+| Recommended code | Construction | Price | Right shoulder point when intact and with service | Function |
 |---|---|---:|---:|---|
-| police_post | Đồn cảnh sát khu phố | 1 bạc | 2 dân sự | Tuần tra và xử lý tình huống trong khu |
-| police_hq | Trạm cảnh sát trung tâm khu | Thêm 3 bạc sau đồn, tổng 4 bạc | 4 dân sự | Thay tại chỗ, xử lý được tình huống dân sự nặng |
-| guard_outpost | Chốt quân đội | 1 bạc | 1 phòng thủ ngoài | Trực khu, dùng được dự trữ phòng vệ |
-| guard_barracks | Doanh trại khu | Thêm 2 bạc sau chốt, tổng 3 bạc | 3 phòng thủ ngoài | Thay tại chỗ, giải quyết cảnh báo ngoài mức thấp bằng điểm cơ bản |
-| defense_supply | Kiện tiếp tế phòng vệ | 1 đồng | +2 trong một sự cố phòng thủ ngoài | Bỏ vào kho riêng của khu, sức chứa 3, dùng tối đa một kiện mỗi sự cố |
+| police_post | Neighborhood police station | 1 silver | 2 civilian | Patrol and handle situations in the area |
+| police_hq | Central police station | Add 3 silvers behind the station, total 4 silvers | 4 civil | On-site replacement, can handle serious civil situations |
+| guard_outpost | Military pin | 1 silver | 1 outer defense | On duty, can be used for defense reserves |
+| guard_barracks | Barracks area | Add 2 silvers after the pin, total 3 silvers | 3 outer defenses | Replace in place, resolve the alarm beyond the low level with a base point |
+| defense_supply | Defense supply package | 1 copper | +2 in an outside defense breakdown | Put it in the area's private storage, capacity 3, maximum use one package per incident |
 
-Đồn/chốt gắn sẵn một đội cơ bản. Chi phí duy trì nền vẫn là 1 đồng/72 giờ của khu, không có dòng lương riêng cho từng đơn vị ở bản thử. Chi phí phòng thủ ngoài phát sinh nếu hệ thống cần dùng kiện tiếp tế đã mua. Sự cố dân sự dùng khả năng tuần tra đã đầu tư, không dùng kiện quân đội. Vật tư ở kho khu, không tự đổi bạc/vàng để mua. Nếu lệnh mua vượt sức chứa hoặc số dư thì từ chối toàn bộ. Không cộng điểm đồn ở khu khác hay cộng nhầm quân đội vào sự cố dân sự. Mua đồn, chốt, nâng cấp và nạp vật tư có hiệu lực ngay sau giao dịch đã xác nhận ngoài phiên học, hoặc sau khi phiên kết thúc. Bản cuối có thể có trung tâm cấp cao hơn, nhưng giá cấp cao cần đồng bộ danh mục tổng, không mở một mốc 10 bạc phòng thủ riêng ở đây.
+The station/post has a basic team installed. The cost of maintaining the platform is still 1 copper/72 hours of the area, there is no separate salary line for each unit in the trial version. External defense costs are incurred if the system needs to use purchased supply packs. Civilian incidents use invested patrol capabilities, not military forces. Supplies are in the warehouse, do not exchange silver/gold to buy them yourself. If the purchase order exceeds the capacity or balance, it will be completely rejected. Do not add station points in other areas or mistakenly add military troops to civil incidents. Purchases of posts, bolts, upgrades and supplies take effect immediately after a confirmed transaction outside the session, or after the session ends. The final version may have a higher level center, but the high level price needs to synchronize the total portfolio, not opening a separate defense 10 silver mark here.
 
-### Khoảng trống
+### Space
 
-Các game đối chiếu chứng minh mô hình dịch vụ, phòng vệ và suy tàn có tiền lệ. Các mức giá, điểm và diễn biến ở trên là tham số đề xuất cho PitoRealm, chưa phải số liệu đã cân bằng qua chơi thử.
+Comparative games demonstrate that the service, defense, and decline model has precedent. The prices, points and developments above are suggested parameters for PitoRealm, not data balanced through playtesting.
 
-## Sự kiện ngẫu nhiên xảy ra khi nào và kết quả tính ra sao
+## When does a random event occur and what are the results?
 
-### Kết luận
+### Conclusion
 
-Thời điểm đủ điều kiện, loại sự cố và khu đích có thể tạo ngẫu nhiên, sau đó lưu thành một cảnh báo trước 24 giờ. Khoản trừ tài nguyên và mức hư hại do một phép tính có thể xem trước khi sự cố xảy ra, giúp người chơi quyết định chuẩn bị giữa các phiên học.
+Qualifying time, incident type, and destination zone can be randomly generated, then saved as an alert 24 hours in advance. Resource deductions and damage from a calculation can be viewed before the problem occurs, helping players decide how to prepare between sessions.
 
-### Phát hiện có nguồn
+### Source detected
 
-- Against the Storm tăng mức Hostility theo quá trình mở rộng và dùng tầng Hostility để bật hoặc tắt các Forest Mysteries. Các hiệu ứng đã tạo được giới thiệu và xuất hiện trong HUD. Bản cập nhật giao diện tách rõ điều kiện kích hoạt theo mùa và Hostility trong tooltip. PitoRealm có thể kế thừa nguyên tắc báo điều kiện và mức rủi ro, còn khoảng 24 giờ là đề xuất mới. [Eremite Games, Hostility và Forest Mysteries](https://eremitegames.com/recipes-cookbook-update/) · [Eremite Games, cách hiện điều kiện kích hoạt](https://eremitegames.com/stormbird-update/)
+- Against the Storm increases Hostility as it expands and uses the Hostility layer to enable or disable Forest Mysteries. Created effects are introduced and appear in the HUD. The interface update clearly separates seasonal and Hostility activation conditions in the tooltip. PitoRealm can inherit the principle of reporting conditions and risk levels, while about 24 hours is the new proposal. [Eremite Games, Hostility and Forest Mysteries](https://eremitegames.com/recipes-cookbook-update/) · [Eremite Games, how to show activation conditions](https://eremitegames.com/stormbird-update/)
 
-### Thiết kế đề xuất
+### Proposed design
 
-Chỉ có tối đa một cảnh báo đang chờ toàn thành phố. Khu đích phải có số thứ tự từ 2, đang hoạt động, có ít nhất một nhà chưa thành phế tích và có mục tiêu hợp lệ trong khu.
+There is a maximum of one warning pending for the entire city. The target area must have a serial number of 2, be active, have at least one ruined house, and have a valid target in the area.
 
-| Mã theo thứ tự lấy mẫu | Tên trên HUD | Nhóm xử lý | Điểm nguy cơ T | Trọng số | Mở khi | Số mục tiêu tối đa, phạm vi |
+| Code in sampling order | Name on HUD | Processing group | T risk score | Weight | Open when | Maximum number of targets, range |
 |---|---|---|---:|---:|---|---|
-| LOCAL_VANDAL | Phá phách khu phố | Cảnh sát | 2 | 35 | Khu 2 đủ điều kiện | 1 nhà mọi cấp |
-| OUTER_PROBE | Bầy robot lạc | Quân đội | 3 | 35 | Khu 2 đủ điều kiện | 2 nhà mọi cấp |
-| LOCAL_BREAK | Đợt quấy phá khu dân cư | Cảnh sát | 4 | 15 | Có ít nhất 3 khu đang hoạt động và mục tiêu hợp lệ | 1 nhà mọi cấp |
-| OUTER_WAVE | Đoàn robot hoang | Quân đội | 5 | 15 | Có ít nhất 3 khu đang hoạt động và mục tiêu hợp lệ | 2 mục tiêu, nhà mọi cấp hoặc trạm điện/nước đang có |
+| LOCAL_VANDAL | Vandalizing the neighborhood | Police | 2 | 35 | Zone 2 is eligible | 1 house of all levels |
+| OUTER_PROBE | Swarm of lost robots | Army | 3 | 35 | Zone 2 is eligible | 2 houses of all levels |
+| LOCAL_BREAK | A raid on a residential area | Police | 4 | 15 | There are at least 3 active zones and valid targets | 1 house of all levels |
+| OUTER_WAVE | Group of wild robots | Army | 5 | 15 | There are at least 3 active zones and valid targets | 2 goals, houses of all levels or existing electricity/water stations |
 
-Các tình huống đều ở dạng hiệu ứng và phép tính của thành phố giả tưởng. Khi khu 2 bắt đầu hoạt động lần đầu, mốc có thể hiện cảnh báo đầu là thời điểm đó +48 giờ + một số nguyên giờ từ 0 đến 48. Sau khi một cảnh báo kết toán, mốc có thể hiện cảnh báo kế tiếp là thời điểm kết toán theo lịch +120 giờ + jitter 0–48 giờ. Khi phát cảnh báo thì đặt giờ sự cố = lúc phát +24 giờ. Hai sự cố cách nhau ít nhất 6 ngày, thường khoảng 7 ngày nếu người chơi vào app đều. Hoãn phát cảnh báo nếu chưa đủ điều kiện hoặc người dùng chưa tương tác lại với PitoRealm. Giao dịch trong app như mở bảng, bắt đầu hoặc hoàn thành phiên đều có thể là điểm kiểm tra. Cảnh báo đã hiện vẫn đến đúng lịch kể cả khi app đóng.
+The situations are all in the form of effects and calculations of the fantasy city. When zone 2 first starts operating, the first alarm marker is that time +48 hours + an integer hour from 0 to 48. After an alarm closes, the next alarm marker is the scheduled settlement time +120 hours + jitter 0–48 hours. When an alarm is issued, set the incident time = time of alarm +24 hours. The two incidents are at least 6 days apart, usually about 7 days if the player accesses the app regularly. Delay alerts if the conditions are not met or the user has not re-engaged with PitoRealm. In-app transactions such as opening a panel, starting or completing a session can all be checkpoints. Existing alerts still arrive on schedule even when the app is closed.
 
-Hàm rút cho bản thử `draw(label) = UInt32BE(SHA256(UTF8(citySeed + "|" + eventSeq + "|" + label))[0..3])`. `citySeed` lưu cố định của thành phố và `eventSeq` bắt đầu tại 1. Dùng `delay` với modulo 49 để rút jitter, `kind` modulo tổng trọng số của các loại đủ điều kiện để chọn loại. Sau khi bỏ loại không có khu hợp lệ, giữ thứ tự hàng của bảng. Dùng `district` modulo số ứng viên đã xếp theo ID để chọn khu có đối tượng cho loại vừa chọn. Chọn danh sách mục tiêu không trùng từ các công trình đã sắp ID, bằng `target:0`, `target:1`, lấy modulo danh sách còn lại sau mỗi lần chọn. Lưu loại, sức đe dọa, khu, thứ tự mục tiêu, thời điểm đã báo, thời điểm đến và dữ liệu phục vụ đối soát. Khi app đóng quá mốc, giữ số thứ tự chưa dùng để cảnh báo đầu sau khi quay lại giữ nguyên lần rút jitter. Khi không còn mục tiêu đã lưu hợp lệ tại giờ kết toán, ghi kết quả hủy sự cố và giữ nguyên vật tư, sau đó chuyển sang đợi cảnh báo tiếp.
+Extract function for trial `draw(label) = UInt32BE(SHA256(UTF8(citySeed + "|" + eventSeq + "|" + label))[0..3])`. `citySeed` stores the city constant and `eventSeq` starts at 1. Use `delay` with modulo 49 to extract jitter, `kind` modulo the weighted sum of qualified types to select the type. After eliminating invalid zones, keep the row order of the table. Use `district` modulo the number of candidates sorted by ID to select the area with objects for the selected type. Select a non-duplicate target list from ID-sorted projects, using `target:0`, `target:1`, modulo the remaining list after each selection. Save type, threat strength, area, target order, reported time, arrival time and data for control. When the app closes past a certain point, keep the unused sequence number to warn you first after returning to keep the same jitter withdrawal. When there are no valid saved targets at the settlement time, record the result of canceling the incident and keeping the materials intact, then switch to waiting for the next warning.
 
-Với seed thử `pito-demo`, sự kiện 1 có `draw(delay)=4107584958`, jitter 22 giờ. `draw(kind)=2164855573`, dư 13 khi chia 70, cho LOCAL_VANDAL nếu mới đủ hai khu. Nếu người chơi tương tác tại đúng lúc đủ điều kiện, cảnh báo xuất hiện sau 70 giờ tính từ lúc khu 2 mở, kết toán sau 94 giờ. Lần 2 có jitter 29 giờ và số dư chọn loại 46, cho OUTER_PROBE nếu vẫn mới hai khu. Mốc phát sớm nhất của lần 2 là giờ 243 và kết toán sớm nhất ở giờ 267. Các giá trị trên đã tính từ SHA-256 bằng Node để dùng làm dữ liệu kiểm thử.
+With test seed `pito-demo`, event 1 has `draw(delay)=4107584958`, jitter 22 hours. `draw(kind)=2164855573`, remainder 13 when divided by 70, give LOCAL_VANDAL if only two zones are enough. If the player interacts at the right time, the warning appears after 70 hours from the moment area 2 opens, ending after 94 hours. The second time has a jitter of 29 hours and the balance selects type 46, giving OUTER_PROBE if there are still two zones. The earliest transmission of the second time is hour 243 and the earliest settlement is hour 267. The above values ​​were calculated from SHA-256 using Node to use as test data.
 
-Điểm cơ bản `P` lấy đúng lực lượng, đúng khu. Nếu đồn/chốt đang hư **hoặc** khu thiếu ít nhất một dịch vụ thiết yếu, trừ 1 điểm tất cả, sàn 0 và không cộng dồn hai nguồn. Phế tích có 0 điểm và không thể kích hoạt kiện tiếp tế. Với lực lượng quân đội còn đủ điều kiện hoạt động, kho có kiện và sự cố đúng nhóm, thử trước kết quả ở `P+2`. Chỉ tiêu một kiện đã mua nếu số mục tiêu bị ảnh hưởng giảm. Mức cảnh báo trong UI được tính bằng cùng công thức lúc xem, còn kết quả chốt theo trạng thái đúng giờ sự cố.
+Basic point `P` gets the right force, right zone. If the station/post is damaged **or** the area lacks at least one essential service, deduct 1 point from all, floor 0 and do not accumulate two sources. Ruins have 0 points and cannot activate supply packages. For military forces that are still qualified to operate, have warehouses with correct packages and incidents, try the results in advance at `P+2`. Only spend one bale purchased if the number of affected targets decreases. The warning level in the UI is calculated using the same formula as when viewing, and the result is finalized according to the on-time status of the incident.
 
 ```text
 gap = max(0, T - protection)
 hits = min(event.maxTargets, eligibleStoredTargets.length, ceil(gap / 2))
 ```
 
-Áp dụng đúng một bước hư hại lên từng mục tiêu đầu danh sách trong số `hits`. Sự cố không lan sang khu khác. Công trình nguyên vẹn chuyển thành hư hại. Công trình đã hư có thể thành phế tích. Lọc phế tích và công trình đã phá khỏi danh sách tại thời điểm kết toán. Nếu hết đối tượng, kết quả bằng 0. Tiêu kiện và ghi hiệu ứng trong cùng một giao dịch với khóa duy nhất theo eventId. Kết quả xảy ra trong phiên học hiển thị dấu trạng thái tĩnh; báo cáo chi tiết xếp hàng tới sau phiên.
+Apply exactly one damage step to each target at the top of the list among `hits`. The incident did not spread to other areas. The intact structure turned into damage. Damaged buildings can become ruins. Filter ruins and demolished structures from the list at the time of finalization. If you run out of objects, the result is 0. Condition and record effects in the same transaction with a unique key by eventId. Results that occurred during the session show a static state marker; Detailed reports queued up after the session.
 
-| Ví dụ đối chiếu cùng loại Bầy robot lạc, T=3 | Điểm đúng nhóm | Kết quả với 2 nhà hợp lệ |
+| Contrasting example of the same type: Swarm of stray robots, T=3 | Score in the correct group | Results with 2 valid houses |
 |---|---:|---|
-| Lắp Trạm cảnh sát trung tâm điểm dân sự 4, chưa có lực lượng quân đội | 0 | Hai nhà mỗi nhà hư một bậc |
-| Chốt quân đội nguyên vẹn, thiếu kiện | 1 | Một nhà hư một bậc |
-| Cùng chốt, còn một kiện và điện nước đầy đủ | 3 | Dùng 1 kiện, cả hai nhà nguyên vẹn |
-| Doanh trại nguyên vẹn | 3 | Cả hai nhà nguyên vẹn, giữ kiện nếu có |
-| Chốt đang hư, có một kiện | 0 → 2 | Một nhà hư một bậc, dùng kiện vì giảm được một nhà so với 2 ban đầu |
+| Install the Central Police Station at civilian point 4, without military forces | 0 | The two houses each have one level of damage |
+| The army pin is intact, missing parts | 1 | One house is one step down |
+| Same lock, one package left and full electricity and water | 3 | Use 1 package, both houses are intact |
+| The barracks are intact | 3 | Both houses are intact, keep the package if any |
+| Damaged post, one supply pack | 0 → 2 | One house takes one level of damage; use the pack because it saves one house compared with the original two |
 
-Điều cần xem trong bảng cân bằng là phí liên tục ở mỗi khu, không phải giá mua đồn một lần. Hai khu tiêu trung bình `2 × 7/3 = 4,67 đồng/tuần` cho điện nước khi duy trì đủ ngày. Dự trữ một kiện cho mỗi tuần đưa ngân sách thận trọng lên khoảng 5,67 đồng/tuần. 6 phiên 30 phút/tuần tạo 6 đồng và dư khoảng 0,33 đồng/tuần trong kịch bản đầy đủ ấy. Lịch 5 phiên 30 phút và một phiên 60 phút có thể duy trì bằng một lần đổi bạc xuống hai đồng, nhưng phải tính thêm nhịp tích bạc để mua đồn/chốt. 72 giờ dự trữ miễn phí thuộc về khu đầu và chỉ kích hoạt một lần, khu thứ hai cần ngân sách được báo trước. Rút cảnh báo dân sự và phòng thủ ngoài ở khu 2 là 50/50 theo bảng. Với một chốt có dự trữ, phí kiện trung bình khoảng 0,5 đồng/tuần nếu tương tác đều, tất cả đợt đều phải dùng kiện, và chưa tính thiệt hại. Với doanh trại đã hoạt động đủ dịch vụ, loại OUTER_PROBE sẽ được chặn bằng điểm cơ bản. Đây là một lựa chọn tiết kiệm chi định kỳ bằng đầu tư bạc, còn loại OUTER_WAVE ở giai đoạn sau cần thêm kiện.
+What needs to be looked at in the balance sheet is the ongoing fee per zone, not the one-time station purchase price. Two average districts `2 × 7/3 = 4.67 copper/week` for electricity and water when maintained for a full day. Storing one bale per week brings a conservative budget to about 5.67 copper/week. 6 30 minute sessions/week generate 6 coins and a surplus of about 0.33 coins/week in that full scenario. A schedule of 5 30-minute sessions and one 60-minute session can be maintained with one silver exchange down to two coins, but must include an additional silver accumulation rate to buy posts/pins. The 72 hours of free reserves belong to the first zone and can only be activated once, the second zone requires a pre-announced budget. Withdrawal of civil warning and external defense in zone 2 is 50/50 according to the table. With a reserve lock, the average lawsuit fee is about 0.5 copper/week if the interaction is equal, all batches must use the package, and damage is not included. For fully serviced barracks, the OUTER_PROBE type will be blocked with base points. This is an option to periodically save money by investing in silver, while the OUTER_WAVE type at a later stage requires additional bales.
 
-Theo danh mục đề xuất, mở khu 2 tốn 3 đồng khảo sát và 1 đồng cho gói điện nước đầu, chưa gồm nhà ở. Từ lúc khu có nhà hoạt động, đợt đầu sớm nhất sau 72 giờ, trùng hạn dự trữ nếu đã khởi động gói cùng lúc. Bảng xác nhận phải hiện gói sẽ cạn và khu 2 có thể bị tấn công. Ngân sách chuẩn bị đủ hai nhóm là **6 đồng + 2 bạc, chưa tính nhà và vận hành khu 1** gồm 4 đồng mở khu, 1 đồng gói nạp kế và 1 đồng kiện, cùng 1 bạc đồn và 1 bạc chốt. Có thể mở trước với ngân sách tối thiểu, chấp nhận khả năng hư hại trong khi kiếm tiếp. Chuẩn bị đầy đủ chặn được cả hai sự cố cảnh báo cấp đầu, với điều kiện nạp điện nước đúng hạn. Với lịch 5 phiên 30 phút và một phiên 60 phút, quy đổi bạc cho ra 7 đồng/tuần nếu cần, đủ chi 5,67 đồng nhưng nhịp mua đồn/chốt cần giữ bạc trong những tuần gom vốn.
+According to the proposed list, opening area 2 costs 3 copper for survey and 1 copper for the first electricity and water package, not including housing. From the time the area has an operational house, the first batch will be available within 72 hours at the earliest, overlapping with the reserve deadline if the package is started at the same time. The confirmation panel should show that the package will run out and area 2 can be attacked. The budget to prepare two groups is **6 coins + 2 coins, not including the house and operation of area 1** including 4 coins to open the area, 1 coin to charge the meter and 1 coin to bale, along with 1 coin to post and 1 coin to close. It is possible to open in advance with a minimal budget, accepting the possibility of damage while continuing to earn. Adequate preparation can prevent both first-level warning incidents, provided electricity and water are recharged on time. With a schedule of 5 30-minute sessions and one 60-minute session, converting silver yields 7 copper/week if needed, enough to spend 5.67 copper, but the buying/fixing rhythm requires holding silver during the weeks of gathering capital.
 
-### Khoảng trống
+### Space
 
-Xác suất, độ khó và ngân sách là mô hình thử. Cần kiểm chứng thời gian cảnh báo có đủ để người học theo lịch vài phiên/tuần chuẩn bị, và xem lịch vắng vài ngày tác động thế nào lên khả năng phục hồi. Trường hợp ít người dùng cần so mức cảnh báo 24 giờ với 48 giờ trong thử nghiệm, giữ 24 giờ là giá trị mặc định của đặc tả này.
+Probability, difficulty and budget are the test model. It is necessary to verify that the warning time is enough for learners following a schedule of several sessions/week to prepare, and see how a schedule of missing a few days affects the ability to recover. In case few users need to compare 24-hour to 48-hour alert levels in testing, keep 24 hours as the default value of this specification.
 
-## Mất dịch vụ, hư hại và quay lại sau khi vắng
+## Loss of service, damage and return after absence
 
-### Kết luận
+### Conclusion
 
-Sự cố và thiếu bảo trì đều làm nhà cửa xuống cấp ngay trên dải pixel, còn số phút và quyền sở hữu mẫu đã mở lưu lâu dài. Người chơi có thể học kiếm xu ngay cả khi cả khu thành đống đổ nát.
+Accidents and lack of maintenance both cause homes to deteriorate right on the pixel strip, while the minutes and ownership of the opened model are saved for a long time. Players can learn to earn coins even when the whole area is in ruins.
 
-### Phát hiện có nguồn
+### Source detected
 
-- Cities: Skylines II mô tả công trình xuống cấp và bỏ hoang khi thiếu bảo trì. Devlog Kingdom Two Crowns mô tả suy tàn hữu hình từ lúc người chơi ở nơi khác và cố ý bảo vệ một phần kết quả để tiếp tục được. [Paradox, Zones & Signature Buildings](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings) · [Kingdom Two Crowns, Conquest Update](https://store.steampowered.com/news/posts/?appids=701160&enddate=1634310001&feed=steam_community_announcements)
+- Cities: Skylines II depicts buildings deteriorating and abandoned due to lack of maintenance. The Kingdom Two Crowns devlog depicts tangible decline from when the player is elsewhere and intentionally preserves a portion of the results in order to continue. [Paradox, Zones & Signature Buildings](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings) · [Kingdom Two Crowns, Conquest Update](https://store.steampowered.com/news/posts/?appids=701160&enddate=1634310001&feed=steam_community_announcements)
 
-### Thiết kế đề xuất
+### Proposed design
 
-Lưu tình trạng vật lý riêng khỏi trạng thái dịch vụ: `intact`, `damaged`, `ruined`. Khu mất điện/nước đổi ánh sáng và biển báo ngay. Tính từ lúc dịch vụ thiết yếu đầu tiên mất liên tục, 48 giờ đặt các công trình còn nguyên vẹn chịu ảnh hưởng xuống mức hư, 168 giờ đặt phần đã bỏ hoang thành phế tích. Mỗi mốc tạo hiệu ứng theo mức tối thiểu, vì vậy cập nhật lặp cùng giờ chỉ cho một kết quả. Sửa nguồn dịch vụ trong lúc mất điện được phép. Nạp gói điện nước làm sáng công trình còn hoạt động khi các nguồn đã phục hồi. Đặt lệnh sửa nhà khi khu có cả hai dịch vụ. Nếu toàn bộ khu thành đổ nát thì dừng phát sinh chi phí định kỳ mới. Để kích hoạt lại khu, sửa trạm nếu trạm hư, nạp 1 gói điện nước và sửa hoặc xây được tối thiểu một nhà có dân. Có thể chuẩn bị cho lần khôi phục này khi khu tạm ngừng và áp dụng khi điều kiện đủ. Mức tải và vị trí đã đặt có thể dành cho phế tích để khôi phục cùng chỗ, đồng bộ với lõi danh mục.
+Save separate physical state from service state: `intact`, `damaged`, `ruined`. Areas with power/water outages change lighting and signs immediately. From the time the first essential service is continuously lost, 48 hours reduce the intact structures affected to the level of damage, and 168 hours reduce the abandoned part to ruins. Each milestone creates an effect at a minimum level, so updating iteratively at the same time only gives one result. Repairing service sources during power outages is permitted. Recharge the electricity and water package to brighten the project when the sources have been restored. Place a home repair order when the area has both services. If the entire citadel is in ruins, new recurring costs will stop being incurred. To reactivate the zone, repair the station if it is broken, recharge an electricity and water package and repair or build at least one inhabited house. This recovery can be prepared when the area is temporarily suspended and applied when conditions are sufficient. The load level and location set can be for ruins to restore in place, in sync with the catalog core.
 
-| Hạng mục | Hư nhẹ → nguyên vẹn | Phế tích → nguyên vẹn |
+| Category | Slightly damaged → intact | Ruins → intact |
 |---|---:|---:|
-| Nhà mua bằng đồng | 1 đồng | 2 đồng |
-| Nhà mua bằng bạc, trạm và điểm phòng vệ | 1 đồng | 1 bạc |
-| Cao ốc/công trình mua vàng | 1 đồng | 1 bạc + 2 đồng |
+| House bought with copper | 1 copper | 2 coins |
+| Houses are purchased with silver, stations and defense points | 1 copper | 1 silver |
+| Buildings/constructions buy gold | 1 copper | 1 silver + 2 bronze |
 
-Sửa đổi trạng thái cùng giao dịch trừ đúng số xu. Lệnh sửa chưa đủ tiền bị từ chối và giữ nguyên mọi số dư. Giữ quyền mẫu vàng, không thu vàng lại khi phục hồi. Giữ phút học tích lũy, đường, mốc đất đã mở, lịch sử tai nạn và quyền học phiên mới. Hư hại không trừ trực tiếp xu trong ví. Tách hiệu ứng trực quan khi chơi: đèn tắt là thiếu dịch vụ, mái nứt/giàn chống là nhà hư, nền gạch làm phế tích, một icon tĩnh ghi cảnh báo. Phía vòng lặp học chỉ cập nhật hình tĩnh gọn, màn quản trị hiện chi tiết lọc theo khu sau khi người dùng mở.
+Modify the transaction status and subtract the correct number of coins. Orders to correct insufficient funds are rejected and all balances remain intact. Keep the right to sample the gold, do not collect the gold when restored. Keeps accumulated study minutes, routes, opened landmarks, accident history and new session rights. Damage does not directly deduct coins from the wallet. Isolate visual effects in play: lights out indicate lack of service, cracked roof/truss indicates damaged house, brick floor as ruins, a static icon records a warning. The learning loop side only updates a brief static image, the admin screen shows details filtered by area after the user opens it.
 
-Sau khi vắng, áp dụng các mốc dịch vụ và cảnh báo đã lưu theo thứ tự thời gian thực UTC; nếu trùng thời điểm, cập nhật dịch vụ/độ nguyên vẹn trước rồi mới tính bảo vệ. Kết toán tối đa một sự cố tấn công đã cảnh báo, ghi một kết quả và không vẽ lại tấn công chưa từng được báo. Nếu đủ điều kiện phát cảnh báo mới ngay khi người dùng mở bảng, toàn bộ cửa sổ xem trước 24 giờ bắt đầu từ lần hiện mới. Khu vắng sạch dân chỉ có suy tàn/thông tin khôi phục và không nhận cảnh báo mới. Tái kích hoạt khu không cấp lại gói khởi đầu, không xóa số thứ tự sự cố.
+After absence, apply saved service milestones and alarms in UTC real-time order; If the time overlaps, update the service/integrity first and then consider protection. Calculate at most one alerted attack incident, record a result, and do not redraw unreported attacks. If eligible to issue a new alert as soon as the user opens the panel, the entire 24-hour preview window starts from the new occurrence. The depopulated area only has decay/recovery information and no new warnings are received. Reactivating the zone does not reissue the starter pack and does not delete the incident number.
 
-Cần kiểm các trường hợp: ở đúng 24 giờ tới hạn thì sửa sau giờ tính không thay đổi kết quả; chạy hai lần cùng eventId chỉ trừ một kiện; buộc thoát lúc hiện cảnh báo, mở lại giờ đếm không đổi; đổi tiền cùng lúc mua đồn thất bại từng lệnh hợp lệ không âm ví; cháy/mất nguồn trước lúc cảnh báo kết toán làm tụt điểm; hiện cảnh báo khi có phiên đang chạy không đòi click; vắng bảy ngày chỉ trả một kết luận tấn công đã báo; tất cả nhà mọi cấp quay lại được bằng vật tư ghi rõ.
+It is necessary to check the following cases: at exactly 24 hours, editing after the calculation time will not change the result; run twice with same eventId except one event; Force exit when warning appears, reopen timer will not change; Exchanging money at the same time as buying and selling each valid order has no negative wallet; Fire/loss of power before the final warning causes points to drop; show a warning when a session is running without requiring a click; Absence of seven days only results in a reported attack; All houses of all levels can be returned with clearly stated materials.
 
-### Khoảng trống
+### Space
 
-Các chi phí phục hồi và ngưỡng 48/168 giờ cần so với ca học thực tế. Với các hạng mục giá 10 vàng, giữ quyền xây lại là đề xuất giữ thành quả hiếm. Có thể đo số phiên ngắn để khôi phục từ trắng tay và độ hữu hình của hư hại sau khi xem bản thử tại đúng kích thước taskbar.
+Recovery costs and the 48/168 hour threshold need to be compared to actual shifts. For items that cost 10 gold, retaining the right to rebuild is a rare achievement. You can measure the number of short sessions to recover from nothing and the visibility of damage after viewing a demo at the correct taskbar size.

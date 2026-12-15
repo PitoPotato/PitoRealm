@@ -1,131 +1,133 @@
-# Hệ thống vận hành PitoRealm
+# PitoRealm system design
 
-**10 bạc mua Ga Trung Tâm, 10 vàng mua Tháp Bình Minh.** Người chỉ học phiên ngắn vẫn xây được một khu phố bằng đồng, bắt đầu với lều mái tôn hoặc chòi ván giá **1 đồng**. Giao diện là một dải thành phố pixel sát taskbar. Đường và đất mở theo thời gian học, dáng phố thay đổi theo công trình đã mua, còn đèn, nước và mái nhà cho thấy tình trạng từng khu. Khu mới tăng tiền vận hành và mở rủi ro. Cảnh sát xử lý sự cố trong phố, quân đội xử lý các cuộc tấn công từ bên ngoài. Đây là đặc tả V1 để lập trình và chơi thử. Giá, sức chứa và độ khó là thông số đề xuất cho PitoRealm.
+> Historical V1 design proposal. Prices and rules in this document are not the current game rules; see the [README](../README.md) for the current version.
 
-## Phiên học cấp xu và mở đường
+**10 silver buys Central Station, 10 gold buys Dawn Tower.** People who only study for a short session can still build a copper neighborhood, starting with a corrugated iron roof tent or plank hut costing **1 copper**. The interface is a strip of pixelated city next to the taskbar. Roads and land open according to study time, street shapes change according to purchased buildings, and lights, water and roofs show the status of each area. The new area increases operating costs and opens up risks. The police handle incidents in the street, the army handles attacks from outside. Here is the V1 specification for programming and playtesting. Price, capacity and difficulty are recommended parameters for PitoRealm.
 
-| Mốc chọn trước | Khi hoàn thành đủ | Tiến độ xây phố |
+## Study sessions earn coins and unlock land
+
+| Selected duration | Reward on completion | City progress |
 |---|---:|---:|
-| 30 phút | 1 C (đồng) | +30 phút |
-| 60 phút | 1 S (bạc) | +60 phút |
-| 180 phút | 1 G (vàng) | +180 phút |
-| Hủy hoặc gián đoạn trước khi hoàn thành | 0 | 0 |
+| 30 minutes | 1 C (copper) | +30 minutes |
+| 60 minutes | 1 S (silver) | +60 minutes |
+| 180 minutes | 1 G (gold) | +180 minutes |
+| Cancel or interrupt before completion | 0 | 0 |
 
-Ví khởi đầu **0 C, 0 S, 0 G**. Nguồn phát hành xu là hoàn thành phiên đã chọn. Tiêu, đổi xu và thành phố hư hại đều giữ nguyên tổng phút đã ghi. Dân cư, công trình, sự kiện và thành tựu tạo cảnh hoặc ghi nhận. Giá cửa hàng thu đúng đơn vị niêm yết. Mỗi lệnh đổi do người dùng xác nhận với số lượng nguyên dương. **1 G đổi 3 S**, **1 S đổi 2 C**. Chiều quy đổi cố định từ vàng xuống bạc rồi đồng. Bảng mua hiện món còn thiếu và có thể dẫn đến màn xác nhận đổi riêng. Tháo dỡ không trả lại xu. [Tham chiếu phần thưởng phiên học của Pixeldoro](https://pixeldoro.io/) · [Tham chiếu danh mục tiền tệ chuyên biệt của Warframe](https://www.warframe.com/en/patch-notes/switch/28-2-0)
+Starting wallet **0 C, 0 S, 0 G**. The source of coin issuance is the completion of the selected session. Spending, redeeming coins, and damaged cities all keep the total minutes logged. Populations, structures, events and achievements create scenery or recognition. The price the store charges is the correct unit listed. Each exchange order is confirmed by the user with a positive integer amount. **1 G exchange 3 S**, **1 S exchange 2 C**. Fixed conversion direction from gold to silver to copper. The purchase table shows missing items and may result in a separate exchange confirmation screen. Dismantling does not return coins. [Pixeldoro Session Rewards Reference](https://pixeldoro.io/) · [Warframe Specialized Currency Catalog Reference](https://www.warframe.com/en/patch-notes/switch/28-2-0)
 
-Mỗi lần chỉ có một phiên đang chạy. Alt+Tab, ẩn dải, đọc giấy và khóa màn hình khi Windows vẫn thức đều giữ phiên. Máy sleep hoặc hibernate dừng tích thời lượng và tiếp tục khi thức nếu tiến trình còn sống. Nút đóng bảng chỉ ẩn bảng. Thoát hẳn, tắt máy hay crash trước khi giao dịch hoàn tất chuyển phiên thành gián đoạn ở lần mở sau. Nếu giao dịch đã lưu, lịch sử và tiền đã có dù thông báo bị bỏ lỡ. Khi bấm hủy, đo thời lượng thật. Thiếu một giây thì hủy. Đã đủ thì hoàn thành. Phần thưởng tự ghi và có thể xem lại trong lịch sử. [Bộ đếm thời gian thức của Microsoft](https://learn.microsoft.com/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttime)
+Only one session is running at a time. Alt+Tab, hide the strip, read the paper, and lock the screen while Windows is awake all keep the session. The machine sleeps or hibernates to stop accumulating duration and resumes when awake if the process is alive. The close table button just hides the table. Exiting completely, shutting down or crashing before the transaction is completed will turn into an interrupted session the next time you open it. If the transaction is saved, the history and funds are available even if the notification is missed. When you click cancel, measure the actual time. Missing one second, cancel. Enough is enough and it's done. Rewards log automatically and can be viewed in history. [Microsoft wake timer](https://learn.microsoft.com/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttime)
 
-| Khu | Tổng phút để hiện nút mở | Phí mở | Gói điện nước đầu |
+| District | Total minutes to unlock | Opening fee | First electricity and water package |
 |---|---:|---:|---:|
-| K1 | 0 | 0 | Tặng 72h một lần khi dựng nhà có dân đầu tiên |
-| K2 | 360 | 3 C | +1 C cùng giao dịch mở khu |
-| K3 | 900 | 6 C + 1 S | +1 C cùng giao dịch mở khu |
-| K4 | 1.800 | 10 C + 2 S | +1 C cùng giao dịch mở khu |
+| K1 | 0 | 0 | One free 72-hour pack when building the first inhabited house |
+| K2 | 360 | 3 C | +1 C same transaction to open area |
+| K3 | 900 | 6 C + 1 S | +1 C same transaction to open area |
+| K4 | 1,800 | 10 C + 2 S | +1 C same transaction to open area |
 
-Cần mở các khu theo thứ tự. Mỗi khu có số ô xây bằng **min(8, 2 + floor((phút đủ − mốc khu)/30))**, tính từ khi đủ mốc. Đường và ô đã đủ mốc ở khu chưa mua hiện mờ. Cảnh cho thấy cả phút tích lũy lẫn thành phố đang vận hành. Mỗi khu có thêm ba vị trí riêng cho nâng điện nước, đồn cảnh sát và chốt quân đội. Cảnh sát và quân đội khả dụng từ K2. Đặt nhà cần đúng số ô liền nhau và đủ tải. Mỗi khu chịu **4 tải**, nâng lên 6 rồi 8. Tính tải xây dựng từ tất cả công trình còn đặt, gồm cả nền phế tích dành để xây lại. Giới hạn một bản cũng tính các nền phế tích. Khi trạm nâng cấp hư, công suất vận hành về 4. Tạm ngắt các công trình tải dương từ mới nhất đến cũ nhất đến khi vừa tải, hòa theo ID lớn trước. Khi sửa trạm, dùng lại công suất đã mua. [Thiết kế phân khu và công trình biểu tượng của Cities: Skylines II](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
+Districts open in order. Once its threshold is met, a district has **min(8, 2 + floor((completed minutes − district threshold)/30))** building plots. Roads and plots unlocked by time in an unpurchased district appear faded. Each district has separate positions for a utility upgrade, a police station, and a military post; police and military start at K2. Buildings require adjacent plots and enough load capacity. Each district supports **4 load**, upgradable to 6 and then 8. Placed ruins count toward load and uniqueness limits. If the capacity station is damaged, operating capacity drops to 4 and positive-load buildings disconnect newest first, breaking ties by highest ID, until load fits. Repairing the station restores purchased capacity. [Cities: Skylines II zoning and signature buildings](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
 
-## Bảng giá từ chòi ván đến Tháp Bình Minh
+## Price list from plank hut to Dawn Tower
 
-Các mốc tính theo phút học tích lũy. Ô là số vị trí liền nhau theo chiều ngang. Hộ là sức chứa, phục vụ hoạt ảnh sinh hoạt. Công trình nâng cấp thay mục cũ tại chỗ. Giới hạn mặc định là đất và tải, còn giới hạn riêng ghi trong bảng. Có thể dỡ công trình để giải phóng ô và tải, hoặc dời trong cùng khu với **1 C**, giữ nguyên cấp hư và ID. Mỗi giao dịch mua vàng cấp một quyền mẫu riêng có ID duy nhất. Công trình đang đặt hoặc thành phế tích giữ quyền đó. Dỡ công trình giải phóng quyền để dùng lại. Sau khi dỡ, dựng lại bằng mức phí phục hồi trong bảng bên dưới, phải đạt điều kiện đặt và giữ nguyên ID quyền. Mỗi quyền gắn với tối đa một công trình đang đặt, kể cả nền hư. Giới hạn theo khu hoặc thành phố áp dụng thêm.
+Milestones are calculated according to accumulated study minutes. Cell is the number of horizontally adjacent positions. House is the capacity, serving the animation of life. Upgrade work to replace old items on site. The default limits are soil and load, and individual limits are listed in the table. The structure can be dismantled to free up slots and loads, or moved in the same area as **1 C**, keeping the damage level and ID intact. Each gold purchase grants a separate sample entitlement with a unique ID. Buildings in progress or ruins retain that right. Demolition of the structure releases rights for reuse. After dismantling and rebuilding using the restoration fee in the table below, the installation conditions must be met and the rights ID must remain intact. Each right is attached to a maximum of one existing structure, including damaged foundations. Regional or city restrictions additionally apply.
 
-| ID | Mục | Giá | Ô / tải / hộ | Mốc | Giới hạn hoặc công dụng |
+| ID | Building | Price | Plots / load / households | Minutes | Limits or uses |
 |---|---|---:|---:|---:|---|
-| home_tin_shack | Lều mái tôn | 1 C | 1 / 1 / 1 | 30 | Một cửa sổ, mái thấp |
-| home_plank_hut | Chòi ván | 1 C | 1 / 1 / 1 | 30 | Vách chắp vá |
-| home_extended_wood | Nhà gỗ cơi nới | 2 C | 1 / 1 / 2 | 60 | Có hiên và hai cửa |
-| home_alley_clump | Cụm nhà hẻm | 3 C | 2 / 2 / 4 | 90 | Hai mái thấp |
-| street_tree | Cây và ghế | 1 C | 1 / 0 / 0 | 30 | Trang trí |
-| street_lamps | Đèn đường | 2 C | 1 / 0 / 0 | 60 | Sáng khi có điện |
-| market_rooftops | Chợ Mái Tôn | 10 C | 2 / 1 / 0 | 300 | 1/khu, đặt ở khu đã có dân |
-| home_brick | Nhà gạch cũ | 1 S | 1 / 2 / 3 | 60 | Nhà hai đến ba tầng |
-| home_old_midrise | Chung cư cũ | 2 S | 2 / 2 / 5 | 120 | Bốn tầng |
-| home_rowhouses | Dãy nhà phố | 3 S | 2 / 2 / 6 | 180 | Có sân chung |
-| utility_substation | Trạm nâng công suất | 3 S | 0 / 0 / 0 | 180 | 1 vị trí riêng/khu, tải 4 → 6 |
-| utility_grid_upgrade | Nâng lưới điện nước | +5 S | 0 / 0 / 0 | 360 | Cần trạm 6, tải 6 → 8, tổng 8 S |
-| civic_central_station | Ga Trung Tâm | 10 S | 3 / 2 / 0 | 600 | 1 thành phố, thêm tàu đi qua |
-| tower_residential | Cao ốc dân cư | 1 G | 2 / 3 / 10 | 180 | Khối kính cao đầu tiên |
-| tower_garden | Cao ốc vườn tầng | 2 G | 2 / 3 / 11 | 360 | 1/khu |
-| tower_clock | Tháp Đồng Hồ | 3 G | 2 / 3 / 12 | 540 | 1 thành phố |
-| tower_twin | Tháp Đôi | 5 G | 3 / 4 / 16 | 900 | 1 thành phố |
-| tower_crown | Tháp Vương Miện | 7 G | 3 / 4 / 18 | 1.260 | 1 thành phố |
-| landmark_dawn | Tháp Bình Minh | 10 G | 4 / 4 / 0 | 1.800 | 1 thành phố, thắp đèn nóc khi hoàn tất phiên và có điện |
+| home_tin_shack | Tin roof tent | 1 C | 1 / 1 / 1 | 30 | One window, low roof |
+| home_plank_hut | Plank hut | 1 C | 1 / 1 / 1 | 30 | Patchwork walls |
+| home_extended_wood | Expanded wooden house | 2 C | 1 / 1 / 2 | 60 | There is a porch and two doors |
+| home_alley_clump | Cluster of alley houses | 3 C | 2 / 2 / 4 | 90 | Two low roofs |
+| street_tree | Trees and chairs | 1 C | 1 / 0 / 0 | 30 | Decoration |
+| street_lamps | Street lights | 2 C | 1 / 0 / 0 | 60 | Lights up when there is electricity |
+| market_rooftops | Mai Ton Market | 10 C | 2 / 1 / 0 | 300 | 1/area, located in an already populated area |
+| home_brick | Old brick house | 1 S | 1 / 2 / 3 | 60 | Two to three story house |
+| home_old_midrise | Old apartment building | 2 S | 2 / 2 / 5 | 120 | Four floors |
+| home_rowhouses | Row of townhouses | 3 S | 2 / 2 / 6 | 180 | There is a common yard |
+| utility_substation | Capacity lifting station | 3 S | 0 / 0 / 0 | 180 | 1 private location/zone, load 4 → 6 |
+| utility_grid_upgrade | Raise the electricity and water grid | +5 S | 0 / 0 / 0 | 360 | Need station 6, load 6 → 8, total 8 S |
+| civic_central_station | Central Station | 10 S | 3 / 2 / 0 | 600 | 1 city, more ships passing through |
+| tower_residential | Residential buildings | 1 G | 2 / 3 / 10 | 180 | First tall glass block |
+| tower_garden | Garden building | 2 G | 2 / 3 / 11 | 360 | 1/district |
+| tower_clock | Clock Tower | 3 G | 2 / 3 / 12 | 540 | 1 city |
+| tower_twin | Twin Towers | 5 G | 3 / 4 / 16 | 900 | 1 city |
+| tower_crown | Crown Tower | 7 G | 3 / 4 / 18 | 1,260 | 1 city |
+| landmark_dawn | Dawn Tower | 10 G | 4 / 4 / 0 | 1,800 | 1 city, light the rooflight when the session is complete and there is electricity |
 
-Giỏ **10 C** mua Chợ Mái Tôn hoặc một lều, một nhà gỗ, một cụm nhà hẻm, ba gói điện nước mua dần và một kiện phòng vệ. Giỏ **10 S** mua Ga Trung Tâm hoặc chung cư 2 S, nhà gạch 1 S, đồn cảnh sát 1 S, chốt quân đội 1 S, nâng doanh trại 2 S và trạm nâng công suất 3 S. Giỏ thứ hai cần K2 đã mở. Ga dùng hai tải nên có thể đặt cạnh lều ở tải cơ bản. Giỏ **10 G** mua Tháp Bình Minh hoặc Tháp Đôi 5 G, Đồng Hồ 3 G và cao ốc vườn 2 G. Ba món này đặt qua ba khu, trong đó khu chứa Tháp Đôi có nhà tải 1 và công suất ít nhất 6. Tháp Bình Minh cần bốn ô liền và bốn tải trống. Một vị trí hợp lệ là khu đang có một lều, đã nâng công suất lên 6 bằng 3 S, dùng tổng năm ô và năm tải. **10 G là giá tháp**, thời gian tối thiểu để kiếm là **mười phiên 180 phút, tức 30 giờ học** trước những khoản khác. [Nhà thấp và nhà cao trong cùng thành phố của Anno 1800](https://news.ubisoft.com/en-us/article/6z7wAll2mXTdQtp79h2B2x/anno-1800-console-edition-4-tips-for-getting-started)
+Basket **10 C** buys Roof Market or a tent, a wooden house, a cluster of alley houses, three electricity and water packages to buy gradually and a defense package. Basket **10 S** buys Central Station or 2 S apartment, 1 S brick house, 1 S police station, 1 S military post, 2 S barracks lift and 3 S capacity lift station. The second basket requires an opened K2. The station uses two loads so it can be placed next to the tent at basic load. Basket **10 G** buys Dawn Tower or 5 G Twin Towers, 3 G Clock and 2 G garden building. These three items are ordered across three zones, in which the Twin Towers storage area has a loading house of 1 and a capacity of at least 6. The Dawn Tower requires four continuous slots and four empty loads. A valid location is an area with a tent, increased capacity to 6 by 3 S, using a total of five cells and five loads. **10 G is the base price**, minimum time to earn is **ten 180 minute sessions, or 30 hours of study** before other expenses. [Low house and high house in the same city by Anno 1800](https://news.ubisoft.com/en-us/article/6z7wAll2mXTdQtp79h2B2x/anno-1800-console-edition-4-tips-for-getting-started)
 
-## Vận hành, cảnh báo và khả năng hồi phục
+## Operations, alerts and recovery capabilities
 
-**1 C mua thêm 72 giờ điện nước cho một khu.** Dự trữ tối đa 144 giờ, do đó chỉ nối thêm một gói khi còn tối đa 72 giờ. Đặt gói đầu K2–K4 ở trạng thái chờ và khởi động đếm sau khi có nhà đầu tiên. Mỗi khu có hai trạm nguồn cố định, khởi tạo nguyên vẹn lúc mở khu và tách khỏi trạm nâng công suất. Dùng ID dạng K2/basic_power và K2/basic_water, tải 0, ô 0. Trạm nguồn hư hoặc đổ ngừng dịch vụ tương ứng và áp giá sửa hạ tầng. Trạm nâng hư chỉ làm giảm công suất. Khu đã có dân coi là hoạt động cho tới khi mất hết nhà ở, kể cả trong thời gian thiếu dịch vụ. Mốc dự trữ tính theo UTC cả khi app đóng. Khi một trạm nguồn hư, hạn gói vẫn trôi. Gói hết thì cả hai dịch vụ ngừng. Cảnh báo điện nước hiện khi còn 24 giờ. Tùy chọn tự nạp mặc định tắt. Khi bật, chỉ ngay sau giao dịch trả thưởng phiên học, app có thể dùng tối đa 1 C tổng cộng cho khu đang hoạt động, hai nguồn tốt, còn tối đa 24 giờ. Chọn hạn gần nhất rồi ID khu nhỏ nhất. Tự nạp lấy trong số đồng đang có sau trả thưởng, áp dụng riêng lúc ghi nhận phiên thành công.
+**1 C buys an additional 72 hours of electricity and water for a zone.** Maximum reserve is 144 hours, so only connect an additional package when there is a maximum of 72 hours left. Put the first packets K2–K4 in standby state and start counting after the first house arrives. Each zone has two fixed power stations, initialized intact when opening the zone and separated from the capacity lift station. Use IDs of the form K2/basic_power and K2/basic_water, load 0, cell 0. The power station is damaged or stops the corresponding service and imposes a price to repair the infrastructure. A damaged lift station only reduces capacity. The area is considered active until all housing is lost, even during periods of lack of services. Reserve benchmarks are calculated in UTC even when the app is closed. When a source station fails, the packet limit still passes. When the package runs out, both services stop. Electricity and water warnings appear with 24 hours remaining. The default autoload option is off. When enabled, immediately after the session reward transaction, the app can use up to 1 C total for the active zone, two good sources, for a maximum of 24 hours. Select the closest term then the smallest zone ID. Self-recharge from existing coins after bonus payout, applied only when recording a successful session.
 
-| ID | Dịch vụ tại đúng khu | Giá | Điểm hoặc sức chứa |
+| ID | Service in the right area | Price | Point or capacity |
 |---|---|---:|---|
-| police_post | Đồn cảnh sát | 1 S | 2 điểm dân sự |
-| police_hq | Nâng trụ sở cảnh sát | +3 S | 4 điểm dân sự, thay đồn |
-| guard_outpost | Chốt quân đội | 1 S | 1 điểm phòng thủ ngoài |
-| guard_barracks | Nâng doanh trại | +2 S | 3 điểm phòng thủ ngoài, thay chốt |
-| defense_supply | Kiện tiếp tế | 1 C | +2 điểm trong một sự cố phù hợp, tối đa 3 kiện/khu |
+| police_post | Police station | 1 S | 2 civil points |
+| police_hq | Raise the police headquarters | +3 S | 4 civil points, change station |
+| guard_outpost | Military post | 1 S | 1 point of external defense |
+| guard_barracks | Raise the barracks | +2 S | 3 points outside defense, change pins |
+| defense_supply | Supply package | 1 C | +2 points in a suitable incident, maximum 3 supply packs/district |
 
-Mỗi đồn hoặc chốt đã gồm lực lượng cơ bản. Hai vị trí hỗ trợ dùng 0 tải và 0 ô nhà, phí vận hành nằm trong gói khu. Xe tuần tra và lính là hoạt ảnh của trạng thái. Cảnh sát, tức lực lượng công an trong game, xử lý việc trong khu. Quân đội dùng điểm riêng để bảo vệ trước robot từ ngoài. Phạm vi tính điểm là khu đặt đồn hoặc chốt. [Chức năng cảnh sát trong Cities: Skylines II](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/city-services-districts-policies) · [Lực lượng và suy tàn trong Kingdom Two Crowns](https://store.steampowered.com/news/posts/?appids=701160&enddate=1634310001&feed=steam_community_announcements)
+Each post or post includes basic forces. Two support positions use 0 loads and 0 houses, operating fees are included in the zone package. Patrol cars and soldiers are status animations. The police, the police force in the game, handles matters in the area. The military uses private points to protect against robots from outside. The scoring range is the area where the post or checkpoint is located. [Police function in Cities: Skylines II](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/city-services-districts-policies) · [Force and decline in Kingdom Two Crowns](https://store.steampowered.com/news/posts/?appids=701160&enddate=1634310001&feed=steam_community_announcements)
 
-| Mã | Sự cố | Điểm đe dọa | Trọng số | Điều kiện | Mục tiêu tối đa |
+| Code | Incident | Threat point | Weight | Conditions | Maximum target |
 |---|---|---:|---:|---|---|
-| LOCAL_VANDAL | Phá phách khu phố | 2 | 35 | K2 đã hoạt động | 1 nhà |
-| OUTER_PROBE | Bầy robot lạc | 3 | 35 | K2 đã hoạt động | 2 nhà |
-| LOCAL_BREAK | Quấy phá khu dân cư | 4 | 15 | Có ít nhất 3 khu hoạt động | 1 nhà |
-| OUTER_WAVE | Đoàn robot hoang | 5 | 15 | Có ít nhất 3 khu hoạt động | 2 nhà hoặc trạm điện/nước |
+| LOCAL_VANDAL | Vandalizing the neighborhood | 2 | 35 | K2 is up and running | 1 house |
+| OUTER_PROBE | Swarm of lost robots | 3 | 35 | K2 is up and running | 2 houses |
+| LOCAL_BREAK | Disturbing residential areas | 4 | 15 | There are at least 3 activity zones | 1 house |
+| OUTER_WAVE | Group of wild robots | 5 | 15 | There are at least 3 activity zones | 2 houses or electricity/water stations |
 
-Chọn khu hoạt động từ K2 trở đi, có nhà chưa thành phế tích và có mục tiêu hợp lệ. K1 chỉ chịu suy tàn do vận hành. Có tối đa **một cảnh báo đang chờ**. Mốc có thể báo đầu tiên là lúc K2 hoạt động lần đầu +48 giờ, cộng thêm 0–48 giờ ngẫu nhiên theo số nguyên. Sau đợt trước, mốc kế là giờ kết toán theo lịch +120 giờ, cộng thêm 0–48 giờ ngẫu nhiên. App công bố sau mốc đó tại lần tương tác hợp lệ, gồm mở bảng, bắt đầu hoặc hoàn thành phiên. Mỗi cảnh báo cho đủ **24h**, hiện khu, loại, mức đe dọa và kết quả ước tính theo trang bị hiện tại. Cảnh báo đã công bố vẫn tới hạn theo lịch khi app đóng. Mở lại xử lý đợt đã công bố nếu đến hạn. Cảnh báo chưa công bố có trọn 24 giờ tính từ lúc app thật sự hiện. [Cách Against the Storm hiển thị điều kiện kích hoạt hiểm họa](https://eremitegames.com/stormbird-update/)
+Choose an active area from K2 onwards, with houses that have not yet become ruins and have valid targets. K1 only suffers operational decline. There is a maximum of **one pending alert**. The first reportable milestone is when K2 first becomes active +48 hours, plus a random integer 0–48 hours. After the previous round, the next milestone is the scheduled settlement time +120 hours, plus 0–48 random hours. The app publishes after that milestone at a valid interaction, including opening a panel, starting or completing a session. Each alert lasts **24 hours**, showing location, type, threat level and estimated outcome according to current equipment. Published alerts are still due on schedule when the app closes. Reopen processing of the announced batch if it is due. Unpublished warnings last a full 24 hours from the time the app actually appears. [How Against the Storm displays hazard trigger conditions](https://eremitegames.com/stormbird-update/)
 
-Lần rút dùng bốn byte đầu SHA-256 của chuỗi UTF-8 **citySeed|eventSeq|label**, đọc thành số nguyên 32 bit không dấu big endian. Lấy dư theo 49 với nhãn delay, theo tổng trọng số còn đủ điều kiện với kind, theo số khu ứng viên đã xếp ID với district. Duyệt loại theo thứ tự bảng. Chọn mục tiêu không lặp theo ID bằng target:0, target:1 trên danh sách còn lại. Lưu cảnh báo, mục tiêu theo thứ tự và sequence cùng giao dịch. Tới hạn chỉ xử lý mục tiêu đã lưu còn hợp lệ. Nếu khu đã ngủ hoặc hết mục tiêu, ghi bỏ qua và giữ vật tư. Seed thử **pito-demo** ở 2 khu cho jitter 22 giờ, sự cố đầu là LOCAL_VANDAL. Nếu tương tác đúng lúc đủ điều kiện, báo ở giờ 70 và kết toán ở giờ 94 kể từ lúc K2 hoạt động.
+The draw uses the first four SHA-256 bytes of the UTF-8 string **citySeed|eventSeq|label**, read as a big endian unsigned 32-bit integer. Take the remainder according to 49 with the delay label, according to the total weight remaining eligible with kind, according to the number of districts the candidate has assigned ID to the district. Browse categories by table order. Select non-duplicating targets by ID with target:0, target:1 on the remaining list. Save alerts, goals in order and sequence with transactions. Critical only processes saved goals that are still valid. If the area is asleep or out of targets, skip and keep the supplies. Seed tried **pito-demo** in 2 zones for 22 hour jitter, the first problem was LOCAL_VANDAL. If the interaction meets the conditions at the right time, report at hour 70 and finalize at hour 94 from the time K2 goes into operation.
 
-Tại giờ kết toán, lấy đúng điểm của cảnh sát hoặc quân đội tại khu đó. Đồn hoặc chốt bị hư hay khu đang thiếu dịch vụ đều giảm một điểm, sàn 0, áp một lần. Mức giảm vẫn áp dụng nếu dịch vụ chỉ mất sau khi cảnh báo đã công bố. Phế tích cho 0 điểm. Với quân đội có chốt dùng được và có kiện, so kết quả trước và sau khi cộng 2 điểm. Tiêu tối đa một kiện nếu giảm số mục tiêu hư. Công thức là **số hư = min(giới hạn mục tiêu của loại, số mục tiêu hợp lệ đã lưu, ceil(max(0, đe dọa − phòng vệ)/2))**. Mỗi mục tiêu tính một bậc. Nguyên vẹn thành hư, hư thành phế tích. Ví dụ Bầy robot lạc đe dọa 3 và có hai nhà hợp lệ. Có trụ sở cảnh sát nhưng thiếu chốt thì cả hai nhà hư. Có chốt 1 điểm thì một nhà hư. Chốt và một kiện cho 3 điểm, chặn hết. Doanh trại 3 điểm tự chặn và giữ kiện. Khi đang học, dải chỉ đổi trạng thái tĩnh, báo cáo hiện khi người dùng mở bảng.
+At finalizing time, get the correct points from the police or military in that area. A station or checkpoint that is damaged or an area that is lacking services will be reduced by one point, the floor is 0, applied once. The reduction still applies if service is lost only after the warning has been posted. Ruins give 0 points. For armies with usable pins and supply packs, compare the results before and after adding 2 points. Spend a maximum of one bale if the number of damaged targets is reduced. The formula is **damaged targets = min(target limit of type, number of valid targets saved, ceil(max(0, threat − defense)/2))**. Each goal counts one level. Whole becomes damaged, damaged becomes ruins. For example, the Lost Robot Swarm threatens 3 and has two valid houses. There is a police headquarters, but without a gate, both houses are damaged. If you lock in 1 point, a house will be damaged. Pin and a supply pack for 3 points, block all. 3-point barracks self-block and retain supply packs. While studying, the strip only changes to a static state, the report appears when the user opens the board.
 
-| Tình trạng | Điều kiện và hiệu ứng |
+| Status | Conditions and effects |
 |---|---|
-| Mất dịch vụ | Đèn tắt hoặc hiện biểu tượng nước, bắt đầu một chu kỳ thiếu dịch vụ |
-| Thiếu liên tục 48h | Nhà ở và công trình dân sự, thương mại trên ô xây còn nguyên chuyển hư, mái nứt hiện trên dải |
-| Thiếu liên tục 168h | Nhà ở và công trình dân sự, thương mại trên ô xây chuyển phế tích. Khu mất hết nhà ở chuyển ngủ, dừng hao phí. Phát cảnh báo mới cho khu sau khi tái kích hoạt |
-| Phục hồi | Sửa nguồn điện/nước ngay khi đang mất dịch vụ, nạp một gói nếu cần, sửa hoặc dựng một nhà có dân sau khi dịch vụ trở lại |
+| Loss of service | The light goes out or the water symbol appears, starting a cycle of lack of service |
+| Missing continuously for 48 hours | Houses and civil and commercial buildings on the plot are still intact and damaged, with cracked roofs appearing on the strip |
+| Missing continuously for 168 hours | Houses and civil and commercial buildings on the ruins plot. The area lost all its housing and moved to sleep, stopping wasting money. Issue a new alert to the zone after reactivation |
+| Recovery | Fix power/water supply while service is out, refill a pack if needed, repair or build an inhabited house once service returns |
 
-Hai ngưỡng dùng cùng mốc mất dịch vụ và mỗi ngưỡng ghi một lần. Khâu suy tàn theo thời gian bảo toàn vật lý của hai trạm nguồn, trạm nâng, điểm phòng vệ và đồ trang trí. Sự cố OUTER_WAVE vẫn có thể làm hỏng hai trạm nguồn. Khi cả điện lẫn nước trở lại, kết thúc chu kỳ. Nếu sự cố hoặc tháo dỡ làm khu mất hết nhà ở thì chuyển ngủ ngay. Trong khu ngủ, gói phục hồi chạy tối đa 72h để người chơi dựng lại nhà đầu, sau đó khu hoạt động nếu có dân hoặc quay về ngủ khi đã cạn. Gói miễn phí K1 vẫn tính một lần. Đường, phút học và quyền mẫu vàng được lưu, kể cả khi cả phố đổ. Màn bắt đầu phiên luôn mở được. [Suy tàn và bỏ hoang công trình trong Cities: Skylines II](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
+The two thresholds use the same service loss threshold and each threshold is recorded once. The stage of decay over time preserves the physicality of the two power stations, the lift station, the defense point and the decorations. The OUTER_WAVE problem can still damage two power stations. When both power and water return, the cycle ends. If an incident or dismantling causes the area to lose all housing, move to sleep immediately. In the sleeping area, the recovery package runs for up to 72 hours for the player to rebuild the first house, then the area becomes active if there are people or returns to sleep when exhausted. K1 free package is still charged once. Roads, school minutes and golden rights are saved, even if the whole street falls. The session start screen is always open. [Decline and abandoned buildings in Cities: Skylines II](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
 
-| Loại công trình | Hư → nguyên vẹn | Phế tích → nguyên vẹn |
+| Type of construction | Damaged → intact | Ruins → intact |
 |---|---:|---:|
-| Công trình trả đồng | 1 C | 2 C |
-| Công trình trả bạc, hạ tầng và điểm phòng vệ | 1 C | 1 S |
-| Công trình trả vàng đã có quyền mẫu | 1 C | 1 S + 2 C |
+| The project pays copper | 1 C | 2 C |
+| Construction works, infrastructure and defense points | 1 C | 1 S |
+| The gold payment project has sample rights | 1 C | 1 S + 2 C |
 
-## Kiểm tra ngân sách trước khi mở thêm khu
+## Check your budget before opening more zones
 
-Mô hình tính 28 ngày với một khu và một nhà, gói miễn phí đủ ngày 1–3, chín gói trả phí ở ngày 4, 7, 10, 13, 16, 19, 22, 25, 28. Thu nhập cùng ngày đến trước hạn. Các khoản trong bảng gồm nhà đầu, tiền vận hành, và đổi bạc xuống đồng khi thiếu. Hàng một khu loại trừ xây thêm, sự cố và sửa chữa.
+The model calculates 28 days with one area and one house, free package covers days 1–3, nine paid packages on days 4, 7, 10, 13, 16, 19, 22, 25, 28. Same-day income arrives before due date. The items in the table include investors, operating money, and exchanging silver for copper when there is a shortage. Row one zone excludes additional construction, incidents and repairs.
 
-| Lịch lặp mỗi tuần | Mua nhà đầu | Dư ngày 7 | Dư ngày 14 | Dư ngày 28 |
+| Schedule repeats every week | Buy your first home | Residual day 7 | Residual day 14 | Residual day 28 |
 |---|---|---:|---:|---:|
-| Ngày 1, 3, 5 học 30p | Lều 1 C | 0 C | 1 C | 2 C |
-| Các ngày 1–5 học 30p | Lều 1 C | 2 C | 5 C | 10 C |
-| Ngày 1, 3, 5 học 60p | Nhà gạch 1 S | 1 S | 3 S | 6 S + 1 C |
-| Ngày 1, 3, 5 học 30p và ngày 2 học 60p | Lều 1 C | 1 S | 2 S + 1 C | 4 S + 2 C |
-| Ngày 1, 2, 4, 6 học 30p và ngày 1 học 180p | Lều 1 C | 1 G + 1 C | 2 G + 3 C | 4 G + 6 C |
+| Days 1, 3, 5 study for 30 minutes | Tent 1 C | 0 C | 1 C | 2 C |
+| Days 1–5 study for 30 minutes | Tent 1 C | 2 C | 5 C | 10 C |
+| Days 1, 3, 5 study for 60 minutes | Brick house 1 S | 1 S | 3 S | 6 S + 1 C |
+| Days 1, 3, 5 study for 30 minutes and day 2 study for 60 minutes | Tent 1 C | 1 S | 2 S + 1 C | 4 S + 2 C |
+| Days 1, 2, 4, 6 study for 30 minutes and day 1 study for 180 minutes | Tent 1 C | 1 G + 1 C | 2 G + 3 C | 4 G + 6 C |
 
-Một khu dùng trung bình **2,33 C/tuần**. K2 cần **4 C** để mở và có gói đầu. Chuẩn bị đủ hai nhóm phòng vệ tốn **6 C + 2 S**, gồm mở khu, nạp kế, một kiện và hai chốt, chưa gồm nhà K2 và chi phí K1. Đợt đầu sớm nhất sau 72h kể từ lúc K2 hoạt động. Khi nuôi hai khu, tiền điện nước trung bình **4,67 C/tuần**. Dự phòng một kiện/tuần đưa ngân sách lên **5,67 C/tuần**, trước sửa chữa. Năm phiên ngắn kiếm 5 C nên cần gom quỹ, tăng nhịp học hoặc đổi bạc khi mở thêm. Doanh trại giảm khoản kiện ở tấn công nhẹ. Người muốn tích vàng có thể duy trì một khu và để phần còn lại chờ mở. [Tiền lệ hiển thị chi phí mở rộng trong Cities: Skylines II](https://www.paradoxinteractive.com/games/cities-skylines-ii/news/tile-upkeep-explained)
+One area uses an average of **2.33 C/week**. K2 requires **4 C** to open and has the first pack. Preparing two sets of defenses costs **6 C + 2 S**, including opening the area, charging, one package and two posts, not including K2 house and K1 cost. The first phase will be as soon as 72 hours after K2 goes into operation. When raising two areas, the average electricity and water bill is **4.67 C/week**. Provisioning one supply pack/week brings the budget to **5.67 C/week**, before repairs. Five short sessions earn 5 C so need to collect funds, increase study pace or exchange money when opening more. Barracks reduce supply costs for light attacks. People who want to accumulate gold can maintain one zone and leave the rest waiting to open. [Precedent for showing expansion costs in Cities: Skylines II](https://www.paradoxinteractive.com/games/cities-skylines-ii/news/tile-upkeep-explained)
 
-## Cấu trúc bản Windows và tiêu chí chạy được
+## Windows version structure and running criteria
 
-Phương án triển khai là **WPF/C# và SQLite cục bộ**. Dải ngang mặc định 960 × 80 DIP, giới hạn 75% bề rộng vùng làm việc, neo cách đáy vùng làm việc của màn hình 4 DIP. Dùng pixel scaling gần nhất. Nhà thấp khoảng 16 DIP, nhà bạc khoảng 26 DIP, cao ốc 54–70 DIP để đọc được khi liếc. Cửa sổ cảnh cho chuột xuyên và giữ focus ở ứng dụng người dùng đang mở. Một nút và menu khay mở bảng điều khiển dùng được bằng Tab và bàn phím. Timer chạy khi dải ẩn. Đường, mái, ánh sáng, biểu tượng dịch vụ và hiệu ứng phế tích phản ánh trạng thái đã lưu. [Tính năng cửa sổ layered của Windows](https://learn.microsoft.com/windows/win32/winmsg/window-features#layered-windows)
+The implementation is **WPF/C# and local SQLite**. The default horizontal strip is 960 × 80 DIP, limited to 75% of the working area width, anchored 4 DIP from the bottom of the working area of ​​the screen. Use the closest pixel scaling. Low houses are about 16 DIP, silver houses are about 26 DIP, tall buildings are 54–70 DIP so they can be read at a glance. The scene window lets the mouse through and keeps focus on the currently open user application. A button and tray menu opens the panel available with Tab and keyboard. Timer runs when the strip is hidden. Roads, roofs, lighting, service icons, and ruins effects reflect saved states. [Windows layered window feature](https://learn.microsoft.com/windows/win32/winmsg/window-features#layered-windows)
 
-| Bảng | Trường và khóa tối thiểu |
+| Table | Minimum field and key |
 |---|---|
-| profile, wallet | profile_id, rules_version, completed_focus_ms, simulated_until_utc, starter_grant_used, seed, event_seq, next_notice_at, auto_topup. Ba số dư nguyên ≥ 0 |
-| focus_session, operation | preset, elapsed_awake_ms, state, giờ UTC lịch sử, runner_id. Một running mỗi hồ sơ. operation_id duy nhất, source_ref, ba số delta, effective_at và kết quả |
-| district, building, occupancy | Khu, trạng thái, hạn gói, giới hạn tải, nguồn lỗi, outage_cycle_id và mốc, kho. Công trình, loại và giá gốc, cấp hư, giờ xây. Duy nhất theo khu, loại vị trí và chỉ số ô |
-| blueprint_unlock, city_event | Quyền mẫu có ID duy nhất theo giao dịch mua. building.entitlement_id duy nhất trong tập công trình đang đặt. Sự cố giữ ID, sequence, rules_version, đe dọa, khu, danh sách mục tiêu đã lưu, giờ cảnh báo, giờ tới, trạng thái và kết quả. Chỉ một cảnh báo đang chờ |
+| profile, wallet | profile_id, rules_version, completed_focus_ms, simulated_until_utc, starter_grant_used, seed, event_seq, next_notice_at, auto_topup. Three integer remainders ≥ 0 |
+| focus_session, operation | preset, elapsed_awake_ms, state, historical UTC time, runner_id. One run per profile. Unique operation_id, source_ref, three delta numbers, effective_at and result |
+| district, building, occupancy | Zone, status, package limit, load limit, error source, outage_cycle_id and milestone, warehouse. Construction, type and original price, damage level, construction time. Unique by zone, location type, and cell index |
+| blueprint_unlock, city_event | Sample permissions have a unique ID according to the purchase transaction. unique building.entitlement_id in the currently placed building set. The issue keeps ID, sequence, rules_version, threat, zone, saved target list, alert time, next time, status and results. Just a warning pending |
 
-Mỗi thao tác qua một bộ ghi tuần tự và một giao dịch. Thưởng phiên có khóa focus:id, tự nạp có khóa autopack:session_id, kết toán sự cố có khóa event:id:resolve, ngưỡng suy tàn ghi theo outage_cycle_id và ngưỡng. Cùng khóa trả lại kết quả cũ. Kiểm ví, kho, vị trí và công suất trước khi commit tiền cùng thay đổi tài sản. Khi mở app, xử lý các mốc quá hạn theo thời gian tới max(giờ đã mô phỏng, UTC hiện tại). Tại cùng thời điểm, ghi thưởng và tự nạp nếu hợp lệ, cập nhật tiện ích và suy tàn, kết toán cảnh báo, cập nhật lại tiện ích, rồi xử lý lệnh tay. Hạn, giờ đã mô phỏng và nhật ký lưu cùng thay đổi. UI đọc snapshot sau commit. Dùng phiên bản danh mục để giá thay đổi vẫn giữ quyền sở hữu cũ. [SQLite về giao dịch](https://www.sqlite.org/lang_transaction.html) · [SQLite về chỉ mục UNIQUE có điều kiện](https://sqlite.org/partialindex.html)
+Each operation passes through a sequencer and a transaction. Session bonus has key focus:id, autoload has key autopack:session_id, crash accounting has key event:id:resolve, decay threshold is recorded by outage_cycle_id and threshold. Same key returns old results. Check your wallet, inventory, location and capacity before committing money or assets. When opening the app, handle overdue milestones according to time to max (simulated time, current UTC). At the same time, record the reward and auto-recharge if valid, update the utility and decline, finalize the warning, update the utility again, and then process the manual command. Term, time simulated and log saved with changes. UI reads snapshot after commit. Use the catalog version so the price changes while retaining the old ownership. [SQLite about transaction](https://www.sqlite.org/lang_transaction.html) · [SQLite about conditional UNIQUE index](https://sqlite.org/partialindex.html)
 
-| Thứ tự triển khai | Điều kiện nghiệm thu |
+| Deployment order | Acceptance conditions |
 |---|---|
-| 1. Timer, ví, dải | Hủy 29:59 được 0, hủy ở 30:00 được 1 C. Sleep giữa phiên giữ tiến độ đã học. Crash sau commit mở lại có đúng một xu. Cảnh click xuyên trên hai màn hình và các mức DPI |
-| 2. Danh mục, đất, tiện ích | Xu đầu mua lều. Hai lệnh mua cùng ô chỉ một thành công. Đổi 1 G rồi 1 S cho 2 S + 2 C. Nạp vượt 144h giữ nguyên ví. Nhà 10 G hợp lệ trong khu nâng công suất |
-| 3. Khu mới, phòng vệ | Tái tạo seed pito-demo. Tắt app khi đã có cảnh báo rồi mở lại cho một kết quả. Đội sai nhóm không đổi mức bảo vệ. Kiện chỉ tiêu khi giảm hư. Thiếu điện làm suy yếu lực lượng |
-| 4. Phục hồi, chơi thử | Các mốc 48h và 168h chỉ chạy một lần. Từ ví trống và nhà đổ vẫn có thể học, sửa trạm, nạp nước và dựng nhà. Kiểm 28 ngày bằng đồng hồ giả rồi thử với lịch học thật |
+| 1. Timer, wallet, strip | Canceling at 29:59 gets 0, canceling at 30:00 gets 1 C. Sleeping in the middle of a session keeps the progress learned. Crash after commit and reopen costs exactly one copper coin. Cross-click scene on two screens and DPI levels |
+| 2. List, land, amenities | The first copper coin to buy a tent. Two buy orders in the same box indicate one success. Exchange 1 G then 1 S for 2 S + 2 C. Deposit beyond 144 hours and keep the wallet intact. House 10 G is valid in the capacity increase area |
+| 3. New area, defense | Regenerate seed pito-demo. Turn off the app when there is a warning and then reopen it for a result. Teaming with the wrong group does not change the protection level. Sue target when reducing damage. Lack of electricity weakens the force |
+| 4. Recover, try it out | The 48h and 168h marks only run once. From an empty wallet and a collapsed house, you can still learn, repair stations, refill water and build houses. Test 28 days with a fake watch and then try with a real schedule |
 
-Nên đo số phiên cần để có nhà đầu, chi cho vận hành trên tổng xu kiếm được và tỷ lệ người chơi chuẩn bị được trước khi cảnh báo hết hạn. Nếu người mới chạm được căn nhà đầu mà thường xuyên kẹt tiền trước khi mở khu 2, ngân sách mở rộng hay nhịp cảnh báo là hai tham số cần thử lại. Mô hình 28 ngày và các phép tính sự cố là kiểm tra số học. Độ khó, cảm giác thích thú và trải nghiệm Windows thực tế cần playtest.
+You should measure the number of sessions it takes to get an investor, operating expenses per total coin earned, and the percentage of players prepared before the warning expires. If the newcomer touches the first house but is often stuck with money before opening area 2, the expansion budget or warning rhythm are two parameters that need to be retested. The 28-day model and breakdown calculations are arithmetic tests. Difficulty, excitement, and actual Windows experience require playtesting.

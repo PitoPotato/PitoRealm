@@ -1,70 +1,70 @@
-# Công trình, vận hành và suy tàn
+# Construction, operation and decline
 
-## Để nhà đồng và nhà bạc còn đáng xây khi đã có cao ốc, cần phân vai thế nào?
-
-### Takeaway
-
-Phố thấp tầng là một mục tiêu xây dựng có giá trị riêng. Với PitoRealm, dành đồng cho nhà lụp xụp và cảnh quan bình dân, bạc cho nhà phố tiết kiệm mặt bằng và dịch vụ, vàng cho hình dáng đường chân trời độc quyền.
-
-### Cited Findings
-
-- Cities: Skylines II có nhà đơn lập thấp tầng, dãy nhà chung vách, chung cư trung tầng, nhà hỗn hợp có cửa hàng tầng trệt và căn hộ phía trên, và tháp chung cư. Chi phí chia theo số hộ khiến mật độ cao có thể rẻ hơn cho mỗi hộ. Hình dáng và công năng của các loại nhà tạo các vai trò riêng. [Nhật ký phát triển về phân khu và công trình độc đáo của Paradox](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
-- Cùng bài viết mô tả Signature Buildings là công trình đặt riêng, có điều kiện mở riêng, được đặt một lần và có thể xây lại sau khi dỡ. Trong nhóm nhà ở có cả biệt thự, chung cư và nhà chọc trời. Đây là tiền lệ cho việc gắn mốc dài hạn với một kiểu công trình đứng riêng, nhận ra được, và lưu được quyền sở hữu. [Nhật ký phát triển về phân khu và công trình độc đáo của Paradox](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
-- Trong Anno 1800, người chơi đáp ứng nhu cầu để nâng Farmer lên Worker và tiếp tục lên Artisan. Mỗi tầng có công việc riêng, nên vẫn cần Farmer thu gỗ, cá, len sau khi mở các tầng cao hơn. [Hướng dẫn bắt đầu của Ubisoft](https://news.ubisoft.com/en-ca/article/6z7wAll2mXTdQtp79h2B2x/anno-1800-console-edition-4-tips-for-getting-started)
-- Desktopia đưa cả làng đang phát triển lên mép dưới màn hình, cho thay kích thước và bật chế độ luôn nổi. Trang Steam của nhà phát triển mô tả làng có thể đi từ một căn nhà thành đô thị, người chơi đặt công trình và dân chuyển vào độc lập. [Desktopia trên Steam](https://store.steampowered.com/app/2018130/Desktopia_A_Desktop_Village_Simulator/)
-
-### Inferences
-
-- Đề xuất mẫu đồng: nhà gỗ cũ một tầng 1 đồng và nhà mái tôn có hiên 2 đồng. Cả hai là nhà ở thực sự. Ô cửa sáng, dân cư hoặc vật trang trí làm thay đổi dải phố ngay khi xây. Nhà nhỏ dễ nuôi và hợp với rìa khu có nguồn cung thấp.
-- Đề xuất mẫu bạc: nhà phố gạch hai tầng 1 bạc và dãy trọ cũ hoặc chung cư thấp tầng 1–2 bạc. Nếu 1 bạc đổi được 2 đồng, nhà bạc cần một lợi ích người dùng thấy được như chứa hai hộ trong một ô, có mặt tiền hai tầng riêng hoặc quầy nhỏ ở tầng trệt. Giữ mức tiêu thụ theo số ô hoặc tải công trình. Chọn một loại lợi ích chính để lần thử đầu dễ đọc.
-- Mẫu vàng: tháp kính, tháp đồng hồ hoặc cao ốc phong cách riêng có hình bóng chênh rõ so với nhà bạc. Trạm điện, nước và giáp phòng thủ cơ bản nên mua bằng đồng hoặc bạc để vàng chủ yếu phục vụ mục tiêu uy tín. Tách việc mua bản thiết kế đầu tiên khỏi chi phí xây lại chính căn bị sập. Cần giới hạn quyền phục hồi vào ô/công trình đã mua để tránh dùng đồng nhân bản công trình vàng.
-- Dải desktop nên cùng một tỉ lệ hình ảnh từ nhà gỗ đến cao ốc, độ ngang ít thay đổi và cao ốc có thể vươn lên ở một số ô. Người chơi vẫn đọc được thành quả theo bóng công trình, đoạn đường và đèn cửa sổ khi bỏ qua chữ.
-
-### Gaps
-
-- Các nguồn xác nhận cơ chế của từng game. Chưa có kiểm thử người chơi cho giá công trình, mật độ, số ô hoặc mức độ nhận ra nhà tại kích thước dải PitoRealm.
-
-## Vận hành thường xuyên và xuống cấp thế nào để áp lực có thật, vẫn có đường phục hồi?
+## In order for copper and silver houses to still be worth building when they already have buildings, how should the roles be divided?
 
 ### Takeaway
 
-Phân biệt dự trữ, tình trạng nhà và thành tựu dài hạn. Hết dự trữ tạo thay đổi nhìn thấy ngay. Hết dịch vụ kéo dài hoặc thất thủ gây hư hại thực. Phục hồi cho phép nối lại thành quả sau một vài phiên hoàn thành.
+Low-rise streets are a construction goal with its own value. With PitoRealm, reserve bronze for squats and popular landscapes, silver for townhouses that save space and services, gold for exclusive skyline shapes.
 
 ### Cited Findings
 
-- Cities: Skylines II tách sản xuất, tiêu thụ và dự trữ điện. Trạm pin tích phần dư rồi xả khi thiếu điện, giúp tránh mất điện trong các đợt tăng tiêu thụ. Công trình cần nước sạch để hoạt động, người dân cần nước để sinh sống. [Nhật ký phát triển về điện và nước của Paradox](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/electricity-water)
-- Nhật ký phân khu Cities: Skylines II mô tả chuỗi không đủ tiền bảo trì → nhà xuống cấp → người dân rời đi → nhà bỏ hoang → đổ sập. Nguyên nhân trong ví dụ này là thiếu tiền bảo trì nhà do tiền thuê không đủ. [Nhật ký phát triển về phân khu và công trình độc đáo của Paradox](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
-- Cities: Skylines II giữ chín ô đất khởi đầu được miễn phí đất, rồi đưa phí vào theo mở rộng. Giao diện hiện cả giá mua ô và phí duy trì. Nhà phát triển giải thích cơ chế tạo quyết định thành phố có nuôi nổi phần mở rộng hay không. [Nhật ký về phí duy trì đất của Paradox](https://www.paradoxinteractive.com/games/cities-skylines-ii/news/tile-upkeep-explained)
-- Kingdom Two Crowns cho hao mòn khi người cai trị vắng mặt hoặc mất vương miện, thể hiện qua giảm dân số và tường sụp. Nhật ký Conquest Update mô tả công trình được chuẩn bị tốt giảm bớt tổn thất và việc quay lại vẫn có thể nối tiếp. FAQ ra mắt cho biết người kế vị thừa hưởng phần thành còn lại và có thể sửa, tuyển lại nhanh hơn. [Nhật ký Conquest Update của Kingdom Two Crowns](https://store.steampowered.com/news/posts/?appids=701160&enddate=1634310001&feed=steam_community_announcements) · [FAQ ra mắt của Kingdom Two Crowns](https://store.steampowered.com/news/posts/?appids=496300&enddate=1567489597&feed=steam_community_announcements)
+- Cities: Skylines II has low-rise detached houses, row houses, mid-rise apartments, mixed-use houses with shops on the ground floor and apartments above, and apartment towers. Costs are divided by number of households, making high density cheaper per household. The shape and function of different types of houses create their own roles. [Development diary of Paradox's unique subdivisions and projects](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
+- The same article describes Signature Buildings as bespoke buildings, with separate opening conditions, placed once and can be rebuilt after demolition. In the housing group there are villas, apartments and skyscrapers. This is a precedent for long-term landmarking of a building type that stands alone, is recognizable, and retains ownership. [Development diary of Paradox's unique subdivisions and projects](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
+- In Anno 1800, players meet the needs to raise Farmer to Worker and continue to Artisan. Each floor has its own job, so the Farmer still needs to collect wood, fish, and wool after opening the higher floors. [Ubisoft Getting Started Guide](https://news.ubisoft.com/en-ca/article/6z7wAll2mXTdQtp79h2B2x/anno-1800-console-edition-4-tips-for-getting-started)
+- Desktopia brings the growing village to the bottom edge of the screen, resizes it, and enables floating mode. The developer's Steam page describes the village as being able to go from a house to a town, with players placing buildings and residents moving in independently. [Desktopia on Steam](https://store.steampowered.com/app/2018130/Desktopia_A_Desktop_Village_Simulator/)
 
 ### Inferences
 
-- Bản thử dùng **gói vận hành 1 đồng đủ 48 giờ cho khu khởi đầu**, một gói mua cả điện và nước. Tặng sẵn 48 giờ dịch vụ, để đồng đầu tiên có thể mua căn nhà. Sau này trạm điện, tháp nước hoặc vùng mở rộng nên đổi tải/công suất có ý nghĩa, hiện số giờ hoặc số ngày còn trước khi chốt xây. Hai biểu tượng có thể dùng chung một dự trữ ở bản đầu. Nếu tách điện và nước thành hai khoản và vẫn giữ 1 đồng/48 giờ cho mỗi loại, số tiền duy trì tăng gấp đôi ngay, cần tính lại giá.
-- Mốc mẫu tính từ lúc cạn dự trữ: còn ≤24 giờ thì hiện cảnh báo; vừa cạn thì cửa sổ tối/đài nước ngừng/biểu tượng nguyên nhân xuất hiện; cạn 48 giờ thì có nhà đóng cửa; cạn 5–7 ngày mới có nhà xuống cấp thành đống đổ nát. Mốc này là giả định thiết kế để thử. Tiêu dùng tính theo giờ thực kể cả lúc tắt app, tính lại lần sau khi mở; khi khu đã hoang thì dừng duy trì khu đó để chi phí trở về hữu hạn.
-- Phục hồi: cùng một đồng mua lại dự trữ, một số căn còn nguyên bật sáng lại ngay. Thêm 1 đồng để sửa căn nhỏ hư hại hoặc đơn đặt sửa giúp tăng theo phiên học sau. Nhà vàng chỉ được sửa trên phần móng của công trình đã trả vàng. Công trình vẫn có thể hỏng nặng, đèn tắt và thân nhà đổ. Quyền phục hồi mẫu đã mua, lộ trình và thời lượng học được lưu như thành tựu.
-- Bài kiểm tra đơn giản cho nhịp kinh tế: tuần 7 ngày cần 4 gói 48 giờ nếu mua từ trống. Khi đã có sẵn 48 giờ đầu, phải mua 3 gói để phủ cả tuần. Người học 30 phút mỗi ngày nhận 7 đồng, còn 4 đồng xây hoặc tích trữ trước khi mua phòng vệ và sửa chữa. Qua các tuần diễn ra đều, bình quân 3,5 đồng/tuần cho một khu. Điều này tạo áp lực mà vẫn cho phép nhánh nhà đồng phát triển.
+- Proposed copper model: old wooden house with one floor 1 copper and corrugated iron roof house with porch 2 copper. Both are real houses. Bright doorways, residential areas or decorative objects change the street as soon as it is built. Small houses are easy to keep and suitable for the edge of areas with low supply.
+- Recommended silver model: two-story brick townhouse 1 silver and old boarding house or low-rise apartment building 1–2 silver. If 1 silver can be exchanged for 2 copper, the silver house needs a visible benefit such as containing two households in one cell, having a separate two-story facade or a small counter on the ground floor. Keep consumption according to number of cells or building load. Choose a key benefit category that makes it easy to read at first attempt.
+- Golden model: glass tower, clock tower or unique style building with a silhouette that is clearly different from the silver house. Power stations, water stations, and basic defensive armor should be purchased with bronze or silver so that gold mainly serves prestige purposes. Separate the purchase of the initial blueprint from the cost of rebuilding the collapsed unit itself. Need to limit recovery rights to purchased cells/buildings to avoid using copper to duplicate gold buildings.
+- The desktop range should have the same image ratio from the wooden house to the building, the horizontal level changes little and the building can rise in some cells. Players can still read the results according to building silhouettes, road sections and window lights when skipping text.
 
 ### Gaps
 
-- Không có số liệu người dùng về trạng thái xuống cấp phù hợp với app học nằm trên desktop. Cần kiểm thử ba nhịp 30 phút/ngày, 60 phút/vài ngày, và vắng 1 tuần đối với tỉ lệ người mở lại, cảm giác vừa sức và tỷ lệ thu nhập bị hút vào duy trì. Giá trong mục suy luận là giả định, chưa cân bằng bằng playtest.
+- Sources confirm each game's mechanics. There is no player testing for building price, density, cell count or house recognition at the PitoRealm strip size.
 
-## Phòng vệ nên xuất hiện và hoạt động thế nào khi người dùng đang học?
+## How to operate regularly and degrade so that the pressure is real and there is still a way to recover?
 
 ### Takeaway
 
-Cho thấy mối nguy và thời điểm đến khi bố trí chuẩn bị. Trận diễn ra tự động. Hỏng hóc hữu hạn theo khu giúp vẫn có thể phục hồi sau kỳ vắng dài.
+Distinguishing reserves, home condition and long-term achievements. Running out of reserves creates visible changes immediately. Prolonged out-of-service or failure causes real damage. Recovery allows to resume gains after a few completed sessions.
 
 ### Cited Findings
 
-- Kingdom Two Crowns là game góc ngang, vừa xây tường/tháp, vừa tuyển dân, dùng công nghệ mở khi mở rộng và chống các đợt Greed ban đêm. [Kingdom Two Crowns trên Steam](https://store.steampowered.com/app/701160/KingdomTwoCrowns/)
-- Desktopia có tuyển và nâng lính để phòng vệ, hỗ trợ người chơi tham gia trực tiếp nếu muốn, và đòn tấn công nguy hiểm hơn khi làng lớn. [Desktopia trên Steam](https://store.steampowered.com/app/2018130/Desktopia_A_Desktop_Village_Simulator/)
-- Against the Storm đặt mùa Storm thành một phần định kỳ trong năm. Nhà phát triển mô tả ảnh hưởng xấu của Forest Mysteries kích hoạt trong Storm, cường độ phụ thuộc Hostility, có ví dụ điều kiện tiền/vật liệu để vượt qua một số ảnh hưởng. Đây là tiền lệ về biết trước cửa sổ rủi ro và có hành động chuẩn bị. [Eremite Games về Hostility và Forest Mysteries](https://eremitegames.com/recipes-cookbook-update/) · [Hướng dẫn mùa Storm trên wiki do nhà phát hành lưu trữ](https://wiki.hoodedhorse.com/Against_the_Storm/Tutorial_Walkthrough)
+- Cities: Skylines II separates electricity generation, consumption and storage. The battery station stores residuals and then discharges them when there is a power shortage, helping to avoid power outages during consumption surges. Projects need clean water to operate, people need water to live. [Paradox](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/electricity-water) Electricity and Water Development Diary
+- The Cities: Skylines II subdivision log describes the sequence of not having enough money for maintenance → dilapidated houses → people leaving → abandoned houses → collapsing. The cause in this example is lack of money for home maintenance due to insufficient rent. [Development diary of Paradox's unique subdivisions and projects](https://www.paradoxinteractive.com/games/cities-skylines-ii/features/zones-signature-buildings)
+- Cities: Skylines II keeps nine free starting plots, then adds fees as it expands. The interface shows both the cell purchase price and maintenance fee. The developer explains the mechanism that determines whether the city can afford an extension or not. [Paradox Land Maintenance Fee Log](https://www.paradoxinteractive.com/games/cities-skylines-ii/news/tile-upkeep-explained)
+- Kingdom Two Crowns show wear and tear when the ruler is absent or loses the crown, as indicated by population loss and collapsing walls. The Conquest Update log describes well-prepared construction with reduced losses and reentry still possible. The release FAQ states that the successor inherits the remaining components and can repair and re-hire faster. [Kingdom Two Crowns Conquest Update Log](https://store.steampowered.com/news/posts/?appids=701160&enddate=1634310001&feed=steam_community_announcements) · [Kingdom Two Crowns Launch FAQ](https://store.steampowered.com/news/posts/?appids=496300&enddate=1567489597&feed=steam_community_announcements)
 
 ### Inferences
 
-- Đề xuất bản đầu dùng một loại đợt nguy cơ dự báo 24 giờ. Mở sau khi xây/mở khu thứ hai hoặc sau mốc sẵn sàng có thể hiểu được. Dùng bạc xây một chốt phòng vệ, dùng đồng mua một gói tiếp tế tiêu một lần khi đợt nguy hiểm tới. Cho tự giải quyết theo bố trí trước. Trong phiên, dải chỉ hiện trạng thái gọn và kết quả có thể xem lúc chuông reo.
-- Nếu thiếu phòng vệ, gây một mức hỏng đã báo trên một khu cụ thể, có thể thấy mái đổ hoặc mất đèn. Các đợt tiếp theo bỏ qua khu đã thành phế tích hoặc áp trần tổn thất theo khu. Người học theo các mốc 30 phút vẫn giữ được khu đầu và dựng nhà đồng. Mối nguy tăng theo mức phát triển hoặc việc chọn mở khu mới, nên tiến độ thời gian không ép lập tức trả một đồng bạc để giữ toàn bộ khoản đã xây.
+- The trial version uses **1 copper operating package for 48 hours for the starting area**, a package that buys both electricity and water. 48 hours of service available, so the first copper coin can buy the house. In the future, the power station, water tower or expansion area should have a meaningful change in load/capacity, showing the number of hours or days remaining before construction is completed. Two symbols can share the same reserve in the original version. If you separate electricity and water into two accounts and still keep 1 copper/48 hours for each, the maintenance amount doubles immediately and you need to recalculate the price.
+- Sample milestone calculated from the time the reserve is exhausted: ≤24 hours left when a warning appears; As soon as it runs out, the window goes dark/the fountain stops/the cause symbol appears; After 48 hours, some houses will close; It takes 5-7 days for the house to degrade into ruins. This milestone is the design assumption to test. Consumption is calculated based on real hours even when the app is turned off, calculated again the next time you open it; When the area is deserted, stop maintaining that area so that costs become finite.
+- Recovery: with the same amount of reserve repurchased, some intact houses turned on again immediately. Add 1 copper to repair minor damage or the repair order will increase with the next session. Gold houses can only be repaired on the foundation of the project for which gold has been paid. The building can still be seriously damaged, the lights go out and the body of the house collapses. The right to restore purchased templates, routes and study durations are saved as achievements.
+- Simple test for economic rhythm: 7-day week requires 4 packs per 48 hours if purchased from drums. Once the first 48 hours are available, 3 packs must be purchased to cover the entire week. People who study for 30 minutes a day receive 7 coins, with 4 coins left to build or store before buying defense and repair. Through regular weeks, an average of 3.5 copper/week per area. This creates pressure while still allowing the home branch to grow.
 
 ### Gaps
 
-- Các nguồn không xác nhận mốc 24 giờ hoặc cách giải quyết offline phù hợp cho app học. Cần thử tình huống cảnh báo đến đúng lúc phiên 180 phút, vắng vài ngày, quay lại với số dư 0, và dùng một phiên 30 phút để bắt đầu khôi phục.
+- There is no user data on degradation consistent with desktop learning apps. Need to test three rhythms of 30 minutes/day, 60 minutes/day, and 1 week off for the rate of people reopening, feeling fit, and the rate of income being absorbed into maintenance. The prices in the inference section are hypothetical, not yet balanced by playtest.
+
+## How should defenses appear and function while users are learning?
+
+### Takeaway
+
+Indicates the hazard and when to prepare. The battle takes place automatically. Limited damage by area allows recovery after a long absence.
+
+### Cited Findings
+
+- Kingdom Two Crowns is a horizontal game, building walls/towers, recruiting people, using open technology when expanding and fighting Greed at night. [Kingdom Two Crowns on Steam](https://store.steampowered.com/app/701160/KingdomTwoCrowns/)
+- Desktopia has the ability to recruit and raise soldiers for defense, support players to participate directly if desired, and attacks are more dangerous when the village is large. [Desktopia on Steam](https://store.steampowered.com/app/2018130/Desktopia_A_Desktop_Village_Simulator/)
+- Against the Storm makes Storm season a recurring part of the year. The developer describes the negative effects of Forest Mysteries that trigger in Storm, the intensity of which depends on Hostility, with examples of money/material conditions to overcome some effects. This is a precedent for knowing the risk window in advance and taking preparatory actions. [Eremite Games about Hostility and Forest Mysteries](https://eremitegames.com/recipes-cookbook-update/) · [Storm season guide on publisher-hosted wiki](https://wiki.hoodedhorse.com/Against_the_Storm/Tutorial_Walkthrough)
+
+### Inferences
+
+- The first version is proposed to use a 24-hour forecast hazard type. Opening after building/opening the second zone or after the readiness mark is understandable. Use silver to build a defense post, use copper to buy a one-time supply package when danger comes. Let me solve it myself according to the previous arrangement. During the session, the indicator shows a compact status and the results can be viewed when the bell rings.
+- If there is a lack of protection, causing a reported level of damage in a specific area, you may see a collapsed roof or loss of lights. Subsequent waves ignore areas that have become ruins or limit losses by area. Those who follow the 30-minute milestones still keep the first area and build a field house. The risk increases with the level of development or the choice to open a new area, so the timeline does not force you to immediately pay a penny to keep the entire amount built.
+
+### Gaps
+
+- Sources do not confirm the 24-hour mark or a suitable offline solution for the learning app. Try the scenario where the alert comes in time for a 180-minute session, goes away for a few days, comes back with a zero balance, and uses a 30-minute session to begin recovery.

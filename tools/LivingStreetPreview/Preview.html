@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nhịp phố · PitoRealm</title>
+<title>Street Life · PitoRealm</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--dark:#0d141e;--paper:#151f2d;--line:#2c394b;--muted:#a2b1c4;--ink:#f8f5ed;--accent:#ffce81;--mint:#91e3cb}
@@ -62,38 +62,38 @@ article p{margin:0 12px 15px;font-size:13px;color:var(--muted);line-height:1.5}
 <path fill="#ffcf75" d="M7 5h2v2h2v2h2v4h-2v2H5v-2H3V9h2v1h2z"/>
 <path fill="#263043" d="M4 9h2v1H4zm6 0h2v1h-2zm-3 3h2v-1h2v1h-1v1H7z"/>
 </svg>
-<strong>PitoRealm</strong><span class="subtitle">Bản xem trước</span><div id="light">Đang phát</div>
+<strong>PitoRealm</strong><span class="subtitle">Preview</span><div id="light">Playing</div>
 </header>
-<div class="row head"><h1>Nhịp phố</h1><nav id="eras" aria-label="Kỷ nguyên"></nav></div>
-<section class="screen" aria-label="Phố mô phỏng">
-<canvas width="256" height="34" id="hero" aria-label="Cư dân và công trình trên dải phố"></canvas>
+<div class="row head"><h1>Street Life</h1><nav id="eras" aria-label="Era"></nav></div>
+<section class="screen" aria-label="Street simulation">
+<canvas width="256" height="34" id="hero" aria-label="Residents and buildings on the street"></canvas>
 <div class="playback">
-<button id="play" aria-label="Tạm dừng"></button><time id="now">00:00</time>
-<input id="progress" aria-label="Vị trí phát" type="range" min="0" max="359" value="0"><time>00:36</time>
-<button id="speed" title="Tốc độ phát">1×</button>
+<button id="play" aria-label="Pause"></button><time id="now">00:00</time>
+<input id="progress" aria-label="Playback position" type="range" min="0" max="359" value="0"><time>00:36</time>
+<button id="speed" title="Playback speed">1×</button>
 <div class="switches">
-<button aria-pressed="true" id="people">Cư dân</button>
-<button aria-pressed="true" id="talk">Bong bóng</button>
-<button aria-pressed="true" id="motion">Nhà động</button>
+<button aria-pressed="true" id="people">Residents</button>
+<button aria-pressed="true" id="talk">Speech bubbles</button>
+<button aria-pressed="true" id="motion">Building animation</button>
 </div></div>
 </section>
 <div class="jump" id="jump"></div>
-<div class="row"><h2 id="eraTitle">Công trình</h2><small>Phóng to từng công trình</small></div>
-<section id="sites" aria-label="Chi tiết chuyển động"></section>
+<div class="row"><h2 id="eraTitle">Buildings</h2><small>Building close-ups</small></div>
+<section id="sites" aria-label="Animation details"></section>
 </main>
 <script>
 const data=/*DATA*/;
-const names=['Nguyên thủy','Đồ đá','Đồ đồng','Trung cổ','Công nghiệp','Hiện đại','Tương lai'];
+const names=['Primitive','Stone Age','Bronze Age','Medieval','Industrial','Modern','Future'];
 const details=[
-[['Lều da','Tấm rèm hé ra, ánh lửa hắt qua cửa.'],['Bếp lửa','Ngọn lửa đổi dáng, tàn lửa bay lên.'],['Chòi canh','Người gác nhìn qua hai phía.'],['Hang trú','Đôi mắt trong hang chớp nhẹ.'],['Bãi củi','Chim nhỏ nhảy trên đầu cọc.']],
-[['Nhà đá','Khói bếp trôi theo gió.'],['Xưởng đá','Búa gõ xuống, vụn đá bắn lên.'],['Chuồng voi','Voi chớp mắt, vẫy tai và đung đưa vòi.'],['Kho lương','Cửa kho kéo lên rồi hạ xuống.'],['Trại gỗ','Chim đậu trên mái, thỉnh thoảng vỗ cánh.']],
-[['Nhà đất','Khói mỏng bay qua mái.'],['Lò đúc','Than hồng sáng dần, tàn lửa bắn ra.'],['Cổng thành','Cờ đuôi nheo cuộn theo gió.'],['Nhà hội','Chuông đồng đung đưa rồi dừng lại.'],['Lò than','Khói và tàn than lượn trên miệng lò.']],
-[['Nhà gỗ','Mèo ló đầu ở gác mái rồi chớp mắt.'],['Cối xay nước','Guồng gỗ quay, nước lấp lánh dưới chân.'],['Thành trì','Cờ bay trên tháp, cổng từ từ khép mở.'],['Đại sảnh','Ánh sáng lướt qua ô kính trên cao.'],['Xưởng ép dầu','Bàn ép nâng lên, hạ xuống theo nhịp.']],
-[['Dãy nhà thợ','Khói bếp bay lên, từng ô cửa sáng đèn.'],['Nhà máy','Khói cuộn từ ống cao, đèn đổi theo ca.'],['Doanh trại','Cờ bay, đèn hành lang lần lượt sáng.'],['Hầm trú','Hơi thoát từ ống thông gió.']],
-[['Cao ốc','Thang máy lên xuống bên hông tòa nhà.'],['Trạm điện','Dải sáng chạy dọc hai bồn tích điện.'],['Đồn cảnh sát','Đèn trên biển hiệu sáng luân phiên.'],['Trung tâm chỉ huy','Chảo thu xoay quanh trụ đỡ.'],['Khu trú ẩn','Cửa cuốn mở để lộ đèn lối vào.']],
-[['Tháp sinh thái','Ánh sáng chạy dọc các tầng.'],['Lò phản ứng','Hai điểm sáng quay quanh lõi nổi.'],['Nhà chứa tàu','Tàu lơ lửng, động cơ nhấp nháy.'],['Vòm kính','Vệt phản chiếu lướt qua mặt kính.'],['Tháp quỹ đạo','Các hạt sáng xoắn ốc quanh tháp.']]
+[['Leather tent','The curtain opens and firelight shines through.'],['Campfire','Flames flicker and sparks rise.'],['Watchtower','The guard looks from side to side.'],['Cave shelter','Eyes blink inside the cave.'],['Firewood yard','A small bird hops on a post.']],
+[['Stone house','Chimney smoke drifts in the wind.'],['Stone workshop','A hammer strikes and stone chips fly.'],['Mammoth enclosure','A mammoth blinks, flaps its ears, and swings its trunk.'],['Food storehouse','The storehouse door opens and closes.'],['Woodcutting camp','A bird perches on the roof and flaps its wings.']],
+[['Mud-brick house','Thin smoke drifts across the roof.'],['Foundry','Embers glow and sparks fly.'],['City gate','A pennant flutters in the wind.'],['Meeting hall','A bronze bell swings and comes to rest.'],['Charcoal kiln','Smoke and embers drift above the kiln.']],
+[['Timber house','A cat peeks out of the attic and blinks.'],['Watermill','The wooden wheel turns as water sparkles below.'],['Fortress','Flags fly on the tower and the gate slowly opens and closes.'],['Great hall','Light moves across the upper window.'],['Oil press','The press rises and falls rhythmically.']],
+[['Workers’ housing','Smoke rises and windows light up.'],['Factory','Smoke rises from the chimney and lights change with shifts.'],['Barracks','A flag flies and hallway lights turn on in sequence.'],['Shelter','Steam escapes from a vent.']],
+[['High-rise','An elevator moves up and down the building.'],['Power station','Lights travel along two energy tanks.'],['Police station','Sign lights alternate.'],['Command center','A dish rotates around its support.'],['Evacuation shelter','A shutter opens to reveal the entrance lights.']],
+[['Eco tower','Lights move along the floors.'],['Reactor','Two lights circle a floating core.'],['Hangar','A craft hovers with blinking engines.'],['Glass dome','A reflection moves across the glass.'],['Orbital tower','Lights spiral around the tower.']]
 ];
-const labels={Chat:'Bắt chuyện',Think:'Nghĩ ngợi',Gift:'Chia táo',Hum:'Ngân nga',Stroll:'Đi cùng nhau'};
+const labels={Chat:'Chat',Think:'Think',Gift:'Share an apple',Hum:'Hum',Stroll:'Walk together'};
 const byId=id=>document.getElementById(id);
 const enabled=id=>byId(id).getAttribute('aria-pressed')==='true';
 const set=(el,on)=>el.setAttribute('aria-pressed',String(on));
@@ -102,8 +102,8 @@ const ctx=byId('hero').getContext('2d');
 let era=3,position=16,rate=1,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 let source=null,lastTime=0,previous=-1,view=[],request=0;
 function action(){byId('play').innerHTML='<svg viewBox="0 0 16 16"><path d="'+(playing?'M3 1h4v14H3zm6 0h4v14H9z':'M3 1l12 7L3 15z')+'"/></svg>';
-  byId('play').setAttribute('aria-label',playing?'Tạm dừng':'Phát');
-  byId('light').textContent=playing?'Đang phát':'Tạm dừng';lastTime=performance.now()}
+  byId('play').setAttribute('aria-label',playing?'Pause':'Play');
+  byId('light').textContent=playing?'Playing':'Paused';lastTime=performance.now()}
 function draw(){
   if(!source)return;
   const t=Math.floor(position)%360,f=enabled('motion')?t%120:0;
@@ -142,7 +142,7 @@ async function select(index){
   if(ticket!==request)return;
   source=images;era=index;
   Array.from(byId('eras').children).forEach((b,i)=>set(b,i===era));
-  byId('eraTitle').textContent='Công trình · '+names[era];
+  byId('eraTitle').textContent='Buildings · '+names[era];
   const panel=byId('sites');
   panel.replaceChildren();
   panel.style.setProperty('--n',details[era].length);
@@ -151,7 +151,7 @@ async function select(index){
     article.innerHTML='<canvas width="42" height="34"></canvas><h3>'+name+'</h3><p>'+desc+'</p>';
     panel.append(article);return article.firstChild.getContext('2d')
   });
-  const jumps=byId('jump');jumps.innerHTML='<span>Tới cảnh</span>';
+  const jumps=byId('jump');jumps.innerHTML='<span>Jump to scene</span>';
   item.moments.forEach(m=>{
     const b=document.createElement('button');
     b.innerHTML='<span class="at">'+format(m.start)+'</span>'+labels[m.type];

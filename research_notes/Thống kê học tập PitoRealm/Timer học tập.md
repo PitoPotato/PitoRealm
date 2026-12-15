@@ -1,71 +1,71 @@
-# Đối chiếu các app timer học tập
+# Compare study timer apps
 
-Khảo sát tài liệu do nhà phát triển cung cấp ngày 12/12/2026, gồm Forest, Focus To-Do, Study Bunny và Yeolpumta (YPT). Các nhận định về thao tác cụ thể dựa trên mô tả công khai.
+Document survey provided by the developer on December 12, 2026, including Forest, Focus To-Do, Study Bunny and Yeolpumta (YPT). Statements about specific operations are based on public descriptions.
 
-## Người dùng xem và so sánh thời gian học theo kỳ nào?
+## In which semester do users view and compare study time?
 
-### Kết luận
+### Conclusion
 
-Ngày, tuần và tháng xuất hiện rõ ở ba app. Study Bunny đặt tổng quan theo tháng cạnh lịch học chi tiết theo tuần.
+The day, week and month appear clearly in the three apps. Study Bunny puts a monthly overview next to a detailed weekly schedule.
 
-### Bằng chứng
+### Evidence
 
-- **Forest** tổng hợp thời gian tập trung, thói quen theo ngày, tuần, tháng và chuỗi ngày tập trung. Lịch sử rừng ảo có các kỳ tuần, tháng và năm. [Forest FAQ](https://www.forestapp.cc/), [Forest trên Google Play](https://play.google.com/store/apps/details?gl=US&hl=en_US&id=cc.forestapp)
-- **Focus To-Do** báo cáo tổng thời gian tập trung, số việc đã xong, xu hướng của hai số liệu, biểu đồ Gantt của các khoảng tập trung và lịch xem thời gian đã ghi theo ngày, tuần, tháng. Website xác nhận có xem thời gian và tỉ lệ theo dự án. [Focus To-Do](https://www.focustodo.cn/), [Focus To-Do trên Google Play](https://play.google.com/store/apps/details?gl=us&hl=en&id=com.superelement.pomodoro)
-- **Study Bunny** mặc định mở tổng quan tháng dạng thanh ngang theo màu môn. Chế độ tuần trình bày các khối học theo giờ trong ngày, có thể bấm vào từng khối. Nút ở tổng quan cho phép mở số liệu học hoặc đổi thang giờ của biểu đồ. [Hướng dẫn Study Tracker của SuperByte](https://www.superbyte.site/tutorial)
-- **YPT** tự lưu phiên vào thống kê theo môn, ngày, tuần và tháng. Daily planner đặt các phiên vào thời khóa biểu cùng danh sách việc cần làm. Trong thống kê, thời lượng học nhiều hơn được thể hiện bằng màu đậm hơn. [YPT trên Google Play](https://play.google.com/store/apps/details?hl=en-GB&id=com.pallo.passiontimerscoped), [YPT trên App Store](https://apps.apple.com/us/app/ypt-study-timer-tracker/id1441909643)
+- **Forest** synthesizes focus time and habits by day, week, month and series of focus days. Virtual Forest History has weekly, monthly and yearly periods. [Forest FAQ](https://www.forestapp.cc/), [Forest on Google Play](https://play.google.com/store/apps/details?gl=US&hl=en_US&id=cc.forestapp)
+- **Focus To-Do** reports total focus time, number of tasks completed, the trend of the two metrics, a Gantt chart of focus periods, and a calendar view of logged time by day, week, and month. The website confirms that you can view time and rates according to the project. [Focus To-Do](https://www.focustodo.cn/), [Focus To-Do on Google Play](https://play.google.com/store/apps/details?gl=us&hl=en&id=com.superelement.pomodoro)
+- **Study Bunny** defaults to opening a horizontal bar month overview by subject color. Weekly mode presents study blocks by hour of the day, each block can be clicked on. The button in the overview allows opening the study data or changing the time scale of the chart. [Study Tracker Guide by SuperByte](https://www.superbyte.site/tutorial)
+- **YPT** automatically saves sessions into statistics by subject, day, week and month. Daily planner puts sessions on a schedule with a to-do list. In statistics, more study time is represented by darker colors. [YPT on Google Play](https://play.google.com/store/apps/details?hl=en-GB&id=com.pallo.passiontimerscoped), [YPT on App Store](https://apps.apple.com/us/app/ypt-study-timer-tracker/id1441909643)
 
-### Suy luận cho PitoRealm
+### Inference for PitoRealm
 
-- Đặt tổng thời lượng cùng kỳ ngay trên đồ thị để người dùng đọc độ lớn tuyệt đối trước khi so sánh tỉ trọng. Dùng dòng thời gian cho một ngày và cột theo ngày cho nhiều ngày. Cả hai có thể mở cùng danh sách phiên giúp giải thích số tổng.
-- Ghi rõ **7 ngày gần nhất** và khoảng ngày trên giao diện. Khi cần so xu hướng, đối chiếu với bảy ngày liền trước theo cùng quy tắc ngày địa phương và đánh dấu hôm nay đang diễn ra.
+- Place the total duration of the same period right on the graph so that users can read the absolute magnitude before comparing the density. Use a timeline for a single day and a date column for multiple days. Both can open the same session list which helps explain the total.
+- Specify **Last 7 days** and date range on the interface. When you need to compare the trend, compare it with the previous seven days according to the same local day rules and mark the current day as happening.
 
-### Khoảng trống bằng chứng
+### Evidence gap
 
-- Các nguồn đã đọc thường gọi là ngày, tuần và tháng. Chúng thiếu đặc tả để kết luận tuần ứng dụng là bảy ngày trượt, tuần lịch hay bắt đầu vào thứ mấy.
+- Read sources often refer to days, weeks and months. They lack a specification to determine whether the application week is a seven-day calendar week, a calendar week, or what day it begins.
 
-## Phân loại và chỉnh dữ liệu phiên diễn ra như thế nào?
+## How is session data classified and edited?
 
-### Kết luận
+### Conclusion
 
-Các app gắn phiên với nhãn, môn hoặc dự án. Focus To-Do xác nhận trực tiếp có tỉ lệ thời gian theo dự án. Study Bunny giải thích chi tiết cách đặt nhãn trước phiên và sửa sau phiên.
+Apps associate sessions with labels, subjects, or projects. Focus To-Do directly validates project-based time scaling. Study Bunny explains in detail how to set labels before the session and edit after the session.
 
-### Bằng chứng
+### Evidence
 
-- **Forest** cho gán nhãn như Study, Work, Writing vào phiên, lọc báo cáo theo nhãn và xem thời gian được phân bổ giữa các nhãn. FAQ ghi nhãn tùy chỉnh là tính năng của Pro/Plus. [Forest FAQ](https://www.forestapp.cc/)
-- **Focus To-Do** cho chọn công việc trước khi bấm giờ, tổ chức thành dự án và xem tỉ lệ thời gian giữa các dự án trong phần lịch sử. [Focus To-Do](https://www.focustodo.cn/), [Focus To-Do trên Google Play](https://play.google.com/store/apps/details?gl=us&hl=en&id=com.superelement.pomodoro)
-- **Study Bunny** cho chọn thẻ màu và tên môn ngay trong thiết lập timer. Tracker tự ghi thời lượng bằng timer. Ở chế độ tuần, người dùng bấm vào khối để sửa màu, giờ bắt đầu hoặc kết thúc, và có thể nhập bù nếu quên bật timer. Hướng dẫn chỉ định chế độ tuần để sửa dữ liệu và một thao tác riêng trong cài đặt để trừ xu vô tình nhận. [Hướng dẫn timer và Study Tracker của SuperByte](https://www.superbyte.site/tutorial)
-- **YPT** đo giờ theo môn và lưu mọi phiên tự động vào thống kê và planner. [YPT trên Google Play](https://play.google.com/store/apps/details?hl=en-GB&id=com.pallo.passiontimerscoped)
+- **Forest** lets you assign labels like Study, Work, Writing to sessions, filter reports by labels, and see time allocated between labels. Custom labeling FAQ is a Pro/Plus feature. [Forest FAQ](https://www.forestapp.cc/)
+- **Focus To-Do** allows you to select tasks before clocking in, organize them into projects and view the time ratio between projects in the history section. [Focus To-Do](https://www.focustodo.cn/), [Focus To-Do on Google Play](https://play.google.com/store/apps/details?gl=us&hl=en&id=com.superelement.pomodoro)
+- **Study Bunny** lets you choose color tags and subject names right in the timer settings. The tracker automatically records the duration using a timer. In week mode, users click on the block to edit color, start or end time, and can enter compensation if they forget to turn on the timer. The instructions specify a weekly mode for correcting data and a separate operation in the settings to subtract accidentally received coins. [Timer and Study Tracker Instructions by SuperByte](https://www.superbyte.site/tutorial)
+- **YPT** measures hours by subject and saves every session automatically to statistics and planner. [YPT on Google Play](https://play.google.com/store/apps/details?hl=en-GB&id=com.pallo.passiontimerscoped)
 
-### Suy luận cho PitoRealm
+### Inference for PitoRealm
 
-- Một môn chính tùy chọn cho từng phiên, giữ màu ổn định trên timer, cột theo ngày và nhật ký. Hỗ trợ chọn lại môn gần nhất và đổi môn của phiên ngay từ nhật ký để người dùng có thể phân nhóm dần.
-- Xếp môn theo thời lượng giảm dần, mỗi hàng hiện tên, số phút/giờ và phần trăm. Mẫu số là thời gian học đủ điều kiện của đúng kỳ, gồm cả hàng **Chưa phân loại**. Chẳng hạn, 150 phút gồm Toán 90 phút (60%), Anh 45 phút (30%) và Chưa phân loại 15 phút (10%). Bấm vào một hàng để xem các phiên đóng góp vào số đó.
-- Nếu làm tính năng nhập bù, ghi rõ nguồn phiên là nhập tay và giữ giao dịch thưởng của timer độc lập. Trường hợp chỉ cần sửa môn có thể hỗ trợ trước tính năng sửa thời lượng hoặc nhập bù.
+- An optional main subject for each session, keeping constant color on timer, date column and diary. Supports reselecting the most recent subject and changing session subjects right from the log so users can group gradually.
+- Arrange subjects by decreasing duration, each row displays name, number of minutes/hours and percentage. The denominator is the eligible study time for the correct term, including the **Unclassified** row. For example, 150 minutes includes Math 90 minutes (60%), English 45 minutes (30%), and Uncategorized 15 minutes (10%). Click on a row to see the sessions that contributed to that number.
+- If you do the compensation input feature, specify the session source as manual input and keep the timer's bonus transaction independent. In case you only need to edit subjects, you can support the feature of editing duration or compensating in advance.
 
-### Khoảng trống bằng chứng
+### Evidence gap
 
-- Mô tả Forest và YPT xác nhận nhóm thời lượng theo môn/nhãn. Các nguồn chính thức đã đọc thiếu chi tiết để kết luận về công thức phần trăm, biểu đồ donut, phiên bị hủy hay quy tắc nhiều nhãn của từng app.
+- Description Forest and YPT confirm duration grouping by subject/label. The official sources I read lack details to draw conclusions about the percentage formula, donut charts, aborted sessions, or the multi-label rule of each app.
 
-## Thống kê tạo động lực và giúp đọc nhịp học như thế nào?
+## How does statistics motivate and help reading rhythm?
 
-### Kết luận
+### Conclusion
 
-Forest cho thấy chuỗi và thành quả trực quan. YPT dùng màu, lịch biểu và so sánh xã hội. Các chế độ này trả lời những câu hỏi khác nhau về phân bổ, nhịp học và duy trì thói quen.
+Forest shows the sequence and results visually. YPT uses color, schedule, and social comparison. These modes answer different questions about attribution, learning rhythm, and maintaining habits.
 
-### Bằng chứng
+### Evidence
 
-- **Forest** hiện mỗi phiên tập trung thành một cây, có Forest Timeline, streak, thử thách ngày/tháng, phòng tập trung chung và bảng xếp hạng. [Forest FAQ](https://www.forestapp.cc/), [Forest trên Google Play](https://play.google.com/store/apps/details?gl=US&hl=en_US&id=cc.forestapp)
-- **YPT** hiển thị mức thời lượng học qua độ đậm của màu, có nhóm xem trạng thái/hoạt động học của bạn bè và bảng xếp hạng trực tiếp theo nhóm đối tượng học. [YPT trên App Store](https://apps.apple.com/us/app/ypt-study-timer-tracker/id1441909643)
-- **Study Bunny** đặt Tracker cạnh hệ xu mua vật phẩm cho thỏ. Chế độ tuần cho xem khối giờ học thực tế theo màu môn. [Study Bunny của SuperByte](https://www.superbyte.site/about), [Hướng dẫn Study Tracker của SuperByte](https://www.superbyte.site/tutorial)
+- **Forest** now focuses each session into a tree, with a Forest Timeline, streaks, daily/monthly challenges, shared focus rooms, and leaderboards. [Forest FAQ](https://www.forestapp.cc/), [Forest on Google Play](https://play.google.com/store/apps/details?gl=US&hl=en_US&id=cc.forestapp)
+- **YPT** displays the level of study time through color intensity, has a group to view the status/study activities of friends and a live ranking by group of study subjects. [YPT on App Store](https://apps.apple.com/us/app/ypt-study-timer-tracker/id1441909643)
+- **Study Bunny** places the Tracker next to the coin system to buy items for the rabbit. Weekly mode shows actual class hours by subject color. [Study Bunny by SuperByte](https://www.superbyte.site/about), [Study Tracker Guide by SuperByte](https://www.superbyte.site/tutorial)
 
-### Suy luận cho PitoRealm
+### Inference for PitoRealm
 
-- Tận dụng thành phố và streak hiện có làm ngữ cảnh. Dùng tổng thời lượng, môn học nhiều nhất và số ngày có học để đọc nhanh, sau đó mở theo ngày hoặc theo môn để tìm phiên cụ thể.
-- Sau khi phân bổ theo môn đã đủ dữ liệu, thử lịch nhiệt theo ngày cho tính đều đặn và khung giờ trong ngày cho nhịp học. Hiển thị chính xác số phút và tên môn cùng màu để vẫn đọc được khi khó phân biệt màu. Mô tả quan sát theo thời lượng đã ghi, ví dụ **Bạn học nhiều nhất vào 19–21h trong 30 ngày qua**.
-- Phòng học và bảng xếp hạng phục vụ động lực xã hội. Ưu tiên thấp hơn cho yêu cầu theo dõi cá nhân vì cần định danh người dùng và chia sẻ dữ liệu.
+- Use the existing city and streak as context. Use the total duration, most subjects, and number of days in class to quickly read, then open by day or by subject to find a specific session.
+- After allocating by subject has enough data, try the daily study heatmap for regularity and the time frame of the day for study rhythm. Show exact minutes and subject names alongside colors so the information remains readable when colors are hard to distinguish. Describe the observation according to the recorded duration, for example **You studied the most at 7–9pm in the last 30 days**.
+- Classrooms and leaderboards serve social dynamics. Lower priority is given to individual tracking requests because of the need for user identification and data sharing.
 
-### Khoảng trống bằng chứng
+### Evidence gap
 
-- Cường độ màu ở YPT được xác nhận. Phần mô tả không đủ để xác định cấu trúc lưới giờ × thứ, ngưỡng màu hoặc cách chuẩn hóa mỗi kỳ.
-- Thử thách Forest và xếp hạng YPT xác nhận các cách tạo động lực. Khảo sát tài liệu không đo tác động lên điểm số hay chất lượng học.
+- Color intensity at YPT is confirmed. The description is not sufficient to specify the hour × day grid structure, color threshold, or how to normalize each period.
+- The Forest Challenge and YPT ratings confirm motivational ways. The literature survey did not measure the impact on grades or quality of learning.

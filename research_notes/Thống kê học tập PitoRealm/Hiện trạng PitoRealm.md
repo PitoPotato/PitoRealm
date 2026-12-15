@@ -1,66 +1,66 @@
-# Hiện trạng PitoRealm
+# Current status of PitoRealm
 
-## Bảng Study hiện trả lời được gì?
+## What does the Study table currently answer?
 
-### Kết luận
+### Conclusion
 
-**Progress** đã cho biết tổng thời lượng theo môn trong tuần lịch và có biểu đồ cột từng ngày. Phần có thể nâng cấp ngay là chọn kỳ, đọc tỷ trọng, so sánh và mở các phiên đứng sau một con số.
+**Progress** shows the total time by subject for the calendar week and has a column chart for each day. The part that can be upgraded immediately is choosing the period, reading the weight, comparing and opening the sessions behind a number.
 
-### Đối chiếu mã nguồn
+### Compare source code
 
-- **Study** có Today, Timer, Plan, Progress và History. Today hiện tổng thời lượng, số đầu việc hoàn thành, tiến độ mục tiêu tuần và streak. Plan quản lý môn, việc, hạn và mục tiêu thời lượng. Timer có đếm ngược 1–720 phút, bấm giờ tự do, chọn môn/việc, Focus Guard, nghỉ cố định hoặc tích lũy, lưu sớm và bỏ phiên. [StudyBoard.xaml](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml#L69), [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L117), [README.md](../../README.md#L83)
-- **Progress** dùng dữ liệu từ thứ Hai tới hôm nay, hiển thị 7 cột của cả tuần, danh sách môn sắp theo thời lượng với phút/giờ và mốc streak. Cột các ngày tiếp theo bằng 0. Giao diện phần thời lượng hiện gồm mục tiêu tuần và các hàng tên môn kèm thời lượng. [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L182), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L114), [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L203)
-- **History** có phân trang theo cặp `day, rowid`, hiện ngày, nguồn, môn, đầu việc, thời lượng, ghi chú và tóm tắt timer khi có. Hộp thoại thêm tay nhận ngày/phút, hộp thoại sửa phiên nhận môn/việc/ghi chú. [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L83), [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L294), [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L385)
+- **Study** has Today, Timer, Plan, Progress and History. Today shows total duration, number of completed tasks, weekly goal progress and streak. Plan manages subjects, tasks, deadlines and duration goals. Timer has countdown from 1–720 minutes, free timer, subject/job selection, Focus Guard, fixed or cumulative rest, early save and skip session. [StudyBoard.xaml](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml#L69), [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L117), [README.md](../../README.md#L83)
+- **Progress** uses data from Monday to today, displaying 7 columns for the entire week, list of subjects sorted by duration with minutes/hours and streak marks. The next days column is 0. The duration interface now includes weekly goals and rows of subject names with duration. [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L182), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L114), [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L203)
+- **History** has paged by pair `day, rowid`, shows date, source, subject, task, duration, notes and timer summary when available. Dialog box to add date/minute date, edit session dialog box to receive subjects/jobs/notes. [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L83), [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L294), [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L385)
 
-### Suy luận cho sản phẩm
+### Inference for products
 
-- Đặt câu hỏi “Mình dành thời gian cho môn nào?” trong Progress. Ba lựa chọn đề xuất là **Hôm nay**, **7 ngày gần nhất** và **Tuần này**. Kỳ đầu dùng ngày địa phương, kỳ thứ hai gồm hôm nay và 6 ngày trước, kỳ thứ ba theo tuần lịch của mục tiêu hiện tại. Hiện ngày bắt đầu và kết thúc của khoảng để người dùng dễ đọc.
-- Dữ liệu theo ngày hỗ trợ cột ngày, tổng theo môn và việc, phần trăm, số phiên đã ghi, so sánh kỳ, lịch nhiệt theo ngày và lọc để xem lại phiên. Mục tiêu 150 phút mặc định là mục tiêu tuần toàn bộ việc học. Đặt mục tiêu tuần riêng từng môn cần mở rộng mô hình.
+- Ask the question "What subjects do I spend time on?" in Progress. The three suggested options are **Today**, **Last 7 Days** and **This Week**. The first period uses local dates, the second period includes today and 6 days ago, and the third period uses the calendar week of the current target. Shows the start and end dates of the range for easy reading.
+- Daily data supports date columns, totals by subjects and jobs, percentages, number of recorded sessions, period comparison, study heatmap by day, and filtering to review sessions. The default 150 minute goal is the total study week goal. Set weekly goals for each subject that needs to expand the model.
 
-### Phạm vi kiểm tra
+### Test scope
 
-- Đối chiếu mã nguồn và các kịch bản kiểm thử hiện có. Các hành vi nêu trên được xác minh qua luồng WPF và lõi, chưa mở giao diện chạy thật trong lần khảo sát này.
+- Compare source code and existing test scenarios. The above behaviors were verified through the WPF thread and core, and the runtime interface was not opened in this survey.
 
-## Dữ liệu nào có thể dùng cho thống kê?
+## What data can be used for statistics?
 
-### Kết luận
+### Conclusion
 
-Có thể dựng báo cáo theo kỳ từ dữ liệu SQLite hiện có. Phần lớn chỉ cần mở rộng truy vấn đọc và giao diện. Dữ liệu phiên đủ chi tiết để đổi cách trình bày mà giữ được cả lịch sử đã lưu.
+Periodic reports can be built from existing SQLite data. Most just need to expand the read query and interface. Session data is detailed enough to change the presentation while preserving the saved history.
 
-### Đối chiếu mã nguồn
+### Compare source code
 
-- `study_session` lưu ID, ngày địa phương `yyyy-MM-dd`, thời lượng thực học theo mili giây, mã môn và việc có thể rỗng, ghi chú, nguồn, cờ xét streak và `day_elapsed_ms` tùy chọn. Có index theo ngày và theo task. `study_timer_summary` có thể lưu mục tiêu đếm ngược, thời lượng nghỉ, số dư nghỉ, tiền thưởng. `StudyEntry` đưa ra ngày và thời lượng, danh mục, nguồn, ghi chú và tóm tắt. [SqliteStore.cs](../../src/PitoRealm.Core/SqliteStore.cs#L77), [SqliteStore.cs](../../src/PitoRealm.Core/SqliteStore.cs#L167), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L35), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L12)
-- `Timer` là phiên đã lưu hoặc tự hoàn tất có ít nhất 1 ms học. `Manual` là buổi tự nhập ngày và số phút từ 1–1.440, có thể nhập bù. `Imported` được dựng từ `focus_completed` cũ, bắt đầu ở nhóm chưa phân loại. Buổi nhập bù và phiên đã nhập từ lịch sử có mặt trong tổng thời lượng nhưng không xét thưởng streak. Phiên bị bỏ hoặc gián đoạn chỉ đi vào nhật ký sự kiện của thành phố. [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L133), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L260), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L11), [CityCommands.cs](../../src/PitoRealm.Core/CityCommands.cs#L142), [PitoRealmEngine.cs](../../src/PitoRealm.Core/PitoRealmEngine.cs#L48)
-- `study_day_totals` giữ tổng hiển thị cho Mini/Flame và tổng xét streak. `study_task_day` giữ tổng theo việc và ngày. Trigger xử lý chuyển mã việc, còn tỷ trọng môn hiện có thể đọc trực tiếp `study_session` sau mọi chỉnh sửa. Đổi tên môn giữ ID, sửa phiên đổi mã môn/việc/ghi chú và tăng revision. Chuyển môn của một đầu việc cập nhật danh mục, phiên cũ chỉ đổi môn nếu người dùng gắn lại phiên. Cột `subject_id` trên bản ghi là nguồn gán theo môn để tổng hợp. [SqliteStore.cs](../../src/PitoRealm.Core/SqliteStore.cs#L117), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L201), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L275), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L356), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L71)
-- `StudyBoard.Refresh` gọi `GameService.StudyDashboardAsync` rồi `PitoRealmEngine.GetStudyDashboard`. Board nạp lại khi revision hoặc ngày địa phương đổi. `StudyJournal.WeekTotals` đã `GROUP BY day, subject_id`, giữ ms trong SQL rồi chia lấy phần nguyên lúc tạo DTO phút. `GetStudyHistory` dùng cursor và giao dịch SQLite, hiện tìm toàn bộ lịch sử. [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L60), [GameService.cs](../../src/PitoRealm.Desktop/GameService.cs#L200), [PitoRealmEngine.cs](../../src/PitoRealm.Core/PitoRealmEngine.cs#L220), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L114)
+- `study_session` stores the ID, local date `yyyy-MM-dd`, actual duration in milliseconds, subject and job codes that can be empty, notes, source, streak review flag, and optionally `day_elapsed_ms`. There are indexes by date and by task. `study_timer_summary` can save countdown goal, rest duration, rest balance, bonus. `StudyEntry` gives date and duration, categories, sources, notes and summary. [SqliteStore.cs](../../src/PitoRealm.Core/SqliteStore.cs#L77), [SqliteStore.cs](../../src/PitoRealm.Core/SqliteStore.cs#L167), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L35), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L12)
+- `Timer` is a saved or autocompleted session that has at least 1 ms of learning. `Manual` is a session that automatically enters the date and minutes from 1–1,440, and can be compensated. `Imported` is built from the old `focus_completed`, starting in the unclassified group. Make-up sessions and sessions imported from history are present for the total duration but streak bonuses are not considered. Abandoned or interrupted sessions only go into the city's event log. [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L133), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L260), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L11), [CityCommands.cs](../../src/PitoRealm.Core/CityCommands.cs#L142), [PitoRealmEngine.cs](../../src/PitoRealm.Core/PitoRealmEngine.cs#L48)
+- `study_day_totals` holds the display total for Mini/Flame and the streak review total. `study_task_day` holds totals by job and date. The trigger handles the transcoding, while the subject density can now be read directly from `study_session` after any edits. Rename the subject, keep the ID, edit the subject/job/note code and increase the revision. Switching subjects from one end of the list updates the old session to only change subjects if the user reattaches the session. Column `subject_id` on the record is the source assigned by subject for synthesis. [SqliteStore.cs](../../src/PitoRealm.Core/SqliteStore.cs#L117), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L201), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L275), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L356), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L71)
+- `StudyBoard.Refresh` calls `GameService.StudyDashboardAsync` then `PitoRealmEngine.GetStudyDashboard`. Board reloads when revision or local date changes. `StudyJournal.WeekTotals` has `GROUP BY day, subject_id`, holds ms in SQL and then divides it to the integer part when creating the minute DTO. `GetStudyHistory` uses cursor and SQLite transactions, now finds the entire history. [StudyBoard.xaml.cs](../../src/PitoRealm.Desktop/Panel/StudyBoard.xaml.cs#L60), [GameService.cs](../../src/PitoRealm.Desktop/GameService.cs#L200), [PitoRealmEngine.cs](../../src/PitoRealm.Core/PitoRealmEngine.cs#L220), [StudyJournal.cs](../../src/PitoRealm.Core/StudyJournal.cs#L114)
 
-### Suy luận cho triển khai
+### Reasoning for deployment
 
-- Mở rộng cách truy vấn `WeekTotals` thành tổng theo khoảng ngày, giữ ms xuyên suốt tới khi định dạng. Tính `% = ms của môn / tổng ms trong phạm vi đang xem × 100`, gồm nhóm **Uncategorized**, trình bày rõ khi chưa có dữ liệu. Chẳng hạn 45 giây mỗi môn vẫn là 50/50, dù `StudySubjectTime.Minutes` hiện trả 0 cho từng môn. Cột từng ngày, tỷ trọng và danh sách phiên dùng cùng phạm vi và nguồn. Mặc định dùng cả ba nguồn, xem riêng Timer/Manual/Imported khi cần.
-- Truy vấn phân trang của History có thể nhận khoảng ngày, mã môn hoặc điều kiện `IS NULL` cho nhóm chưa phân loại. Giữ thứ tự `(day, rowid)` và sửa phiên bằng luồng có sẵn. Nhấn vào môn hoặc ngày phải mở toàn bộ phiên khớp điều kiện, kể cả khi vượt trang đầu. Tính số liệu ngay từ SQLite.
-- So sánh **7 ngày gần nhất** với 7 ngày liền trước, hiện chênh lệch thời lượng và điểm phần trăm theo môn. Hôm nay là ngày đang diễn ra. Nếu kỳ trước có 0 ms thì hiển thị chênh lệch thời lượng và bỏ tỷ lệ tăng trưởng. Các ngày trống vẫn góp vào mẫu số của chỉ số “trung bình mỗi ngày”.
+- Extend query `WeekTotals` to sum by date range, keeping ms throughout until formatting. Calculate `% = subject milliseconds / total milliseconds in the selected period × 100`, including the **Uncategorized** group, clearly stated when no data is available. For example, 45 seconds per subject is still 50/50, even though `StudySubjectTime.Minutes` now pays 0 for each subject. Columns for each date, weight, and session list use the same scope and source. By default, all three sources are used, see Timer/Manual/Imported separately when needed.
+- History's pagination query can receive the date range, subject code, or condition `IS NULL` for an unsorted group. Keep the order `(day, rowid)` and fix the session using the available stream. Clicking on a subject or date must open the entire condition matching session, even if it goes beyond the first page. Calculate data right from SQLite.
+- Compare **the most recent 7 days** with the previous 7 days, showing the difference in duration and percentage points by subject. Today is an ongoing day. If the previous period had 0 ms then show the duration difference and omit the growth rate. Vacant days still contribute to the denominator of the “average daily” index.
 
-### Khoảng trống dữ liệu
+### Data gap
 
-- Mô hình có một môn/một đầu việc trên mỗi phiên và ghi chú văn bản. Tag nhiều giá trị, mục tiêu riêng theo môn và lịch sử thay đổi mục tiêu cần thêm dữ liệu nếu đưa vào các bản sau. [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L12), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L111)
+- The model has one subject/task per session and text notes. Tags with multiple values, subject-specific goals, and goal change history require additional data if included in future versions. [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L12), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L111)
 
-## Cần xử lý mốc thời gian thế nào?
+## How to handle timelines?
 
-### Kết luận
+### Conclusion
 
-Báo cáo ngày nên dùng quy ước ngày đã ghi của Study để các tổng đối chiếu được với History. Biểu đồ phân bổ chính xác theo giờ hoặc theo đoạn học liên tục là một yêu cầu dữ liệu khác.
+Date reports should use Study's recorded date convention so that totals can be compared with History. Accurate attribution charts by hour or by continuous learning segment are another data requirement.
 
-### Đối chiếu mã nguồn
+### Compare source code
 
-- Timer gán cả phiên cho ngày địa phương lúc kết thúc trong History, Progress và streak. Mini/Flame dùng phần sau nửa đêm và cộng phần đã học của phiên đang chạy trên snapshot. Ví dụ test: phiên 40 phút bắt đầu 23:30 xuất hiện ngày kế và cộng cả 40 phút cho streak; một phiên khác học 86 phút qua nửa đêm chỉ cộng 45 phút cho Flame của ngày mới. [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L72), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L133), [PitoRealmEngine.cs](../../src/PitoRealm.Core/PitoRealmEngine.cs#L82), [StudyStreakRewards](../../tests/PitoRealm.Scenarios/Program.cs#L777), [StudyTimerDailyProgress](../../tests/PitoRealm.Scenarios/Program.cs#L854)
-- Elapsed timer đã trừ thời gian nghỉ, chờ resume và thời gian bị Focus Guard chặn. Tóm tắt timer lưu tổng nghỉ, nhật ký sự kiện timer có `StartedAt`/`EndedAt`, tuy nhiên dữ liệu không chứa chuỗi khoảng nghỉ/guard hay thời lượng học mỗi giờ đã lưu. Buổi nhập tay có ngày và thời lượng. [State.cs](../../src/PitoRealm.Core/State.cs#L143), [State.cs](../../src/PitoRealm.Core/State.cs#L164), [CityCommands.cs](../../src/PitoRealm.Core/CityCommands.cs#L156), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L260)
+- Timer assigns the entire session to the local date at the end of History, Progress and streak. Mini/Flame uses the portion after midnight and adds the learned portion of the session running on the snapshot. Test example: 40 minute session starts at 23:30 appears the next day and adds 40 minutes to the streak; Another 86-minute session past midnight only adds 45 minutes for the new day's Flame. [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L72), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L133), [PitoRealmEngine.cs](../../src/PitoRealm.Core/PitoRealmEngine.cs#L82), [StudyStreakRewards](../../tests/PitoRealm.Scenarios/Program.cs#L777), [StudyTimerDailyProgress](../../tests/PitoRealm.Scenarios/Program.cs#L854)
+- Elapsed timer deducts time off, waiting for resume and time blocked by Focus Guard. The timer summary stores rest totals, the timer event log has `StartedAt`/`EndedAt`, however the data does not contain the interval/guard sequence or the saved hourly study duration. The hand-in session has a date and duration. [State.cs](../../src/PitoRealm.Core/State.cs#L143), [State.cs](../../src/PitoRealm.Core/State.cs#L164), [CityCommands.cs](../../src/PitoRealm.Core/CityCommands.cs#L156), [StudyTracking.cs](../../src/PitoRealm.Core/StudyTracking.cs#L260)
 
-### Suy luận cho triển khai
+### Reasoning for deployment
 
-- Ví dụ tài liệu quy tắc cho bản đầu. Phiên Toán 23:30–00:10 có 40 phút thực học thì History, bảng tỷ trọng ngày và cột của ngày kết thúc đều tính 40 phút. Analytics tính khi phiên đã ghi, ngay cả khi phần Flame thay đổi mỗi giây. Cách gán này giữ các phiên cũ và buổi nhập tay đọc được nhất quán.
-- Có thể thêm danh sách **phiên bắt đầu lúc nào** bằng nhật ký timer khi có cặp timestamp, với các bản ghi nhập tay hiển thị ngày. Nếu cần heatmap **phút thực học theo giờ** hoặc chia ngày theo thời điểm thực học, bản mới phải lưu các đoạn hoạt động hoặc các phần thời lượng theo bucket tại lúc timer chạy. Chỉ dùng giờ bắt đầu/kết thúc để đổ phút vào từng giờ sẽ đưa thời gian nghỉ hoặc Guard vào biểu đồ.
-- Kiểm tra khi triển khai bằng các ca phiên dưới một phút, phiên qua đêm, `Uncategorized`, sửa môn thay đổi cả bảng và lịch sử lọc, nhập bù có ở tổng nhưng tách khỏi streak, ngày rỗng và phiên bỏ/gián đoạn. Repo đã có ca migration/reassign, phân trang, qua nửa đêm và Study Timer. [Kịch bản Study](../../tests/PitoRealm.Scenarios/Program.cs#L15)
+- Example rules document for the original. The 23:30–00:10 Math session has 40 minutes of actual learning, so the History, date density table, and end date column all count as 40 minutes. Analytics counts when a session has been recorded, even if the Flame portion changes every second. This assignment keeps the old sessions and read input sessions consistent.
+- A list of **sessions started at** can be added using the timer log when a timestamp pair is present, with hand-entered logs showing the date. If you need to heatmap **actual learning minutes to hours** or divide the day by actual learning time, the new version must save activity segments or duration segments in buckets at the time the timer runs. Using only the start/end time to add minutes to each hour will include rest or guard time in the chart.
+- Check when deployed with sessions under one minute, overnight sessions, `Uncategorized`, edit subjects to change both table and filter history, enter offsets in total but separate from streak, empty days and dropped/interrupted sessions. The repo already has migration/reassign, paging, midnight and Study Timer. [ScenarioStudy](../../tests/PitoRealm.Scenarios/Program.cs#L15)
 
-### Khoảng trống dữ liệu
+### Data gap
 
-- Mẫu heatmap theo giờ sẽ thiếu dữ liệu chính xác cho một phần lịch sử cũ. Timestamp hiện có phù hợp với câu hỏi về giờ bắt đầu hoặc khoảng phiên, còn phép phân bổ chính xác theo khung giờ cần kế hoạch thu thập từ phiên mới.
+- The hourly heatmap sample will lack accurate data for an older historical portion. Existing timestamps are suitable for questions about start times or session intervals, but accurate time slot allocation requires a plan collected from the new session.
