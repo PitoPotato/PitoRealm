@@ -34,6 +34,9 @@
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="CardLift" />
+                                </Border.RenderTransform>
                                 <Grid>
                                     <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
@@ -44,6 +47,21 @@
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Shell" Property="Background" Value="{StaticResource PanelHover}" />
+                                    <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
+                                    <Trigger.EnterActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="CardLift" Storyboard.TargetProperty="Y" To="-2" Duration="0:0:0.09" />
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </Trigger.EnterActions>
+                                    <Trigger.ExitActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="CardLift" Storyboard.TargetProperty="Y" To="0" Duration="0:0:0.09" />
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </Trigger.ExitActions>
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
                                     <Setter TargetName="Shell" Property="Opacity" Value="0.8" />
@@ -193,7 +211,7 @@
                 <TextBlock x:Name="Message" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="11"
                            Foreground="{StaticResource PanelAccent}" AutomationProperties.LiveSetting="Polite" />
             </Border>
-            <TabControl x:Name="WorldTabs" SelectionChanged="OnTabChanged" Foreground="{StaticResource PanelText}"
+            <TabControl x:Name="WorldTabs" panel:Motion.SlidePages="True" SelectionChanged="OnTabChanged" Foreground="{StaticResource PanelText}"
                         Template="{StaticResource CityTabsLayout}">
                 <TabItem x:Name="StreetTab" Header="City" Tag="&#xE913;" Style="{StaticResource CityTab}">
                   <ScrollViewer x:Name="CityScroll" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">

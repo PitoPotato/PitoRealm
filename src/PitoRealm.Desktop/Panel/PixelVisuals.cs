@@ -44,6 +44,53 @@ internal static class PanelPalette
 internal static class Motion
 {
     public static bool Enabled => SystemParameters.ClientAreaAnimation;
+
+    /// <summary>Set on a TabControl so each newly chosen page slides in 12 px from the right and fades up.</summary>
+    public static readonly DependencyProperty SlidePagesProperty = DependencyProperty.RegisterAttached(
+        "SlidePages", typeof(bool), typeof(Motion), new PropertyMetadata(false, OnSlidePagesChanged));
+
+    public static bool GetSlidePages(DependencyObject element) => (bool)element.GetValue(SlidePagesProperty);
+    public static void SetSlidePages(DependencyObject element, bool value) => element.SetValue(SlidePagesProperty, value);
+
+    private static void OnSlidePagesChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
+    {
+        if (element is not System.Windows.Controls.TabControl tabs)
+            return;
+        tabs.SelectionChanged -= OnSelectionChanged;
+        if (e.NewValue is true)
+            tabs.SelectionChanged += OnSelectionChanged;
+    }
+
+    private static void OnSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, sender) || sender is not System.Windows.Controls.TabControl tabs ||
+            !tabs.IsLoaded || !Enabled ||
+            tabs.Template?.FindName("PART_SelectedContentHost", tabs) is not FrameworkElement host)
+            return;
+        var shift = host.RenderTransform as TranslateTransform ?? new TranslateTransform();
+        host.RenderTransform = shift;
+        var duration = new Duration(TimeSpan.FromMilliseconds(180));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(12, 0, duration) { EasingFunction = ease });
+        host.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, duration));
+    }
+
+    /// <summary>A quick 1.0 → 1.18 → 1.0 pop, for a number that just changed.</summary>
+    public static void Bump(UIElement element)
+    {
+        if (!Enabled)
+            return;
+        var scale = new ScaleTransform();
+        element.RenderTransformOrigin = new Point(0.5, 0.5);
+        element.RenderTransform = scale;
+        var pop = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(260) };
+        pop.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        pop.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.18, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(60))));
+        pop.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.09, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(160))));
+        pop.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260))));
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+    }
 }
 
 /// <summary>A border whose corners step in by two pixels twice, like a pixel-art window frame.</summary>

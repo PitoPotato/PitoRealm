@@ -43,7 +43,7 @@
         </ResourceDictionary>
     </Window.Resources>
     <Grid>
-        <TabControl x:Name="WorkspaceTabs" SelectedIndex="0" TabStripPlacement="Left" AutomationProperties.Name="PitoRealm sections">
+        <TabControl x:Name="WorkspaceTabs" panel:Motion.SlidePages="True" SelectedIndex="0" TabStripPlacement="Left" AutomationProperties.Name="PitoRealm sections">
             <TabControl.Template>
                 <ControlTemplate TargetType="TabControl">
                     <DockPanel>
