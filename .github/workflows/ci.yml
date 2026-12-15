@@ -29,6 +29,15 @@ jobs:
           dotnet-version: 10.0.x
       - name: Run portable core scenarios
         run: dotnet run -c Release --project tests/PitoRealm.Scenarios
+      - name: Open a city using the system clock
+        shell: pwsh
+        run: |
+          $database = Join-Path $env:RUNNER_TEMP 'pitorealm-smoke.db'
+          $output = dotnet run -c Release --project src/PitoRealm.Host -- snapshot --db $database
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $city = $output | ConvertFrom-Json
+          if ($null -eq $city.world) { throw 'The city snapshot has no world.' }
+          if (-not (Test-Path -LiteralPath $database)) { throw 'The city database was not created.' }
 
   test:
     runs-on: windows-latest
