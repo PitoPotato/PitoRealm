@@ -107,6 +107,8 @@ internal sealed partial class CityPainter
         {
             PaintBuildingMotion(elapsed);
             PaintWorldActors(city, timeline, elapsed);
+            PaintSignals(timeline, elapsed);
+            DimForBlackout(city.Districts[0]);
             PaintCelebrations(elapsed);
             return canvas.Pixels;
         }
