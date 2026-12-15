@@ -68,6 +68,7 @@ public sealed record StudyDashboard(long Revision, DateOnly Today, int WeeklyTar
     public StudyEntry? LastSessionToday { get; init; }
     public StudyPeriod? TodayPeriod { get; init; }
     public StudyPeriod? LastSevenDays { get; init; }
+    public StudyPeriod? LastThirtyDays { get; init; }
     public StudyPeriod? CalendarWeek { get; init; }
     public IReadOnlyList<StudyDayTotal> YearDays { get; init; } = [];
 }
@@ -287,7 +288,8 @@ internal static class StudyTracking
         DateOnly monday = today.AddDays(-((int)today.DayOfWeek + 6) % 7);
         DateOnly sunday = monday.AddDays(Math.Min(6, DateOnly.MaxValue.DayNumber - monday.DayNumber));
         DateOnly recentStart = today.AddDays(-Math.Min(6, today.DayNumber));
-        var totals = StudyJournal.ReadDailyTotals(changes, recentStart, today);
+        DateOnly monthStart = today.AddDays(-Math.Min(29, today.DayNumber));
+        var totals = StudyJournal.ReadDailyTotals(changes, monthStart, today);
         StudyPeriod calendarWeek = StudyJournal.Summarize(totals, monday, sunday);
         var taskTotals = StudyJournal.TaskTotals(changes, today);
         var tasks = profile.Tasks.Select(task =>
@@ -309,6 +311,7 @@ internal static class StudyTracking
             LastSessionToday = lastSessionToday,
             TodayPeriod = StudyJournal.Summarize(totals, today, today),
             LastSevenDays = StudyJournal.Summarize(totals, recentStart, today),
+            LastThirtyDays = StudyJournal.Summarize(totals, monthStart, today),
             CalendarWeek = calendarWeek,
             YearDays = StudyJournal.CalendarDays(changes, today)
         };

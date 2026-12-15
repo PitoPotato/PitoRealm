@@ -14,44 +14,86 @@
     <SolidColorBrush x:Key="PanelBorder" Color="#536C6D" />
     <SolidColorBrush x:Key="PanelText" Color="#ECF0E8" />
     <SolidColorBrush x:Key="PanelMuted" Color="#B0C7C5" />
-    <SolidColorBrush x:Key="PanelAccent" Color="#FFD48F" />
+    <x:Static x:Key="PanelAccent" Member="panel:PanelPalette.Accent" />
+    <x:Static x:Key="PixelFont" Member="panel:PanelPalette.PixelFont" />
     <SolidColorBrush x:Key="PanelOnAccent" Color="#27231E" />
     <SolidColorBrush x:Key="FieldBackground" Color="#16252F" />
 
+    <!-- Pixel buttons: stepped corners, a dark lip that reads as thickness, a lift on hover and a press on click. -->
     <Style TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource PanelText}" />
         <Setter Property="Background" Value="{StaticResource PanelSurface}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="BorderBrush" Value="{StaticResource PanelAccent}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="FontFamily" Value="{StaticResource PixelFont}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Padding" Value="10,6,10,8" />
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="Margin" Value="0,0,6,6" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid x:Name="HitArea" Background="{TemplateBinding Background}">
-                        <Border x:Name="Pointer" Background="{StaticResource PanelHover}" Opacity="0" />
-                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
-                        <Border BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"
-                                IsHitTestVisible="False" />
-                        <Rectangle x:Name="FocusMark" Height="2" Fill="{StaticResource PanelAccent}" VerticalAlignment="Bottom"
-                                   Visibility="Collapsed" IsHitTestVisible="False" />
-                    </Grid>
+                    <panel:PixelBox x:Name="HitArea" Background="{TemplateBinding Background}">
+                        <panel:PixelBox.RenderTransform>
+                            <TranslateTransform x:Name="Lift" />
+                        </panel:PixelBox.RenderTransform>
+                        <Grid>
+                            <Border x:Name="Pointer" Background="#FFFFFF" Opacity="0" />
+                            <Border x:Name="Shine" Height="2" VerticalAlignment="Top" Background="#FFFFFF" Opacity="0.14" IsHitTestVisible="False" />
+                            <Border x:Name="Lip" Height="4" VerticalAlignment="Bottom" Background="#000000" Opacity="0.28" IsHitTestVisible="False" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
+                            <Border BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    IsHitTestVisible="False" />
+                            <Rectangle x:Name="FocusMark" Height="2" Fill="{StaticResource PanelAccent}" VerticalAlignment="Bottom"
+                                       Visibility="Collapsed" IsHitTestVisible="False" />
+                        </Grid>
+                    </panel:PixelBox>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Pointer" Property="Opacity" Value="0.34" />
+                            <Setter TargetName="Pointer" Property="Opacity" Value="0.1" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="-2" Duration="0:0:0.09" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="0" Duration="0:0:0.09" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Pointer" Property="Opacity" Value="0.66" />
+                            <Setter TargetName="Pointer" Property="Opacity" Value="0.04" />
+                            <Setter TargetName="Lip" Property="Height" Value="1" />
+                            <Setter TargetName="Shine" Property="Background" Value="#000000" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="1" Duration="0:0:0.06" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="-2" Duration="0:0:0.06" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="FocusMark" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="HitArea" Property="Opacity" Value="0.48" />
+                            <Setter TargetName="Lip" Property="Opacity" Value="0.12" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -59,8 +101,14 @@
         </Setter>
     </Style>
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="FontSize" Value="17" />
         <Setter Property="Foreground" Value="{StaticResource PanelOnAccent}" />
         <Setter Property="Background" Value="{StaticResource PanelAccent}" />
+    </Style>
+    <Style x:Key="PixelHeading" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource PixelFont}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{StaticResource PanelText}" />
     </Style>
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Padding" Value="0,0,14,6" />
@@ -124,14 +172,16 @@
     </Style>
     <Style TargetType="TabItem">
         <Setter Property="Foreground" Value="{StaticResource PanelMuted}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
                     <Border x:Name="Tab" Background="Transparent" Padding="12,6"
                             BorderThickness="0,0,0,2" BorderBrush="Transparent">
-                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+                        <!-- The header alone takes the pixel font; the page content keeps the body font. -->
+                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                                          TextElement.FontFamily="{StaticResource PixelFont}" TextElement.FontSize="15" TextElement.FontWeight="Normal" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -154,15 +204,17 @@
             <Setter Property="MinHeight" Value="44" />
             <Setter Property="Foreground" Value="{StaticResource PanelText}" />
             <Setter Property="Background" Value="{StaticResource PanelSurface}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="FontFamily" Value="{StaticResource PixelFont}" />
+            <Setter Property="FontSize" Value="15" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Choice" Padding="10,6" Background="{TemplateBinding Background}"
-                                BorderBrush="Transparent" BorderThickness="0,0,0,2">
+                        <panel:PixelBox x:Name="Choice" Padding="10,6" Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent" BorderThickness="0,0,0,3">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        </panel:PixelBox>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Choice" Property="Background" Value="{StaticResource PanelHover}" />

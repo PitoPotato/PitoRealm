@@ -439,8 +439,9 @@ internal sealed partial class WorldPanel
             art.Children.Add(check);
         }
         content.Children.Add(art);
-        TextBlock title = Label(item.Name, "#ECF0E8", size: 13);
-        title.FontWeight = FontWeights.SemiBold;
+        TextBlock title = Label(item.Name, "#ECF0E8", size: 14);
+        title.FontWeight = FontWeights.Normal;
+        title.FontFamily = PanelPalette.PixelFont;
         title.MinHeight = 34;
         content.Children.Add(title);
         content.Children.Add(new Viewbox

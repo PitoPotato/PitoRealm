@@ -13,10 +13,15 @@
                 <Setter Property="Foreground" Value="{StaticResource PanelText}" />
             </Style>
             <Style x:Key="SectionHeading" TargetType="TextBlock" BasedOn="{StaticResource Body}">
-                <Setter Property="FontSize" Value="19" />
-                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="FontWeight" Value="Normal" />
+                <Setter Property="FontFamily" Value="{StaticResource PixelFont}" />
             </Style>
             <Style x:Key="CityTile" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <!-- Cards hold several lines of detail: they keep the body font, and their titles set the pixel one. -->
+                <Setter Property="FontFamily" Value="{StaticResource PanelFont}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="13" />
                 <Setter Property="Background" Value="{StaticResource PanelSurface}" />
                 <Setter Property="BorderBrush" Value="{StaticResource CityEdge}" />
                 <Setter Property="BorderThickness" Value="1" />
@@ -80,9 +85,10 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="TabItem">
-                            <Border x:Name="TabShell" Padding="2,0" Background="Transparent" BorderThickness="0,0,0,2">
-                                <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
+                            <panel:PixelBox x:Name="TabShell" Padding="2,0" Background="Transparent" BorderThickness="0,0,0,3">
+                                <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  TextElement.FontFamily="{StaticResource PixelFont}" TextElement.FontSize="15" TextElement.FontWeight="Normal" />
+                            </panel:PixelBox>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="TabShell" Property="Background" Value="{StaticResource PanelHover}" />
@@ -103,9 +109,8 @@
                     <Setter.Value>
                         <DataTemplate>
                             <StackPanel x:Name="TabCaption" Orientation="Horizontal" Margin="0,9">
-                                <panel:CityGlyph x:Name="TabIcon" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center"
-                                                 HorizontalAlignment="Center" Margin="0,0,7,0"
-                                                 Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=TabItem}}" />
+                                <panel:PixelGlyph x:Name="TabIcon" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,7,0"
+                                                  Kind="{Binding Tag, RelativeSource={RelativeSource AncestorType=TabItem}}" />
                                 <TextBlock x:Name="TabName" Text="{Binding}" VerticalAlignment="Center" />
                             </StackPanel>
                             <DataTemplate.Triggers>

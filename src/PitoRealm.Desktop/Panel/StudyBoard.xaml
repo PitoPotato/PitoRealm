@@ -98,7 +98,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="Study" FontSize="22" FontWeight="SemiBold" />
+                <TextBlock Text="Study" FontSize="24" FontWeight="SemiBold" FontFamily="{StaticResource PixelFont}" />
                 <TextBlock x:Name="StudyDate" Style="{StaticResource Muted}" FontSize="12" Margin="0,1,0,0" />
             </StackPanel>
             <Button Grid.Column="1" Click="OnOpenMini" Content="Mini" ToolTip="Open mini timer (Ctrl+M)"

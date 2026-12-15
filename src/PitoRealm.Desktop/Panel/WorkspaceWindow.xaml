@@ -16,10 +16,10 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="TabItem">
                             <Grid>
-                                <Border x:Name="Tab" Background="Transparent" Padding="12,0"
-                                        BorderThickness="2,0,0,0" BorderBrush="Transparent" MinHeight="44">
+                                <panel:PixelBox x:Name="Tab" Background="Transparent" Padding="12,0"
+                                        BorderThickness="3,0,0,0" BorderBrush="Transparent" MinHeight="44">
                                     <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
-                                </Border>
+                                </panel:PixelBox>
                                 <Border x:Name="FocusOutline" Margin="4" BorderThickness="1"
                                         BorderBrush="{StaticResource PanelAccent}" Visibility="Collapsed" IsHitTestVisible="False" />
                             </Grid>
@@ -58,24 +58,24 @@
             <TabItem x:Name="HomePage" Style="{StaticResource WorkspaceTab}" AutomationProperties.Name="Home">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
-                        <panel:CityGlyph FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" Margin="0,0,9,0" VerticalAlignment="Center" />
-                        <TextBlock Text="Home" VerticalAlignment="Center" />
+                        <panel:PixelGlyph Kind="&#xE80F;" Margin="0,0,9,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Home" VerticalAlignment="Center" FontFamily="{StaticResource PixelFont}" FontSize="17" FontWeight="Normal" />
                     </StackPanel>
                 </TabItem.Header>
             </TabItem>
             <TabItem x:Name="CityPage" Style="{StaticResource WorkspaceTab}" AutomationProperties.Name="City">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
-                        <panel:CityGlyph FontFamily="Segoe MDL2 Assets" Text="&#xE913;" Margin="0,0,9,0" VerticalAlignment="Center" />
-                        <TextBlock Text="City" VerticalAlignment="Center" />
+                        <panel:PixelGlyph Kind="&#xE913;" Margin="0,0,9,0" VerticalAlignment="Center" />
+                        <TextBlock Text="City" VerticalAlignment="Center" FontFamily="{StaticResource PixelFont}" FontSize="17" FontWeight="Normal" />
                     </StackPanel>
                 </TabItem.Header>
             </TabItem>
             <TabItem x:Name="StudyPage" Style="{StaticResource WorkspaceTab}" AutomationProperties.Name="Study">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
-                        <panel:CityGlyph FontFamily="Segoe MDL2 Assets" Text="&#xE823;" Margin="0,0,9,0" VerticalAlignment="Center" />
-                        <TextBlock Text="Study" VerticalAlignment="Center" />
+                        <panel:PixelGlyph Kind="&#xE823;" Margin="0,0,9,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Study" VerticalAlignment="Center" FontFamily="{StaticResource PixelFont}" FontSize="17" FontWeight="Normal" />
                     </StackPanel>
                 </TabItem.Header>
             </TabItem>

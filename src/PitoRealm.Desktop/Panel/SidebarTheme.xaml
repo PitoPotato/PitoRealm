@@ -7,7 +7,8 @@
     <SolidColorBrush x:Key="PanelBorder" Color="#465962" />
     <SolidColorBrush x:Key="PanelText" Color="#F3E9DA" />
     <SolidColorBrush x:Key="PanelMuted" Color="#B6C4CA" />
-    <SolidColorBrush x:Key="PanelAccent" Color="#FED58D" />
+    <x:Static x:Key="PanelAccent" Member="panel:PanelPalette.Accent" />
+    <x:Static x:Key="PixelFont" Member="panel:PanelPalette.PixelFont" />
     <SolidColorBrush x:Key="PanelOnAccent" Color="#231A13" />
     <SolidColorBrush x:Key="PanelHover" Color="#334653" />
     <SolidColorBrush x:Key="FieldBackground" Color="#101A22" />

@@ -1,59 +1,154 @@
 <UserControl x:Class="PitoRealm.Desktop.Panel.HomePanel" x:ClassModifier="internal"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:panel="clr-namespace:PitoRealm.Desktop.Panel"
              FontFamily="{DynamicResource PanelFont}" FontSize="13" UseLayoutRounding="True" SnapsToDevicePixels="True">
     <UserControl.Resources>
         <ResourceDictionary Source="StreetTheme.xaml" />
     </UserControl.Resources>
     <ScrollViewer Background="{StaticResource PanelBackground}" VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled" Focusable="False">
-        <StackPanel Margin="22,18,22,20">
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                <TextBlock x:Name="Greeting" Text="Today" FontSize="24" FontWeight="Bold" Foreground="{StaticResource PanelText}" />
-                <TextBlock x:Name="DateLine" Style="{StaticResource Muted}" VerticalAlignment="Bottom" Margin="12,0,0,4" />
-            </StackPanel>
-            <Grid>
+        <StackPanel Margin="18,14,18,18">
+            <!-- The player's own street, painted by the strip painter and doubled so each pixel stays square. -->
+            <panel:PixelBox x:Name="Hero" Height="132" Background="#22344C" BorderBrush="{StaticResource CityEdge}" BorderThickness="2"
+                            SizeChanged="OnHeroSized">
+                <Grid ClipToBounds="True">
+                    <Rectangle>
+                        <Rectangle.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#1E3050" Offset="0" />
+                                <GradientStop Color="#5A6A90" Offset="0.55" />
+                                <GradientStop Color="#D8A888" Offset="1" />
+                            </LinearGradientBrush>
+                        </Rectangle.Fill>
+                    </Rectangle>
+                    <Image x:Name="Street" VerticalAlignment="Bottom" HorizontalAlignment="Center" Stretch="None"
+                           RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="Your city street" />
+                    <StackPanel Margin="14,10,0,0" VerticalAlignment="Top" HorizontalAlignment="Left">
+                        <TextBlock x:Name="Greeting" Text="Today" FontFamily="{StaticResource PixelFont}" FontSize="28"
+                                   Foreground="{StaticResource PanelText}">
+                            <TextBlock.Effect>
+                                <DropShadowEffect Color="#14242D" ShadowDepth="2" BlurRadius="0" Direction="315" Opacity="1" />
+                            </TextBlock.Effect>
+                        </TextBlock>
+                        <TextBlock x:Name="DateLine" FontFamily="{StaticResource PixelFont}" FontSize="14" Foreground="#ECF0E8">
+                            <TextBlock.Effect>
+                                <DropShadowEffect Color="#14242D" ShadowDepth="1" BlurRadius="0" Direction="315" Opacity="1" />
+                            </TextBlock.Effect>
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+            </panel:PixelBox>
+            <Grid Margin="0,12,0,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.5*" />
-                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="12" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Border Background="{StaticResource CityInset}" BorderBrush="{StaticResource PanelAccent}" BorderThickness="1" Padding="16">
+                <panel:PixelBox Background="{StaticResource CityInset}" BorderBrush="{StaticResource PanelAccent}" BorderThickness="2" Padding="14">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,10">
-                            <Button x:Name="ChangeSubject" DockPanel.Dock="Right" Click="OnOpenTimer" Padding="10,3"
-                                    ToolTip="Choose subject, task and options on the Timer tab" />
-                            <TextBlock Text="Start a focus session" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"
-                                       Foreground="{StaticResource PanelText}" />
+                            <Button x:Name="ChangeSubject" DockPanel.Dock="Right" Click="OnOpenTimer" Padding="10,3,10,5" Margin="0"
+                                    FontSize="13" ToolTip="Choose subject, task and options on the Timer tab" />
+                            <TextBlock Text="Start a focus session" Style="{StaticResource PixelHeading}" FontSize="19" VerticalAlignment="Center" />
                         </DockPanel>
                         <UniformGrid x:Name="Durations" Columns="3" Margin="0,0,0,10" />
-                        <Button x:Name="StartButton" Click="OnStart" MinHeight="46" FontSize="15" Style="{StaticResource PrimaryButton}" />
+                        <Button x:Name="StartButton" Click="OnStart" MinHeight="48" Margin="0" Style="{StaticResource PrimaryButton}" />
                         <TextBlock x:Name="StartNote" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"
                                    AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
-                </Border>
-                <Border Grid.Column="2" Background="{StaticResource CityInset}" BorderBrush="{StaticResource CityEdge}" BorderThickness="1" Padding="16">
-                    <StackPanel>
-                        <TextBlock x:Name="StreakLine" FontSize="20" FontWeight="Bold" Foreground="{StaticResource PanelAccent}" />
-                        <TextBlock x:Name="StreakNote" TextWrapping="Wrap" Margin="0,4,0,10" Foreground="{StaticResource PanelText}" />
-                        <ProgressBar x:Name="TodayProgress" Height="8" Maximum="1" BorderThickness="0" Foreground="{StaticResource PanelAccent}" Background="{StaticResource PanelSurface}" />
-                        <TextBlock x:Name="TodayLine" Style="{StaticResource Muted}" Margin="0,6,0,0" />
-                    </StackPanel>
-                </Border>
+                </panel:PixelBox>
+                <!-- Today's minutes feed the flame; the streak earns the medal. -->
+                <panel:PixelBox Grid.Column="2" Background="{StaticResource CityInset}" BorderBrush="{StaticResource CityEdge}" BorderThickness="2" Padding="12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Image x:Name="Flame" Width="64" Height="64" RenderOptions.BitmapScalingMode="NearestNeighbor" Margin="0,0,10,0" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="TodayLine" Style="{StaticResource PixelHeading}" FontSize="20" />
+                            <ProgressBar x:Name="TodayProgress" Height="8" Maximum="1" Margin="0,6,0,5" BorderThickness="0"
+                                         Foreground="{StaticResource PanelAccent}" Background="{StaticResource PanelSurface}" />
+                            <TextBlock x:Name="FlameNote" Style="{StaticResource Muted}" FontSize="12" />
+                        </StackPanel>
+                        <Image x:Name="Medal" Grid.Row="2" Height="36" HorizontalAlignment="Center" Margin="0,0,10,0"
+                               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                        <StackPanel Grid.Row="2" Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="StreakLine" Style="{StaticResource PixelHeading}" FontSize="18" Foreground="{StaticResource PanelAccent}" />
+                            <TextBlock x:Name="StreakNote" Style="{StaticResource Muted}" FontSize="12" />
+                        </StackPanel>
+                    </Grid>
+                </panel:PixelBox>
             </Grid>
-            <TextBlock Text="Needs attention" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" Margin="0,20,0,8" />
-            <StackPanel x:Name="Alerts" AutomationProperties.Name="Needs attention" />
-            <Border x:Name="GoalCard" Background="{StaticResource CityInset}" BorderBrush="{StaticResource CityEdge}" BorderThickness="1"
-                    Padding="14,12" Margin="0,14,0,0">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="View era" Click="OnEras" VerticalAlignment="Center" Margin="12,0,0,0" Padding="12,4" />
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Needs attention" Style="{StaticResource PixelHeading}" FontSize="18" Margin="0,0,0,8" />
+                    <StackPanel x:Name="Alerts" AutomationProperties.Name="Needs attention" />
+                    <panel:PixelBox x:Name="GoalCard" Background="{StaticResource CityInset}" BorderBrush="{StaticResource CityEdge}"
+                                    BorderThickness="2" Padding="12,10" Margin="0,6,0,0">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="View era" Click="OnEras" VerticalAlignment="Center" Margin="10,0,0,0" Padding="12,4,12,6" />
+                            <StackPanel>
+                                <TextBlock x:Name="GoalTitle" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" TextWrapping="Wrap" />
+                                <panel:SegmentBar x:Name="GoalProgress" Height="8" Margin="0,7,0,6" />
+                                <TextBlock x:Name="GoalNote" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </panel:PixelBox>
+                </StackPanel>
+                <panel:PixelBox Grid.Column="2" Background="{StaticResource CityInset}" BorderBrush="{StaticResource CityEdge}" BorderThickness="2" Padding="12">
                     <StackPanel>
-                        <TextBlock x:Name="GoalTitle" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" />
-                        <ProgressBar x:Name="GoalProgress" Height="8" Maximum="1" BorderThickness="0" Foreground="{StaticResource PanelAccent}" Background="{StaticResource PanelSurface}" Margin="0,7,0,6" />
-                        <TextBlock x:Name="GoalNote" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                        <DockPanel Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <RadioButton x:Name="WeekRange" Content="7 days" GroupName="HomeRange" IsChecked="True" Style="{StaticResource TimerChoice}"
+                                             MinHeight="28" FontSize="13" Checked="OnRangeChanged" Margin="0,0,4,0" />
+                                <RadioButton x:Name="MonthRange" Content="30 days" GroupName="HomeRange" Style="{StaticResource TimerChoice}"
+                                             MinHeight="28" FontSize="13" Checked="OnRangeChanged" />
+                            </StackPanel>
+                            <TextBlock Text="Where time went" Style="{StaticResource PixelHeading}" FontSize="18" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="120" Height="120" Margin="0,0,12,0" VerticalAlignment="Top">
+                                <Canvas x:Name="Pie" Width="120" Height="120" AutomationProperties.Name="Study time by subject" />
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                    <TextBlock x:Name="PieTotal" Style="{StaticResource PixelHeading}" FontSize="17" TextAlignment="Center" />
+                                    <TextBlock Text="total" Style="{StaticResource Muted}" FontSize="11" TextAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel x:Name="Legend" Grid.Column="1" VerticalAlignment="Center" />
+                        </Grid>
+                        <UniformGrid Columns="3" Margin="0,10,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="SessionsValue" Style="{StaticResource PixelHeading}" FontSize="17" />
+                                <TextBlock Text="sessions" Style="{StaticResource Muted}" FontSize="11" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock x:Name="AverageValue" Style="{StaticResource PixelHeading}" FontSize="17" />
+                                <TextBlock Text="a day" Style="{StaticResource Muted}" FontSize="11" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock x:Name="BestValue" Style="{StaticResource PixelHeading}" FontSize="17" />
+                                <TextBlock x:Name="BestLabel" Text="best day" Style="{StaticResource Muted}" FontSize="11" />
+                            </StackPanel>
+                        </UniformGrid>
                     </StackPanel>
-                </DockPanel>
-            </Border>
+                </panel:PixelBox>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </UserControl>
