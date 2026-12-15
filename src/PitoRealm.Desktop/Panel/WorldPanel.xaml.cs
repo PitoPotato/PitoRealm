@@ -466,6 +466,14 @@ internal sealed partial class WorldPanel : UserControl
     private void OnPopulationShortcut(object sender, RoutedEventArgs e) => ResidentsTab.IsSelected = true;
     internal void OpenWallet() => WalletTab.IsSelected = true;
 
+    internal void OpenPage(HomePanel.CityPage page) => (page switch
+    {
+        HomePanel.CityPage.Services => ServiceTab,
+        HomePanel.CityPage.Incidents => EventTab,
+        HomePanel.CityPage.Eras => EraTab,
+        _ => StreetTab
+    }).IsSelected = true;
+
     private void SetMessage(string value)
     {
         Message.Text = value;

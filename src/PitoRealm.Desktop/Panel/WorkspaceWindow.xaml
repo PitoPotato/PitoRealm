@@ -55,6 +55,14 @@
                     </DockPanel>
                 </ControlTemplate>
             </TabControl.Template>
+            <TabItem x:Name="HomePage" Style="{StaticResource WorkspaceTab}" AutomationProperties.Name="Home">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <panel:CityGlyph FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" Margin="0,0,9,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Home" VerticalAlignment="Center" />
+                    </StackPanel>
+                </TabItem.Header>
+            </TabItem>
             <TabItem x:Name="CityPage" Style="{StaticResource WorkspaceTab}" AutomationProperties.Name="City">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">

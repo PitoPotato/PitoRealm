@@ -12,6 +12,7 @@ internal sealed partial class WorkspaceWindow : Window
 {
     private readonly GameService game;
     private readonly WorldPanel cityPanel;
+    private readonly HomePanel homePanel;
     private readonly StudyBoard studyBoard;
     private readonly DisplaySettingsPanel settingsPanel;
     private readonly Action<bool, StreetSelection?> publish;
@@ -31,6 +32,8 @@ internal sealed partial class WorkspaceWindow : Window
         cityPanel = new WorldPanel(game, title, allowDrills);
         studyBoard = new StudyBoard(game, this, openMini, openStudySettings);
         settingsPanel = new DisplaySettingsPanel(game, updatePlacement, CloseSettings, daily);
+        homePanel = new HomePanel(game, OpenCityPage, () => ShowStudy(timer: true));
+        HomePage.Content = homePanel;
         CityPage.Content = cityPanel;
         StudyPage.Content = studyBoard;
         SettingsContent.Content = settingsPanel;
@@ -63,6 +66,19 @@ internal sealed partial class WorkspaceWindow : Window
     private bool SettingsOpen => SettingsContent.Visibility == Visibility.Visible;
     private bool IsOpen => IsVisible && WindowState != WindowState.Minimized;
     public bool IsCityOpen => IsOpen && CityPage.IsSelected && !SettingsOpen;
+    public bool IsHomeOpen => IsOpen && HomePage.IsSelected && !SettingsOpen;
+
+    public void ShowHome()
+    {
+        ShowPage(HomePage);
+        homePanel.Render(game.Latest);
+    }
+
+    private void OpenCityPage(HomePanel.CityPage page)
+    {
+        ShowCity();
+        cityPanel.OpenPage(page);
+    }
     public bool IsStudyOpen => IsOpen && StudyPage.IsSelected && !SettingsOpen;
 
     public void ShowCity(int? plot = null, bool wallet = false)
