@@ -97,8 +97,8 @@ internal sealed partial class WalletExchange : UserControl
 
     private static string CoinLetter(Currency currency) => currency switch
     {
-        Currency.Gold => "V",
-        Currency.Silver => "B",
+        Currency.Gold => "G",
+        Currency.Silver => "S",
         _ => "C"
     };
 

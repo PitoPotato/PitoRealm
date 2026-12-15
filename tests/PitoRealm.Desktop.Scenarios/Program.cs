@@ -138,6 +138,15 @@ internal static class Program
             if (Text.Duration(20_000) != "under 1 min" || Text.Duration(0) != "0 min")
                 throw new InvalidDataException("A session under a minute reads as 0 min.");
             Console.WriteLine("PASS the Timer tab hides results of old sessions");
+            // 16 gold, 59 silver: 3 silver short, which one gold covers at 4 silver a gold.
+            var wallet = new Coins(Copper: 98, Silver: 59, Gold: 16);
+            if (Text.Shortfall(wallet, new Coins(10, 62, 3)) != "Need 3 more silver · exchange in Wallet" ||
+                Text.Shortfall(wallet, new Coins(Gold: 20)) != "Need 4 more gold" ||
+                Text.Shortfall(wallet, new Coins(6, 10, 2)) is not null ||
+                !Text.CoveredByExchange(new Coins(0, 0, 1), new Coins(Copper: 12)) ||
+                Text.CoveredByExchange(new Coins(0, 0, 1), new Coins(Copper: 13)))
+                throw new InvalidDataException("Build cards misreport what the wallet lacks.");
+            Console.WriteLine("PASS build cards say what the wallet lacks and whether an exchange covers it");
             PreviewBaseline.Check(updateBaselines, output);
         }
         finally

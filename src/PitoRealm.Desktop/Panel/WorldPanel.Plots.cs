@@ -458,6 +458,15 @@ internal sealed partial class WorldPanel
             content.Children.Add(Label(utility, size: 11));
         if (era is { } targetEra)
             content.Children.Add(Label(WorldRules.For(targetEra).Name, size: 11));
+        // Say on the card itself whether the wallet can pay, so players need not pick a building to find out.
+        string? shortfall = snapshot is { } current ? Text.Shortfall(current.Wallet, price) : null;
+        if (shortfall is not null)
+        {
+            TextBlock need = Label(shortfall, InvalidInk, size: 11);
+            need.FontWeight = FontWeights.SemiBold;
+            need.Margin = new Thickness(0, 6, 0, 0);
+            content.Children.Add(need);
+        }
         var button = new Button
         {
             Style = (Style)FindResource("BuildCard"), Content = content, IsEnabled = !IsDrill, Tag = choice,
@@ -468,8 +477,10 @@ internal sealed partial class WorldPanel
             button.BorderBrush = Brush(SelectedInk);
             button.Background = Brush("#34413C");
         }
+        else if (shortfall is not null)
+            button.Opacity = 0.82;
         AutomationProperties.SetName(button, $"{item.Name}, {category}, {Text.Price(price)}, needs {Text.Quantity(item.Lots, "lot")}" +
-            (active ? ", selected" : ""));
+            (shortfall is null ? "" : $", {shortfall}") + (active ? ", selected" : ""));
         button.Click += (_, _) => ChoosePlacement(choice);
         return button;
     }
