@@ -314,7 +314,10 @@ public partial class App : Application
             if (stopped)
                 return;
             if (snapshot.World is { } world)
+            {
                 PanelPalette.SetEra(world.Era);
+                workspace?.NoteEra(world.Era);
+            }
             AnnounceCompletion(snapshot);
             AnnounceFood(snapshot);
             AnnounceBreakOver(snapshot);

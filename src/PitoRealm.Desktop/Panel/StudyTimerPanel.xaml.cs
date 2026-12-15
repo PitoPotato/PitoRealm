@@ -149,6 +149,8 @@ internal sealed partial class StudyTimerPanel : UserControl
         resultId = last.Id;
         if (!IsFresh(last))
             return;
+        if (last is { Status: FocusStatus.Completed, EndedAt: { } ended } && ended >= createdAt && IsVisible)
+            Celebration.CoinBurst(FlameStage, last.RewardCoins);
         SetStatus(last.Status switch
         {
             FocusStatus.Completed when last.TimerSummary is not null => "",

@@ -143,6 +143,7 @@ internal sealed partial class CityPainter
             else
                 PaintWorldBuilding(canvas, building, left, available, WorldGround, building.Operational);
         }
+        NoteBuildings(district, street, worldFrameAt);
         CompositeBuildingGlow();
     }
 
