@@ -20,14 +20,14 @@
         <StackPanel>
             <Border Background="{StaticResource StreetNav}" Padding="14,12">
                 <StackPanel>
-                    <Grid>
+                    <Grid x:Name="FlameStage">
                         <Image x:Name="FullFlame" Height="96" Width="96" Stretch="Uniform" SnapsToDevicePixels="True"
                                RenderOptions.BitmapScalingMode="NearestNeighbor" />
                         <Image x:Name="Medal" Height="36" HorizontalAlignment="Right" VerticalAlignment="Top"
                                RenderOptions.BitmapScalingMode="NearestNeighbor" />
                     </Grid>
                     <Viewbox StretchDirection="DownOnly">
-                        <TextBlock x:Name="ClockFace" FontSize="46" Typography.NumeralAlignment="Tabular" FontWeight="Bold"
+                        <TextBlock x:Name="ClockFace" FontFamily="{StaticResource PixelFont}" FontSize="50" Typography.NumeralAlignment="Tabular" FontWeight="Normal"
                                    TextAlignment="Center" Foreground="{StaticResource PanelAccent}" />
                     </Viewbox>
                     <TextBlock x:Name="ClockNote" TextAlignment="Center" Style="{StaticResource Muted}" />

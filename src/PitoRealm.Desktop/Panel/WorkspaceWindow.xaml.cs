@@ -118,6 +118,32 @@ internal sealed partial class WorkspaceWindow : Window
 
     public void SetPresentationAvailable(bool available) => studyBoard.SetPresentationAvailable(available);
 
+    private Era? seenEra;
+    private Grid? eraBanner;
+
+    /// <summary>Celebrates an era the city just reached, if the workspace is on screen to show it.</summary>
+    public void NoteEra(Era era)
+    {
+        Era? previous = seenEra;
+        seenEra = era;
+        if (previous is not { } from || era <= from || !IsOpen || eraBanner is not null)
+            return;
+        EraRule before = WorldRules.For(from), after = WorldRules.For(era);
+        var unlocks = new List<string>
+        {
+            Text.Quantity(WorldRules.Catalog.Count(item => item.Era == era), "new building"),
+            $"+{after.PlotLimit - before.PlotLimit} lots",
+            "a new accent colour"
+        };
+        eraBanner = Celebration.EraBanner(from, era, unlocks, () =>
+        {
+            ((Grid)Content).Children.Remove(eraBanner);
+            eraBanner = null;
+            ShowCity();
+        });
+        ((Grid)Content).Children.Add(eraBanner);
+    }
+
     public void Apply(CitySnapshot city)
     {
         if (IsCityOpen)

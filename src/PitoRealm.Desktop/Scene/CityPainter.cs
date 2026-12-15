@@ -55,7 +55,7 @@ internal sealed partial class CityPainter
     private DemoRaidCue? paintedRaid;
 
     public bool HasAnimation => residentRoutes.Count > 0 || patrolRoutes.Count > 0 ||
-        raidEffect?.Stage is DemoRaidStage.Approach or DemoRaidStage.Impact || worldHasMotion;
+        raidEffect?.Stage is DemoRaidStage.Approach or DemoRaidStage.Impact || worldHasMotion || HasCelebration;
 
     /// <summary>Paints the snapshot. The returned buffer is reused by the next call.</summary>
     public uint[] Paint(CitySnapshot city, int width = Width, TimeSpan elapsed = default, DemoRaidCue? raid = null)
@@ -70,6 +70,7 @@ internal sealed partial class CityPainter
         if (!ReferenceEquals(city, paintedCity) || raid != paintedRaid)
         {
             worldFrameAt = elapsed;
+            NoteFocus(city, elapsed);
             if (city.World is { } currentWorld)
             {
                 combatMotion.Observe(currentWorld.Event, elapsed);
@@ -106,12 +107,16 @@ internal sealed partial class CityPainter
         {
             PaintBuildingMotion(elapsed);
             PaintWorldActors(city, timeline, elapsed);
+            PaintSignals(timeline, elapsed);
+            DimForBlackout(city.Districts[0]);
+            PaintCelebrations(elapsed);
             return canvas.Pixels;
         }
         PaintResidents(elapsed);
         PaintPatrols(elapsed);
         if (raidEffect is { } effect)
             PaintRaidEffect(canvas, effect, elapsed);
+        PaintCelebrations(elapsed);
         return canvas.Pixels;
     }
 

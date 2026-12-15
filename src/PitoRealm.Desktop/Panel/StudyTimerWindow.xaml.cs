@@ -25,6 +25,7 @@ internal sealed partial class StudyTimerWindow : Window
     private Native.POINT? miniPosition;
     private FocusView? session;
     private string? resultId;
+    private bool renderedOnce;
     private string status = "";
     private bool busy;
     private bool canPresent = true;
@@ -153,6 +154,9 @@ internal sealed partial class StudyTimerWindow : Window
         session = snapshot?.ActiveFocus;
         if (session is null && snapshot?.LastFocus is { } last && last.Id != resultId)
         {
+            // The first result the timer sees is old news; later ones just happened.
+            if (renderedOnce && last.Status == FocusStatus.Completed)
+                Celebration.CoinBurst(MiniRoot, last.RewardCoins);
             resultId = last.Id;
             status = last.Status switch
             {
@@ -166,6 +170,7 @@ internal sealed partial class StudyTimerWindow : Window
             };
         }
 
+        renderedOnce = true;
         bool resting = session?.StudyBreak?.IsResting == true;
         bool waiting = session?.StudyBreak?.AwaitingResume == true;
         long clock = session is { } active ? StudyTimerDisplay.Clock(active) : duration.GetValueOrDefault() * 60_000L;

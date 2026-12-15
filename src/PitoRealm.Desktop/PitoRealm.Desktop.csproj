@@ -30,5 +30,8 @@
     <PackageReference Include="CommunityToolkit.WinUI.Notifications" Version="7.1.2" />
     <EmbeddedResource Include="Assets/PitoRealm.ico" />
     <EmbeddedResource Include="Assets/StudyFlame/*.png" />
+    <!-- Pixelify Sans, SIL Open Font License 1.1 (Assets/Fonts/OFL.txt): headings, numbers and buttons. -->
+    <Resource Include="Assets/Fonts/PixelifySans.ttf" />
+    <None Include="Assets/Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

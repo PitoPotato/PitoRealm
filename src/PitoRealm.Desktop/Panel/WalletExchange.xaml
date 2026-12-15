@@ -60,7 +60,7 @@
     </UserControl.Resources>
     <Border x:Name="ExchangeCard" Style="{DynamicResource Card}">
         <StackPanel>
-            <TextBlock x:Name="ExchangeHeading" Text="Exchange coins" FontSize="20" FontWeight="SemiBold"
+            <TextBlock x:Name="ExchangeHeading" Text="Exchange coins" FontFamily="{StaticResource PixelFont}" FontSize="20" FontWeight="Normal"
                        Foreground="{StaticResource PanelText}" Margin="0,0,0,10" />
             <UniformGrid x:Name="Routes" Rows="1" Margin="0,0,0,11">
                 <RadioButton x:Name="GoldRoute" Style="{StaticResource Route}" GroupName="Exchange"

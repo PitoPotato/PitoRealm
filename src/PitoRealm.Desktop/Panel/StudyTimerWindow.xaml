@@ -10,13 +10,13 @@
     <Window.Resources>
         <ResourceDictionary Source="StreetTheme.xaml" />
     </Window.Resources>
-    <Grid>
+    <Grid x:Name="MiniRoot">
         <Grid.RowDefinitions>
             <RowDefinition Height="72" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Border Width="96" HorizontalAlignment="Center" Background="Transparent" Cursor="SizeAll"
+        <Border Width="96" HorizontalAlignment="Center" Background="Transparent" Cursor="SizeAll" x:Name="FlameHandle"
                 MouseLeftButtonDown="OnDragMini" ToolTip="Drag to move the timer" />
         <Border x:Name="MiniFrame" Grid.Row="1" Background="{StaticResource StreetNav}" BorderBrush="{StaticResource PanelBorder}"
                 BorderThickness="1" Padding="11,11,11,9" Cursor="SizeAll"
@@ -28,8 +28,8 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Viewbox StretchDirection="DownOnly">
-                    <TextBlock x:Name="MiniClock" FontSize="48"
-                               Typography.NumeralAlignment="Tabular" FontWeight="Bold"
+                    <TextBlock x:Name="MiniClock" FontFamily="{StaticResource PixelFont}" FontSize="50"
+                               Typography.NumeralAlignment="Tabular" FontWeight="Normal"
                                Foreground="{StaticResource PanelAccent}" />
                 </Viewbox>
                 <Button Grid.Row="1" x:Name="SubjectButton" Click="OnSubjectButton" HorizontalAlignment="Center"

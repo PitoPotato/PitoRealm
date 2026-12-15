@@ -31,7 +31,7 @@
                                        Margin="0,8,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="City display" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource PanelText}" />
+                            <TextBlock Text="City display" FontFamily="{StaticResource PixelFont}" FontSize="18" FontWeight="Normal" Foreground="{StaticResource PanelText}" />
                             <TextBlock Text="Choose which monitor shows the city strip." Style="{StaticResource Muted}" Margin="0,4,0,10" />
                             <WrapPanel x:Name="MonitorChoices" />
                             <CheckBox x:Name="ShowStrip" Click="OnShowStrip" Content="Show city strip" Margin="0,4,0,0" />

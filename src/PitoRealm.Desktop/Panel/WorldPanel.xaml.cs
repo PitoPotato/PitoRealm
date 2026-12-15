@@ -79,6 +79,8 @@ internal sealed partial class WorldPanel : UserControl
         {
             WalletSummary.Children.Clear();
             WalletSummary.Children.Add(CoinRow(city.Wallet, includeZero: true));
+            if (previous is not null && IsVisible)
+                Motion.Bump(WalletSummary);
             AutomationProperties.SetName(WalletShortcut,
                 $"Open wallet. {city.Wallet.Copper:N0} copper, {city.Wallet.Silver:N0} silver, {city.Wallet.Gold:N0} gold");
         }
