@@ -126,6 +126,7 @@ internal static class Program
             }
             Console.WriteLine("PASS rescue countdown, all seven garage models and 14 food buildings");
             CheckOcclusion();
+            DailyChecks.Run(testRoot);
             PreviewBaseline.Check(updateBaselines, output);
         }
         finally

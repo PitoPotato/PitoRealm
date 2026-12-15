@@ -66,5 +66,20 @@ internal static class StudyTimerDisplay
         $"Rest used {Text.Clock(summary.BreakMilliseconds)} · Unused break {Text.Clock(summary.BreakBalanceMilliseconds)}" +
         $" · Timer reward {RewardAmount(summary.RewardCoins)}";
 
+    /// <summary>
+    /// The next 30-minute block that changes the reward, such as " · 1 silver in 12 min". Empty when a countdown
+    /// would finish first or the session is at its maximum length.
+    /// </summary>
+    public static string NextReward(FocusView focus) => NextReward(focus.ElapsedMilliseconds, focus.IsStopwatch ? null : focus.TargetMinutes);
+
+    public static string NextReward(long elapsedMilliseconds, int? targetMinutes)
+    {
+        long next = (elapsedMilliseconds / 60_000 / 30 + 1) * 30;
+        if (next > (targetMinutes ?? Rules.MaximumFocusMinutes))
+            return "";
+        long minutes = (next * 60_000 - elapsedMilliseconds + 59_999) / 60_000;
+        return $" · {Text.Price(Rules.FocusEarnings(next))} in {minutes} min";
+    }
+
     public static string RewardAmount(Coins reward) => reward == default ? "0 coins" : Text.Price(reward);
 }

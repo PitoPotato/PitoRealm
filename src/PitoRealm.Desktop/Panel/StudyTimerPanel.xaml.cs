@@ -48,6 +48,7 @@ internal sealed partial class StudyTimerPanel : UserControl
         PauseWhenAway.IsChecked = saved.AwayMinutes > 0;
         GuardBrowsers.IsChecked = saved.IncludeBrowsers;
         AppNamesBox.Text = string.Join(", ", saved.Apps);
+        AllowedTitlesBox.Text = string.Join(", ", saved.Titles);
         built = true;
         OnGuardChanged(this, new RoutedEventArgs());
         UpdateSetup();
@@ -132,7 +133,7 @@ internal sealed partial class StudyTimerPanel : UserControl
             if (GuardNote.Text != guard)
                 GuardNote.Text = guard;
             Coins earned = Rules.FocusEarnings(active.ElapsedMilliseconds / 60_000);
-            RunningReward.Text = $"{StudyTimerDisplay.Progress(active)} · Reward if saved now {StudyTimerDisplay.RewardAmount(earned)}";
+            RunningReward.Text = $"{StudyTimerDisplay.Progress(active)} · Reward if saved now {StudyTimerDisplay.RewardAmount(earned)}{StudyTimerDisplay.NextReward(active)}";
             UpdateBreakAction();
             DiscardButton.Content = confirmCancel ? "Confirm discard" : "Discard session";
             return;
@@ -274,7 +275,8 @@ internal sealed partial class StudyTimerPanel : UserControl
         }
         var settings = new FocusGuardSettings(GuardEnabled.IsChecked == true, GuardBrowsers.IsChecked == true,
             FocusGuardSettings.ParseApps(AppNamesBox.Text),
-            PauseWhenAway.IsChecked == true ? FocusGuardSettings.DefaultAwayMinutes : 0);
+            PauseWhenAway.IsChecked == true ? FocusGuardSettings.DefaultAwayMinutes : 0,
+            FocusGuardSettings.ParseTitles(AllowedTitlesBox.Text));
         if (settings is { Enabled: true, IncludeBrowsers: false, Apps.Length: 0 })
         {
             SetStatus("Add an app or enable browser tracking.");

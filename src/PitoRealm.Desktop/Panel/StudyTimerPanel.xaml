@@ -163,8 +163,8 @@
                                   Checked="OnGuardChanged" Unchecked="OnGuardChanged" Padding="1,4" />
                         <StackPanel x:Name="GuardOptions" Margin="0,6,0,0" Visibility="Collapsed">
                             <CheckBox x:Name="GuardBrowsers" Content="Include Chrome, Edge, Firefox and other common browsers" />
-                            <TextBlock Text="The timer pauses whenever a browser is active, including on study sites."
-                                       Style="{StaticResource Muted}" Margin="0,3,0,7" />
+                            <TextBlock Text="The timer pauses whenever a browser is active, unless its window title contains an allowed word below."
+                                       Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,7" />
                             <Label x:Name="AppListLabel" Content="Watched apps · process names (.exe)"
                                    Target="{Binding ElementName=AppNamesBox}" Foreground="{StaticResource PanelText}" Padding="0" />
                             <TextBox x:Name="AppNamesBox" Margin="0,4,0,6" AcceptsReturn="True" TextWrapping="Wrap"
@@ -174,8 +174,16 @@
                                     HorizontalAlignment="Left" Margin="0,0,0,4" />
                             <TextBlock x:Name="CaptureNote" Text="Press the button, then switch to the app to add."
                                        Style="{StaticResource Muted}" />
+                            <Label x:Name="AllowedTitlesLabel" Content="Allowed window titles · e.g. LQDOJ, Codeforces"
+                                   Target="{Binding ElementName=AllowedTitlesBox}" Foreground="{StaticResource PanelText}"
+                                   Padding="0" Margin="0,10,0,0" />
+                            <TextBox x:Name="AllowedTitlesBox" Margin="0,4,0,4" AcceptsReturn="True" TextWrapping="Wrap"
+                                     Height="50" VerticalScrollBarVisibility="Auto" MaxLength="4096" VerticalContentAlignment="Top"
+                                     AutomationProperties.LabeledBy="{Binding ElementName=AllowedTitlesLabel}" />
+                            <TextBlock Text="A watched app or browser keeps counting while its window title contains one of these words. Separate them with commas."
+                                       Style="{StaticResource Muted}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <TextBlock Text="During a guarded session, PitoRealm checks the name of the active app."
+                        <TextBlock Text="During a guarded session, PitoRealm checks the name and title of the active window."
                                    Style="{StaticResource Muted}" Margin="0,5,0,0" />
                     </StackPanel>
                 </Expander>

@@ -37,6 +37,7 @@ using PitoRealm.Host;
     ("one-hour local streaks count timer sessions only, reset on missed dates, and award coins once", StudyStreakRewards),
     ("old saves stop counting manual time toward the streak and keep coins already paid", ManualLogMigration),
     ("a session saved before one minute leaves no history, reward or streak time", ShortSessionsDiscarded),
+    ("a backup copies the running save, opens as its own city and never overwrites a file", SaveBackup),
     ("weekly goals earn up to two freezes that cover only later missed days", StreakFreezes),
     ("a rebuilt streak pays half a milestone once a month and long streaks pay recurring bonuses", StreakRebuildAndBonus),
     ("being away pauses from the moment input stopped and never reaches before a resume", AwayPause),
@@ -1015,6 +1016,42 @@ static void ManualLogMigration()
         using SqliteCommand sql = db.CreateCommand();
         sql.CommandText = "PRAGMA user_version;";
         Equal(6L, (long)sql.ExecuteScalar()!);
+    }
+}
+
+static void SaveBackup()
+{
+    using var world = new World(unified: true);
+    world.ReopenForStudy();
+    string id = world.Ok(new StartStudySession(30)).EntityId!;
+    world.Clock.Pass(TimeSpan.FromMinutes(31));
+    world.Snapshot();
+    CitySnapshot before = world.Snapshot();
+
+    string folder = Directory.CreateTempSubdirectory("PitoRealm-backup-").FullName;
+    try
+    {
+        string copy = Path.Combine(folder, "nested", "city-copy.db");
+        world.Engine.Backup(copy);
+        // The running engine keeps the save and its lock.
+        Equal(before.Wallet, world.Snapshot().Wallet);
+        bool refused = false;
+        try { world.Engine.Backup(copy); }
+        catch (IOException) { refused = true; }
+        Equal(true, refused);
+
+        using (var restored = new PitoRealmEngine(world.Options with { DatabasePath = copy }, world.Clock))
+        {
+            CitySnapshot city = restored.GetSnapshot();
+            Equal(before.Wallet, city.Wallet);
+            Equal(before.World!.Era, city.World!.Era);
+        }
+        world.Ok(new SaveFocus(id));
+    }
+    finally
+    {
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(folder, recursive: true);
     }
 }
 

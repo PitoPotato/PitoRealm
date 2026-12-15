@@ -25,7 +25,8 @@ var scenarios = new (string Name, Action<Window> Run)[]
 {
     ("the panel opens from a second launch and shows the city", ShowsCity),
     ("a drill starts from Incidents and ends back on the saved city", RunsDrill),
-    ("a study session under one minute ends with Save & end and says it was not saved", RunsStudySession)
+    ("a study session under one minute ends with Save & end and says it was not saved", RunsStudySession),
+    ("Settings backs up the save on request and keeps Start with Windows off for a test home", BacksUpFromSettings)
 };
 
 int failures = 0;
@@ -161,6 +162,29 @@ void RunsStudySession(Window window)
         "the note that a session under one minute is not saved");
 }
 
+void BacksUpFromSettings(Window window)
+{
+    Select(window, "StudyPage");
+    // The timer may still be open from the study session check.
+    WaitFor(() => window.FindFirstDescendant(match => match.ByName("Study settings")
+            .And(match.ByControlType(ControlType.Button))) is { IsOffscreen: false } settings ? settings
+        : window.FindFirstDescendant(match => match.ByAutomationId("OpenTimer")) is { IsOffscreen: false } open
+            ? Invoked(open) : null, "the Study settings button").AsButton().Invoke();
+    // Settings replaces the page tabs; let it finish building before looking inside.
+    WaitFor(() => Find(window, "BackButton") is { IsOffscreen: false } back ? back : null, "Settings to open");
+    Thread.Sleep(500);
+    Select(window, "DailyTab");
+    if (Find(window, "StartWithWindows").IsEnabled)
+        throw new InvalidOperationException("Start with Windows must stay off for an isolated test home.");
+    Find(window, "BackUpNowButton").AsButton().Invoke();
+    string folder = Path.Combine(home, "test-eras", "backups", "daily");
+    WaitFor(() => Directory.Exists(folder) && Directory.EnumerateFiles(folder, "city-*.db").Any() ? folder : null,
+        "a daily backup of the test save");
+    WaitFor(() => Find(window, "BackupStatus").Name.Contains("Backed up", StringComparison.Ordinal) ? window : null,
+        "the note that the backup finished");
+    Find(window, "BackButton").AsButton().Invoke();
+}
+
 void CheckSavedSession()
 {
     string database = Path.Combine(home, "test-eras", "city.db");
@@ -176,6 +200,13 @@ void CheckSavedSession()
     if (sessions != 0)
         throw new InvalidDataException($"{sessions} timer sessions under one minute reached the test save.");
     Console.WriteLine("PASS the short session stayed out of the save");
+}
+
+// Opens the timer and keeps looking for the settings button.
+static AutomationElement? Invoked(AutomationElement button)
+{
+    button.AsButton().Invoke();
+    return null;
 }
 
 static AutomationElement Find(AutomationElement root, string automationId) =>

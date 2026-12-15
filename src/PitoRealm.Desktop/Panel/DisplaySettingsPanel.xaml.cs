@@ -3,7 +3,9 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Diagnostics;
 using PitoRealm.Core;
+using PitoRealm.Desktop.Daily;
 using PitoRealm.Desktop.Wallpaper;
 
 namespace PitoRealm.Desktop.Panel;
@@ -13,14 +15,121 @@ internal sealed partial class DisplaySettingsPanel : UserControl
     private readonly Action<StripPlacement> apply;
     private readonly Action back;
     private readonly GameService game;
+    private readonly DailyTools? daily;
     private StripPlacement placement = new();
 
-    public DisplaySettingsPanel(GameService game, Action<StripPlacement> apply, Action back)
+    public DisplaySettingsPanel(GameService game, Action<StripPlacement> apply, Action back, DailyTools? daily = null)
     {
         this.game = game;
         this.apply = apply;
         this.back = back;
+        this.daily = daily;
         InitializeComponent();
+        HotkeyList.Text = string.Join("\n", StudyHotkeys.Bindings.Select(binding =>
+            $"{StudyHotkeys.Label(binding.Letter)} · {binding.Action}"));
+        if (daily is null)
+            DailyTab.Visibility = Visibility.Collapsed;
+        else
+            daily.Changed += () => Dispatcher.BeginInvoke(RefreshDaily);
+    }
+
+    private void RefreshDaily()
+    {
+        if (daily is null)
+            return;
+        StartupState state = daily.Startup;
+        StartWithWindows.IsEnabled = daily.StartupExecutable is not null;
+        StartWithWindows.IsChecked = state == StartupState.On;
+        StartupNote.Text = daily.StartupExecutable is null
+            ? "Available in the live city of an installed copy."
+            : state == StartupState.OtherCopy
+            ? "Windows starts PitoRealm from another folder. Turn this on to start this copy instead."
+            : "Opens PitoRealm with the city strip and tray icon when you sign in. No panel opens.";
+
+        GlobalHotkeys.IsChecked = daily.Preferences.Hotkeys;
+        HotkeyNote.Text = !daily.Preferences.Hotkeys ? "" : daily.UnavailableHotkeys.Count == 0
+            ? "Shortcuts are active."
+            : $"Another app already uses {string.Join(", ", daily.UnavailableHotkeys)}.";
+
+        DailyBackups.IsChecked = daily.Preferences.DailyBackups;
+        if (BackUpNowButton.IsEnabled)
+            BackupStatus.Text = BackupSummary();
+    }
+
+    private string BackupSummary()
+    {
+        IReadOnlyList<(DateOnly Day, string Path)> backups = daily!.Backups;
+        return backups.Count == 0 ? "No daily backups yet."
+            : $"Latest backup {backups[0].Day.ToString("d MMM yyyy", CultureInfo.CurrentCulture)} · {backups.Count} kept.";
+    }
+
+    private void OnStartWithWindows(object sender, RoutedEventArgs args) => Change(() => daily?.SetStartup(StartWithWindows.IsChecked == true),
+        "Could not change the Windows startup setting");
+
+    private void OnGlobalHotkeys(object sender, RoutedEventArgs args) => Change(() => daily?.SetHotkeys(GlobalHotkeys.IsChecked == true),
+        "Could not save the shortcut setting");
+
+    private async void OnDailyBackups(object sender, RoutedEventArgs args)
+    {
+        if (daily is null)
+            return;
+        try
+        {
+            await daily.SetDailyBackups(DailyBackups.IsChecked == true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            BackupStatus.Text = $"Could not save the backup setting: {exception.Message}";
+        }
+    }
+
+    private void Change(Action change, string failure)
+    {
+        try
+        {
+            change();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            RefreshDaily();
+            StartupNote.Text = $"{failure}: {exception.Message}";
+        }
+    }
+
+    private async void OnBackUpNow(object sender, RoutedEventArgs args)
+    {
+        if (daily is null)
+            return;
+        BackUpNowButton.IsEnabled = false;
+        BackupStatus.Text = "Backing up…";
+        try
+        {
+            await daily.BackUpNow();
+            BackupStatus.Text = "Backed up. " + BackupSummary();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            BackupStatus.Text = $"Could not back up: {exception.Message}";
+        }
+        finally
+        {
+            BackUpNowButton.IsEnabled = true;
+        }
+    }
+
+    private void OnOpenBackups(object sender, RoutedEventArgs args)
+    {
+        if (daily is null)
+            return;
+        try
+        {
+            Directory.CreateDirectory(daily.BackupFolder);
+            using Process? explorer = Process.Start(new ProcessStartInfo(daily.BackupFolder) { UseShellExecute = true });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            BackupStatus.Text = $"Could not open the folder: {exception.Message}";
+        }
     }
 
     public void Open(bool study, bool returnToStudy)
@@ -36,6 +145,7 @@ internal sealed partial class DisplaySettingsPanel : UserControl
         WaitForResume.IsChecked = settings.WaitForResume;
         StudySettingsStatus.Text = "Break timing changes apply to your next study session.";
         SettingsTabs.SelectedItem = study ? StudyTab : DisplayTab;
+        RefreshDaily();
     }
 
     private void OnBreakModeChanged(object sender, SelectionChangedEventArgs args)
