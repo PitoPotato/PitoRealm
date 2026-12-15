@@ -10,6 +10,7 @@ internal static class Native
     public const int WS_EX_LAYERED = 0x00080000;
     public const int WS_EX_NOACTIVATE = 0x08000000;
     public const int WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
+    public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
 
     public const uint WM_MOUSEACTIVATE = 0x0021;
@@ -73,6 +74,22 @@ internal static class Native
         public byte BlendFlags;
         public byte SourceConstantAlpha;
         public byte AlphaFormat;
+    }
+
+    /// <summary>Arguments of UpdateLayeredWindowIndirect. The pointers must stay fixed for the call.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct UPDATELAYEREDWINDOWINFO
+    {
+        public uint Size;
+        public IntPtr DestinationDc;
+        public POINT* Destination;
+        public SIZE* WindowSize;
+        public IntPtr SourceDc;
+        public POINT* Source;
+        public uint ColorKey;
+        public BLENDFUNCTION* Blend;
+        public uint Flags;
+        public RECT* Dirty;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -273,6 +290,10 @@ internal static class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr destinationDc, IntPtr position, in SIZE size,
         IntPtr sourceDc, in POINT source, uint colorKey, in BLENDFUNCTION blend, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UpdateLayeredWindowIndirect(IntPtr hwnd, in UPDATELAYEREDWINDOWINFO info);
 
     [DllImport("user32.dll")]
     public static extern IntPtr BeginPaint(IntPtr hwnd, out PAINTSTRUCT paint);
