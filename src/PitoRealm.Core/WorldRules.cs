@@ -22,7 +22,7 @@ public sealed record FuelRule(string Name, string Unit, int PackUnits)
 public sealed record WorldEventTiming(TimeSpan Step, TimeSpan DamageDelay, TimeSpan DamageInterval, TimeSpan Duration);
 public sealed record WorldEventRule(string Id, Era Era, string Name, WorldEventKind Kind,
     Severity Severity, TimeSpan Warning, WorldEventTiming Timing, int Units, int Strength, int MaximumBuildings,
-    WorldUnitKind Attacker);
+    WorldUnitKind Attacker, int MaximumLosses);
 public sealed record EraRequirementView(string CatalogId, int Built, int Required);
 public sealed record WorldUnitView(int Id, WorldUnitKind Kind, WorldUnitAction Action,
     int Position, int PreviousPosition, int Health, int? TargetPosition, bool Hostile, string? TargetBuildingId = null,
@@ -144,8 +144,12 @@ public static class WorldRules
     public static ResidentKind StandardResident(Era era) => ResidentKinds[(int)era * 2];
     public static readonly TimeSpan OutageWarning = TimeSpan.FromMinutes(45);
     public static readonly TimeSpan OutageToRiot = TimeSpan.FromMinutes(90);
-    public static readonly WorldEventTiming DrillTiming = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5),
-        TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(48));
+    // A drill plays the real event step for step, one second per ten-minute step, so it ends the same way.
+    public static WorldEventTiming DrillTiming(WorldEventTiming real)
+    {
+        TimeSpan Seconds(TimeSpan span) => TimeSpan.FromSeconds(span / real.Step);
+        return new(TimeSpan.FromSeconds(1), Seconds(real.DamageDelay), Seconds(real.DamageInterval), Seconds(real.Duration));
+    }
     private static readonly WorldEventTiming MinorTiming = SiegeTiming(60, 60, 6);
     private static readonly WorldEventTiming MajorTiming = SiegeTiming(60, 60, 10);
     private static readonly WorldEventTiming CriticalTiming = SiegeTiming(60, 60, 16);
@@ -319,14 +323,16 @@ public static class WorldRules
         {
             var row = eras[index];
             Era era = (Era)index;
+            // The first two eras have the weakest defenders, so they face two thirds of the attackers.
+            bool early = era <= Era.Stone;
             events.Add(new($"era_{index}_minor", era, row.Minor, WorldEventKind.Raid, Severity.Minor,
-                TimeSpan.FromHours(6), MinorTiming, 3, 1, 2, row.Unit));
+                TimeSpan.FromHours(6), MinorTiming, early ? 2 : 3, 1, 2, row.Unit, 1));
             events.Add(new($"era_{index}_major", era, row.Major, WorldEventKind.Raid, Severity.Major,
-                TimeSpan.FromHours(12), MajorTiming, 5, 2, 4, row.Heavy));
+                TimeSpan.FromHours(12), MajorTiming, early ? 3 : 5, 2, 4, row.Heavy, 2));
             events.Add(new($"era_{index}_critical", era, row.Critical, WorldEventKind.Raid, Severity.Critical,
-                TimeSpan.FromHours(24), CriticalTiming, 8, 3, 8, row.Crisis));
+                TimeSpan.FromHours(24), CriticalTiming, early ? 5 : 8, 3, 8, row.Crisis, 4));
             events.Add(new($"era_{index}_riot", era, index >= (int)Era.Industrial ? "Blackout Riot" : "Fuel Shortage Riot",
-                WorldEventKind.Riot, Severity.Major, OutageToRiot - OutageWarning, RiotTiming, 5, 1, 4, WorldUnitKind.Rioter));
+                WorldEventKind.Riot, Severity.Major, OutageToRiot - OutageWarning, RiotTiming, 5, 1, 4, WorldUnitKind.Rioter, 0));
         }
         return events.ToArray();
     }

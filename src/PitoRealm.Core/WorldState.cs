@@ -53,7 +53,8 @@ internal sealed class WorldEventData
     public List<WorldUnitData> Units { get; set; } = [];
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public WorldEventTiming Timing => Drill ? WorldRules.DrillTiming : WorldRules.EventItems[RuleId].Timing;
+    public WorldEventTiming Timing => Drill ? WorldRules.DrillTiming(WorldRules.EventItems[RuleId].Timing)
+        : WorldRules.EventItems[RuleId].Timing;
 
     [System.Text.Json.Serialization.JsonIgnore]
     public DateTimeOffset NextStepAt => StartsAt + (Tick + 1) * Timing.Step;
@@ -92,6 +93,8 @@ internal sealed class WorldUnitData
     public string? ResidentKindId { get; set; }
     public int? TransportId { get; set; }
     public int? DeployedAtTick { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? FellAtTick { get; set; }
     public int Destination { get; set; }
     public string? BuildingId { get; set; }
     public string? TargetBuildingId { get; set; }
