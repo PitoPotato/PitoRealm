@@ -1,0 +1,63 @@
+name: Desktop packages
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/desktop-packages.yml
+      - tools/release/**
+      - src/**
+      - tests/PitoRealm.Scenarios/**
+      - docs/images/logo.png
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  package:
+    name: Package and test (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: windows-11-arm, rid: win-arm64 }
+          - { os: macos-15-intel, rid: osx-x64 }
+          - { os: macos-15, rid: osx-arm64 }
+          - { os: ubuntu-24.04, rid: linux-x64 }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends xvfb xauth libx11-6 libx11-xcb1 libice6 libsm6 libfontconfig1 libgbm1 libgl1-mesa-dri libegl1 libinput10 fonts-dejavu-core
+
+      - name: Core scenarios
+        run: dotnet run -c Release --project tests/PitoRealm.Scenarios
+
+      - name: Publish, package and launch the desktop
+        shell: pwsh
+        env:
+          RID: ${{ matrix.rid }}
+        run: ./tools/release/Package-Desktop.ps1 -Runtime $env:RID -OutputDirectory artifacts
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PitoRealm-${{ matrix.rid }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14

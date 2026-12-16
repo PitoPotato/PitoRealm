@@ -2,9 +2,9 @@
 
 <img src="docs/images/logo.png" width="112" alt="PitoRealm logo: a yellow pixel flame on a dark blue background">
 
-PitoRealm is a Windows app that combines studying with building a pixel city. Record study time to earn coins, then use them to buy land, construct buildings, and grow a city along the desktop near the taskbar.
+PitoRealm is a desktop app that combines studying with building a pixel city. Record study time to earn coins, then use them to buy land, construct buildings, and grow a city along the desktop near the taskbar.
 
-The current release is [PitoRealm 1.7.0 for Windows x64](https://github.com/PitoPotato/PitoRealm/releases/tag/v1.7.0). The desktop app currently requires Windows 10 or 11; Linux and macOS desktop releases are not yet available.
+The stable release is [PitoRealm 1.7.1 for Windows x64](https://github.com/PitoPotato/PitoRealm/releases/tag/v1.7.1). The [desktop preview](https://github.com/PitoPotato/PitoRealm/releases/tag/v1.8.0-preview.1) brings PitoRealm to macOS and Linux and adds a native Windows ARM64 build.
 
 ## Highlights
 
@@ -23,6 +23,25 @@ The current release is [PitoRealm 1.7.0 for Windows x64](https://github.com/Pito
 To open Mini Timer as soon as the application starts, run `PitoRealm.Desktop.exe --mini-timer`. To start PitoRealm when you sign in, enable **Settings → Daily use → Start with Windows**. Alternatively, create a shortcut to the EXE in `shell:startup` and add `--background` to its **Target**.
 
 The default database is `%LOCALAPPDATA%\PitoRealm\city.db`. Before updating, exit PitoRealm from the system tray and back up your save. Version 1.6.0 uses city data v7. On first launch, it calculates fuel and electricity consumption under the old rules up to the update, then preserves the remaining value in packs. Food consumption starts at the update; cities with residents receive one free pack. Public vehicles remain under the old system, and the personal garage starts empty. To return to an older release, restore a backup made before opening the save with the new version. Use **Switch city** to try a demo with a separate save.
+
+### Desktop preview
+
+Download the archive for your system from [PitoRealm 1.8.0 Preview 1](https://github.com/PitoPotato/PitoRealm/releases/tag/v1.8.0-preview.1). Each download includes the .NET runtime.
+
+| System | Archive suffix | Launch |
+| --- | --- | --- |
+| Windows 10/11, Intel or AMD 64-bit | `win-x64.zip` | Extract and run `PitoRealm.Desktop.exe` |
+| Windows 11, ARM64 | `win-arm64.zip` | Extract and run `PitoRealm.Desktop.exe` |
+| macOS 14+, Apple Silicon | `osx-arm64.zip` | Extract and move `PitoRealm.app` to Applications |
+| macOS 14+, Intel | `osx-x64.zip` | Extract and move `PitoRealm.app` to Applications |
+| Linux, Intel or AMD 64-bit | `linux-x64.tar.gz` | Extract and run `./PitoRealm` inside the extracted folder |
+| Linux, ARM64 | `linux-arm64.tar.gz` | Extract and run `./PitoRealm` inside the extracted folder |
+
+The macOS preview is ad hoc signed and pending Apple notarization. Gatekeeper may require [first-launch approval](https://support.apple.com/en-us/102445) after you verify the download against its published SHA-256 checksum. Linux packages are tested on Ubuntu 24.04 and require a glibc-based system, X11 or XWayland, and [desktop graphics libraries](https://docs.avaloniaui.net/docs/supported-platforms#desktop-linux).
+
+The macOS and Linux preview includes the animated street in the app window, city management, countdown and stopwatch, breaks, Mini Timer, planning, history, progress and manual backups. The Windows app also has the wallpaper layer, Focus Guard, idle detection, global shortcuts, startup integration, native break alerts and automatic backups.
+
+To move a city between systems, finish the active session, export a backup or close the old app before copying its database, then open the copy with `--db <path>`. Use **Settings → City save** on macOS or Linux to locate the current save or export a backup. From a terminal, use `--demo` or `--demo-large` to try a separate demo city.
 
 ## Street rhythm
 
@@ -71,7 +90,16 @@ dotnet run --project src/PitoRealm.Host -- snapshot
 
 On a development machine using PitoRealm’s local SDK, replace `dotnet` with `& (Join-Path $env:LOCALAPPDATA 'PitoRealm/dotnet/dotnet.exe')`. Use `--db <path>` for a different save; the default is `%LOCALAPPDATA%\PitoRealm\city.db`. Use `--seed pito-demo` to set the seed for a new city. Only one process can own a save at a time; close the old process before opening that save elsewhere.
 
-## Desktop application
+The portable desktop can be launched from its own project on macOS or Linux.
+
+```sh
+dotnet run --project src/PitoRealm.Portable
+dotnet run --project src/PitoRealm.Portable -- --demo
+```
+
+The Desktop packages workflow builds, archives and smoke-tests each architecture on a native runner. To package locally on the target architecture, use PowerShell 7 and run `./tools/release/Package-Desktop.ps1 -Runtime <rid> -OutputDirectory artifacts`. Use the runtime identifier from the archive table without its extension.
+
+## Windows desktop application
 
 `src/PitoRealm.Desktop` is a WPF application for Windows 10 and 11. The interface is in English. Click **City**, **Study**, or a plot on the strip to open the PitoRealm window. Use the sidebar to switch between **Home**, **City**, and **Study**. Press **Esc** or **×** to hide the window. The **SET** button on the strip and **Settings** in the system tray open display and timer settings. Display preferences are saved in `desktop.json` beside the save.
 

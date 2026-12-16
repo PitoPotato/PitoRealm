@@ -3,6 +3,7 @@
     <Project Path="src/PitoRealm.Core/PitoRealm.Core.csproj" />
     <Project Path="src/PitoRealm.Host/PitoRealm.Host.csproj" />
     <Project Path="src/PitoRealm.Desktop/PitoRealm.Desktop.csproj" />
+    <Project Path="src/PitoRealm.Portable/PitoRealm.Portable.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/PitoRealm.Desktop.Scenarios/PitoRealm.Desktop.Scenarios.csproj" />
