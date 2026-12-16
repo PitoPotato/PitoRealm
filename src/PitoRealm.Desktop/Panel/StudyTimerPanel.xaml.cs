@@ -364,8 +364,8 @@ internal sealed partial class StudyTimerPanel : UserControl
         presetTask = null;
 
         updatingCategories = true;
-        var subjects = new List<TimerChoice> { new(null, "No subject") };
-        subjects.AddRange(data.Subjects.Select(subject => new TimerChoice(subject.Id, subject.Name)));
+        var subjects = new List<TimerChoice> { new(null, "No subject", Swatch(-1)) };
+        subjects.AddRange(data.Subjects.Select((subject, index) => new TimerChoice(subject.Id, subject.Name, Swatch(index))));
         SubjectChoice.ItemsSource = subjects;
         SubjectChoice.SelectedItem = subjects.Find(item => item.Id == subjectId) ?? subjects[0];
         SubjectChoice.IsEnabled = subjects.Count > 1;
@@ -387,10 +387,11 @@ internal sealed partial class StudyTimerPanel : UserControl
     {
         string? subjectId = ChoiceId(SubjectChoice);
         string emptyChoice = subjectId is null && data.Subjects.Count > 0 ? "Choose a subject first" : "No task or goal";
-        var tasks = new List<TimerChoice> { new(null, emptyChoice) };
+        Brush subjectSwatch = (SubjectChoice.SelectedItem as TimerChoice)?.Swatch ?? Swatch(-1);
+        var tasks = new List<TimerChoice> { new(null, emptyChoice, Swatch(-1)) };
         tasks.AddRange(data.Tasks
             .Where(task => task.SubjectId == subjectId && task.CompletedOn is null)
-            .Select(task => new TimerChoice(task.Id, task.Title)));
+            .Select(task => new TimerChoice(task.Id, task.Title, subjectSwatch)));
         TaskChoice.ItemsSource = tasks;
         TaskChoice.SelectedItem = tasks.Find(item => item.Id == taskId) ?? tasks[0];
         TaskChoice.IsEnabled = tasks.Count > 1;
@@ -411,7 +412,14 @@ internal sealed partial class StudyTimerPanel : UserControl
 
     private static string? ChoiceId(ComboBox choice) => (choice.SelectedItem as TimerChoice)?.Id;
 
-    private sealed record TimerChoice(string? Id, string Label);
+    private sealed record TimerChoice(string? Id, string Label, Brush Swatch);
+
+    private static Brush Swatch(int index)
+    {
+        var brush = new SolidColorBrush(PanelPalette.Subject(index));
+        brush.Freeze();
+        return brush;
+    }
 
     private async void OnEnd(object sender, RoutedEventArgs args)
     {

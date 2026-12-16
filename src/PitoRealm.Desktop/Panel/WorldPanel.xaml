@@ -483,36 +483,56 @@
                 </TabItem>
                 <TabItem x:Name="WalletTab" Header="Wallet" Tag="&#xE8C7;" Style="{StaticResource CityTab}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <Grid Margin="0,8,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="0.45*" />
-                                <ColumnDefinition Width="1.55*" />
-                            </Grid.ColumnDefinitions>
-                            <UniformGrid Columns="1" Margin="0,0,10,6" VerticalAlignment="Top">
-                                <Border Style="{StaticResource CitySurface}" Margin="0,0,5,5">
-                                    <StackPanel>
-                                        <TextBlock Text="COPPER" Foreground="#E3A67E" FontWeight="Bold" />
-                                        <TextBlock x:Name="CopperTotal" Style="{StaticResource SectionHeading}" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource CitySurface}" Margin="0,0,5,5">
-                                    <StackPanel>
-                                        <TextBlock Text="SILVER" Foreground="#ABCBDA" FontWeight="Bold" />
-                                        <TextBlock x:Name="SilverTotal" Style="{StaticResource SectionHeading}" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Style="{StaticResource CitySurface}" Margin="0,0,5,5">
-                                    <StackPanel>
-                                        <TextBlock Text="GOLD" Foreground="{StaticResource PanelAccent}" FontWeight="Bold" />
-                                        <TextBlock x:Name="GoldTotal" Style="{StaticResource SectionHeading}" />
-                                    </StackPanel>
-                                </Border>
+                        <StackPanel Margin="0,12,0,8" MaxWidth="860" HorizontalAlignment="Stretch">
+                            <!-- The treasury: one vault per metal, the coin drawn large beside what it holds. -->
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock x:Name="ExchangeRates" DockPanel.Dock="Right" Style="{StaticResource Muted}"
+                                           FontSize="12" VerticalAlignment="Bottom" />
+                                <TextBlock Text="Treasury" Style="{StaticResource SectionHeading}" />
+                            </DockPanel>
+                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                                <panel:PixelBox Background="{StaticResource CityInset}" BorderBrush="#E58E5C" BorderThickness="0,0,0,3"
+                                                Padding="14,12" Margin="0,0,6,0">
+                                    <DockPanel>
+                                        <panel:PixelCoin Metal="Copper" Width="40" Height="40" Margin="0,0,12,0" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="COPPER" Foreground="#E8AB88" FontFamily="{StaticResource PixelFont}" FontSize="13" />
+                                            <TextBlock x:Name="CopperTotal" Style="{StaticResource SectionHeading}" FontSize="28" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </panel:PixelBox>
+                                <panel:PixelBox Background="{StaticResource CityInset}" BorderBrush="#92ACBA" BorderThickness="0,0,0,3"
+                                                Padding="14,12" Margin="3,0,3,0">
+                                    <DockPanel>
+                                        <panel:PixelCoin Metal="Silver" Width="40" Height="40" Margin="0,0,12,0" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="SILVER" Foreground="#B8D5E4" FontFamily="{StaticResource PixelFont}" FontSize="13" />
+                                            <TextBlock x:Name="SilverTotal" Style="{StaticResource SectionHeading}" FontSize="28" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </panel:PixelBox>
+                                <panel:PixelBox Background="{StaticResource CityInset}" BorderBrush="#FFC83D" BorderThickness="0,0,0,3"
+                                                Padding="14,12" Margin="6,0,0,0">
+                                    <DockPanel>
+                                        <panel:PixelCoin Metal="Gold" Width="40" Height="40" Margin="0,0,12,0" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="GOLD" Foreground="#FFD158" FontFamily="{StaticResource PixelFont}" FontSize="13" />
+                                            <TextBlock x:Name="GoldTotal" Style="{StaticResource SectionHeading}" FontSize="28" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </panel:PixelBox>
                             </UniformGrid>
-                            <StackPanel Grid.Column="1">
-                                <TextBlock x:Name="GoldBudget" Style="{StaticResource Body}" Margin="0,8" />
+                            <panel:PixelBox Background="{StaticResource StreetNav}" BorderBrush="{StaticResource PanelAccent}" BorderThickness="3,0,0,0"
+                                            Padding="12,9" Margin="0,0,0,16">
+                                <DockPanel>
+                                    <panel:PixelGlyph Kind="shield" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{StaticResource PanelAccent}" />
+                                    <TextBlock x:Name="GoldBudget" Style="{StaticResource Body}" />
+                                </DockPanel>
+                            </panel:PixelBox>
+                            <panel:PixelBox Background="{StaticResource CityInset}" Padding="16,14">
                                 <panel:WalletExchange x:Name="Exchange" />
-                            </StackPanel>
-                        </Grid>
+                            </panel:PixelBox>
+                        </StackPanel>
                     </ScrollViewer>
                 </TabItem>
             </TabControl>
