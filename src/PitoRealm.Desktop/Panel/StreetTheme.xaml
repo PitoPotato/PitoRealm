@@ -18,6 +18,14 @@
     <x:Static x:Key="PixelFont" Member="panel:PanelPalette.PixelFont" />
     <SolidColorBrush x:Key="PanelOnAccent" Color="#27231E" />
     <SolidColorBrush x:Key="FieldBackground" Color="#16252F" />
+    <!-- The main action is always bright gold, whatever the era: lit from the top, a deep amber lip below. -->
+    <LinearGradientBrush x:Key="GoldButton" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFE58C" Offset="0" />
+        <GradientStop Color="#FFD158" Offset="0.45" />
+        <GradientStop Color="#FFBF3A" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="GoldText" Color="#2B1C05" />
+    <SolidColorBrush x:Key="PickedChoice" Color="#3D2F17" />
 
     <!-- Pixel buttons: stepped corners, a dark lip that reads as thickness, a lift on hover and a press on click. -->
     <Style TargetType="Button">
@@ -102,8 +110,15 @@
     </Style>
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="FontSize" Value="17" />
-        <Setter Property="Foreground" Value="{StaticResource PanelOnAccent}" />
-        <Setter Property="Background" Value="{StaticResource PanelAccent}" />
+        <Setter Property="Foreground" Value="{StaticResource GoldText}" />
+        <Setter Property="Background" Value="{StaticResource GoldButton}" />
+        <Style.Triggers>
+            <!-- Unavailable reads as a plain grey slab, never a dimmed gold that turns olive on teal. -->
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="#3A4C52" />
+                <Setter Property="Foreground" Value="#A9BBB9" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="PixelHeading" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource PixelFont}" />
@@ -220,7 +235,7 @@
                                 <Setter TargetName="Choice" Property="Background" Value="{StaticResource PanelHover}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Choice" Property="Background" Value="#3E423A" />
+                                <Setter TargetName="Choice" Property="Background" Value="{StaticResource PickedChoice}" />
                                 <Setter TargetName="Choice" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
                                 <Setter Property="Foreground" Value="{StaticResource PanelAccent}" />
                             </Trigger>
@@ -235,4 +250,88 @@
                 </Setter.Value>
             </Setter>
         </Style>
+    <!-- Pixel pickers: a stepped field with a lip that lights in the accent while open, and a matching pixel list. -->
+    <Style TargetType="ComboBoxItem">
+        <Setter Property="Foreground" Value="{StaticResource PanelText}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="3,0,0,0" Padding="9,7">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{StaticResource PanelHover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
+                            <Setter TargetName="Row" Property="Background" Value="{StaticResource PickedChoice}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="Foreground" Value="{StaticResource PanelText}" />
+        <Setter Property="Background" Value="{StaticResource PanelSurface}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <ToggleButton x:Name="DropButton" Focusable="False" ClickMode="Press"
+                                      IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <panel:PixelBox x:Name="Field" Background="{StaticResource PanelSurface}"
+                                                    BorderBrush="{StaticResource CityEdge}" BorderThickness="0,0,0,3">
+                                        <panel:PixelGlyph x:Name="Chevron" Kind="down" Width="10" Height="10" Margin="0,0,11,0"
+                                                          HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource PanelMuted}" />
+                                    </panel:PixelBox>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Field" Property="Background" Value="{StaticResource PanelHover}" />
+                                            <Setter TargetName="Chevron" Property="Foreground" Value="{StaticResource PanelText}" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Field" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
+                                            <Setter TargetName="Chevron" Property="Foreground" Value="{StaticResource PanelAccent}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter IsHitTestVisible="False" Margin="11,0,30,2" VerticalAlignment="Center"
+                                          Content="{TemplateBinding SelectionBoxItem}"
+                                          ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" />
+                        <Rectangle x:Name="FocusMark" Height="3" VerticalAlignment="Bottom" Fill="{StaticResource PanelAccent}"
+                                   Visibility="Collapsed" IsHitTestVisible="False" />
+                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="4"
+                               PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                               AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+                            <panel:PixelBox MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                            MaxHeight="{TemplateBinding MaxDropDownHeight}" Background="{StaticResource CityInset}"
+                                            BorderBrush="{StaticResource CityEdge}" BorderThickness="2" Padding="2,4">
+                                <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                                </ScrollViewer>
+                            </panel:PixelBox>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="FocusMark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.55" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

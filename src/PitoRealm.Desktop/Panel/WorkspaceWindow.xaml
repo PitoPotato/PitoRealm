@@ -15,7 +15,9 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="TabItem">
-                            <Grid>
+                            <!-- An unselected tab sits inside the rail; the selected one reaches across the wall and
+                                 takes the page colour, so the page reads as opened from it. -->
+                            <Grid x:Name="TabRoot" Margin="0,0,14,4">
                                 <panel:PixelBox x:Name="Tab" Background="Transparent" Padding="12,0"
                                         BorderThickness="3,0,0,0" BorderBrush="Transparent" MinHeight="44">
                                     <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
@@ -29,8 +31,10 @@
                                 </Trigger>
                                 <Trigger Property="IsSelected" Value="True">
                                     <Setter Property="Foreground" Value="{StaticResource PanelAccent}" />
-                                    <Setter TargetName="Tab" Property="Background" Value="{StaticResource PanelSurface}" />
+                                    <Setter TargetName="TabRoot" Property="Margin" Value="0,0,0,4" />
+                                    <Setter TargetName="Tab" Property="Background" Value="{StaticResource PanelBackground}" />
                                     <Setter TargetName="Tab" Property="BorderBrush" Value="{StaticResource PanelAccent}" />
+                                    <Setter TargetName="Tab" Property="OpenRight" Value="True" />
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
                                     <Setter TargetName="FocusOutline" Property="Visibility" Value="Visible" />
@@ -47,10 +51,18 @@
             <TabControl.Template>
                 <ControlTemplate TargetType="TabControl">
                     <DockPanel>
-                        <Border DockPanel.Dock="Left" Width="122" Padding="8,10" Background="{StaticResource CityInset}"
-                                BorderBrush="{StaticResource CityEdge}" BorderThickness="0,0,1,0">
-                            <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
-                        </Border>
+                        <Grid DockPanel.Dock="Left" Width="136" Background="{StaticResource CityInset}">
+                            <!-- The rail ends in a pixel wall: a lit edge, a brick course and a shadow cast onto the page. -->
+                            <panel:PixelWall HorizontalAlignment="Right" />
+                            <DockPanel Margin="8,12,0,10">
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,16">
+                                    <panel:PixelGlyph Kind="flame" Margin="0,0,7,0" VerticalAlignment="Center" Foreground="#FFB347" />
+                                    <TextBlock Text="PitoRealm" FontFamily="{StaticResource PixelFont}" FontSize="16"
+                                               Foreground="{StaticResource PanelText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+                            </DockPanel>
+                        </Grid>
                         <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
                     </DockPanel>
                 </ControlTemplate>

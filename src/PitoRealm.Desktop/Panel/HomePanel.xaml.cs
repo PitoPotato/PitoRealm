@@ -39,13 +39,6 @@ internal sealed partial class HomePanel : UserControl
     private int flameFrame;
     private (int, int)? medal;
 
-    // Subject colours for the chart, in the order subjects were made; "No subject" is grey.
-    private static readonly Color[] SubjectColors =
-    [
-        Color.FromRgb(0xFF, 0xC8, 0x6A), Color.FromRgb(0x7F, 0xC8, 0xF0), Color.FromRgb(0x9B, 0xD8, 0x8A),
-        Color.FromRgb(0xF0, 0x8A, 0x9A), Color.FromRgb(0xC2, 0xA8, 0xFF), Color.FromRgb(0xF0, 0xA0, 0x60),
-        Color.FromRgb(0x73, 0xDA, 0xD1), Color.FromRgb(0xE8, 0xD8, 0x9A)
-    ];
 
     public HomePanel(GameService game, Action<CityPage> openCity, Action openTimer)
     {
@@ -251,7 +244,7 @@ internal sealed partial class HomePanel : UserControl
     private Color SubjectColor(string? id)
     {
         int index = id is null || dashboard is null ? -1 : dashboard.Subjects.ToList().FindIndex(subject => subject.Id == id);
-        return index < 0 ? Color.FromRgb(0x6E, 0x80, 0x86) : SubjectColors[index % SubjectColors.Length];
+        return PanelPalette.Subject(index);
     }
 
     /// <summary>One slice of a 120-pixel ring, from <paramref name="start"/> for <paramref name="share"/> of the turn.</summary>

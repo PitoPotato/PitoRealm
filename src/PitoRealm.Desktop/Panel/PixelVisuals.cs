@@ -9,13 +9,26 @@ namespace PitoRealm.Desktop.Panel;
 /// <summary>The shared accent brush. Every panel names it, so changing its colour recolours the whole app.</summary>
 internal static class PanelPalette
 {
-    // One light accent per era, all dark-text safe: earth orange for the first eras through to future violet.
+    // One bright, warm accent per era, all dark-text safe: ember orange for the first eras through to future violet.
+    // Every one stays saturated: a pale khaki read as dull green against the teal panels.
     private static readonly Color[] EraAccents =
     [
-        Color.FromRgb(0xE3, 0x9B, 0x5B), Color.FromRgb(0xD4, 0xC6, 0x9A), Color.FromRgb(0xE3, 0xA6, 0x5A),
-        Color.FromRgb(0xD9, 0xB5, 0x6A), Color.FromRgb(0xE5, 0x9A, 0x78), Color.FromRgb(0xFF, 0xD4, 0x8F),
-        Color.FromRgb(0xC2, 0xA8, 0xFF)
+        Color.FromRgb(0xFF, 0xA9, 0x5C), Color.FromRgb(0xFF, 0xC8, 0x57), Color.FromRgb(0xFF, 0xB2, 0x4A),
+        Color.FromRgb(0xFF, 0xCF, 0x5A), Color.FromRgb(0xFF, 0xA0, 0x72), Color.FromRgb(0xFF, 0xD2, 0x5E),
+        Color.FromRgb(0xC9, 0xB2, 0xFF)
     ];
+
+    /// <summary>Subject colours, in the order subjects were made. The Home chart and the Study pickers share them.</summary>
+    public static readonly Color[] SubjectColors =
+    [
+        Color.FromRgb(0xFF, 0xC8, 0x6A), Color.FromRgb(0x7F, 0xC8, 0xF0), Color.FromRgb(0x9B, 0xD8, 0x8A),
+        Color.FromRgb(0xF0, 0x8A, 0x9A), Color.FromRgb(0xC2, 0xA8, 0xFF), Color.FromRgb(0xF0, 0xA0, 0x60),
+        Color.FromRgb(0x73, 0xDA, 0xD1), Color.FromRgb(0xE8, 0xD8, 0x9A)
+    ];
+
+    public static readonly Color NoSubject = Color.FromRgb(0x6E, 0x80, 0x86);
+
+    public static Color Subject(int index) => index < 0 ? NoSubject : SubjectColors[index % SubjectColors.Length];
 
     public static SolidColorBrush Accent { get; } = new(EraAccents[(int)Era.Modern]);
 
@@ -96,27 +109,148 @@ internal static class Motion
 /// <summary>A border whose corners step in by two pixels twice, like a pixel-art window frame.</summary>
 internal sealed class PixelBox : System.Windows.Controls.Border
 {
+    /// <summary>Square right corners, for a tab that runs on into the page beside it.</summary>
+    public static readonly DependencyProperty OpenRightProperty = DependencyProperty.Register(
+        nameof(OpenRight), typeof(bool), typeof(PixelBox),
+        new PropertyMetadata(false, (element, _) => ((PixelBox)element).Reclip()));
+
+    public bool OpenRight
+    {
+        get => (bool)GetValue(OpenRightProperty);
+        set => SetValue(OpenRightProperty, value);
+    }
+
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
         base.OnRenderSizeChanged(sizeInfo);
-        Clip = Notched(ActualWidth, ActualHeight);
+        Reclip();
     }
 
-    internal static Geometry? Notched(double w, double h)
+    private void Reclip() => Clip = Notched(ActualWidth, ActualHeight, OpenRight);
+
+    internal static Geometry? Notched(double w, double h, bool openRight = false)
     {
         if (w < 10 || h < 10)
             return null;
         const double a = 2, b = 4;
-        var points = new Point[]
+        Point[] right = openRight
+            ? [new(w, 0), new(w, h)]
+            : [new(w - b, 0), new(w - b, a), new(w - a, a), new(w - a, b), new(w, b),
+               new(w, h - b), new(w - a, h - b), new(w - a, h - a), new(w - b, h - a), new(w - b, h)];
+        var points = new Point[] { new(b, 0) }.Concat(right).Concat(new Point[]
         {
-            new(b, 0), new(w - b, 0), new(w - b, a), new(w - a, a), new(w - a, b), new(w, b),
-            new(w, h - b), new(w - a, h - b), new(w - a, h - a), new(w - b, h - a), new(w - b, h), new(b, h),
-            new(b, h - a), new(a, h - a), new(a, h - b), new(0, h - b), new(0, b), new(a, b), new(a, a), new(b, a)
-        };
+            new(b, h), new(b, h - a), new(a, h - a), new(a, h - b), new(0, h - b), new(0, b), new(a, b), new(a, a), new(b, a)
+        }).ToArray();
         var figure = new PathFigure(points[0], points.Skip(1).Select(point => (PathSegment)new LineSegment(point, false)), true);
         var geometry = new PathGeometry([figure]);
         geometry.Freeze();
         return geometry;
+    }
+}
+
+/// <summary>A 10×10 pixel coin in its metal's colours, scaled to the element's size in whole pixels.</summary>
+internal sealed class PixelCoin : FrameworkElement
+{
+    private static readonly string[] Rows =
+    [
+        "...rrrr...", ".rrhhffrr.", "rhhffffffr", "rhfmmmmfsr", "rhfmffffsr",
+        "rhfmffffsr", "rhfmmmmfsr", "rfffffffsr", ".rrfsssrr.", "...rrrr..."
+    ];
+
+    public static readonly DependencyProperty MetalProperty = DependencyProperty.Register(
+        nameof(Metal), typeof(Currency), typeof(PixelCoin),
+        new FrameworkPropertyMetadata(Currency.Gold, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public Currency Metal
+    {
+        get => (Currency)GetValue(MetalProperty);
+        set => SetValue(MetalProperty, value);
+    }
+
+    public PixelCoin()
+    {
+        Width = Height = 30;
+        SnapsToDevicePixels = true;
+    }
+
+    /// <summary>Rim, face, highlight, shade and crest for each metal.</summary>
+    internal static (Color Rim, Color Face, Color Light, Color Shade, Color Crest) Colours(Currency metal) => metal switch
+    {
+        Currency.Gold => (Rgb(0x9A, 0x62, 0x10), Rgb(0xFF, 0xC8, 0x3D), Rgb(0xFF, 0xEE, 0xA0), Rgb(0xE0, 0x9A, 0x1E), Rgb(0xC9, 0x80, 0x18)),
+        Currency.Silver => (Rgb(0x4E, 0x66, 0x74), Rgb(0xC3, 0xD7, 0xE2), Rgb(0xF2, 0xFA, 0xFF), Rgb(0x92, 0xAC, 0xBA), Rgb(0x7E, 0x98, 0xA8)),
+        _ => (Rgb(0x7A, 0x3E, 0x22), Rgb(0xE5, 0x8E, 0x5C), Rgb(0xFF, 0xC2, 0x9A), Rgb(0xB8, 0x62, 0x38), Rgb(0xA4, 0x55, 0x2E))
+    };
+
+    public static Brush Face(Currency metal) => new SolidColorBrush(Colours(metal).Face);
+
+    protected override void OnRender(DrawingContext context)
+    {
+        double size = Math.Max(1, Math.Floor(Math.Min(ActualWidth, ActualHeight) / 10));
+        double left = Math.Floor((ActualWidth - size * 10) / 2), top = Math.Floor((ActualHeight - size * 10) / 2);
+        var (rim, face, light, shade, crest) = Colours(Metal);
+        var brushes = new Dictionary<char, Brush>
+        {
+            ['r'] = new SolidColorBrush(rim), ['f'] = new SolidColorBrush(face), ['h'] = new SolidColorBrush(light),
+            ['s'] = new SolidColorBrush(shade), ['m'] = new SolidColorBrush(crest)
+        };
+        for (int y = 0; y < Rows.Length; y++)
+            for (int x = 0; x < Rows[y].Length; x++)
+                if (brushes.TryGetValue(Rows[y][x], out Brush? brush))
+                    context.DrawRectangle(brush, null, new Rect(left + x * size, top + y * size, size, size));
+    }
+
+    private static Color Rgb(byte r, byte g, byte b) => Color.FromRgb(r, g, b);
+}
+
+/// <summary>
+/// The right edge of the sidebar: a lit rim, a course of offset bricks and a dark seam, two pixels a step.
+/// </summary>
+internal sealed class PixelWall : FrameworkElement
+{
+    private static readonly Brush Rim = Frozen(0x3B, 0x53, 0x59);
+    private static readonly Brush Brick = Frozen(0x2A, 0x41, 0x4A);
+    private static readonly Brush BrickLight = Frozen(0x3A, 0x55, 0x5E);
+    private static readonly Brush Mortar = Frozen(0x10, 0x1C, 0x23);
+    private static readonly Brush Seam = Frozen(0x0A, 0x13, 0x18);
+
+    public PixelWall()
+    {
+        Width = 10;
+        IsHitTestVisible = false;
+        SnapsToDevicePixels = true;
+    }
+
+    protected override void OnRender(DrawingContext context)
+    {
+        double h = ActualHeight;
+        context.DrawRectangle(Rim, null, new Rect(0, 0, 2, h));
+        context.DrawRectangle(Mortar, null, new Rect(2, 0, 6, h));
+        for (int row = 0; row * 8 < h; row++)
+        {
+            double y = row * 8;
+            // Bricks alternate a full 6-wide course with two halves, so the joints step like a real wall.
+            if (row % 2 == 0)
+                Brick6(context, 2, y, 6);
+            else
+            {
+                Brick6(context, 2, y, 2);
+                Brick6(context, 5, y, 3);
+            }
+        }
+        context.DrawRectangle(Seam, null, new Rect(8, 0, 2, h));
+    }
+
+    private static void Brick6(DrawingContext context, double x, double y, double width)
+    {
+        context.DrawRectangle(Brick, null, new Rect(x, y, width, 6));
+        context.DrawRectangle(BrickLight, null, new Rect(x, y, width, 2));
+    }
+
+    private static Brush Frozen(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
     }
 }
 
@@ -136,6 +270,8 @@ internal sealed class PixelGlyph : FrameworkElement
         ["flag"] = ["#.......", "#####...", "######..", "#####...", "#.......", "#.......", "#.......", "#......."],
         ["people"] = ["..##....", "..##..##", ".####.##", "..##.###", "..##..##", ".#..#.#.", ".#..#.#.", "........"],
         ["era"] = ["########", ".#....#.", "..#..#..", "...##...", "...##...", "..#..#..", ".#.##.#.", "########"],
+        ["down"] = ["........", "........", "########", ".######.", "..####..", "...##...", "........", "........"],
+        ["flame"] = ["...#....", "...##...", "..###.#.", ".#####..", ".##.###.", "##..####", "##...###", ".######."],
         ["star"] = ["...##...", "...##...", "########", ".######.", "..####..", ".##..##.", "##....##", "........"]
     };
 

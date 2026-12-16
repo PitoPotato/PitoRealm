@@ -27,7 +27,7 @@ internal sealed partial class WalletExchange : UserControl
         {
             Source = new Uri("/PitoRealm.Desktop;component/Panel/StreetTheme.xaml", UriKind.Relative)
         });
-        ExchangeHeading.Visibility = Visibility.Collapsed;
+        ExchangeHeading.Visibility = OneWay.Visibility = Visibility.Collapsed;
         ExchangeCard.Padding = new Thickness(0);
         Routes.Margin = new Thickness(0, 0, 0, 6);
     }
@@ -66,10 +66,9 @@ internal sealed partial class WalletExchange : UserControl
         string target = Text.Coin(to);
         SourceName.Text = Capitalize(source);
         TargetName.Text = Capitalize(target);
-        SourceLetter.Text = CoinLetter(from);
-        TargetLetter.Text = CoinLetter(to);
-        SourceCoin.Background = CoinBrush(from);
-        TargetCoin.Background = CoinBrush(to);
+        SourceCoin.Metal = from;
+        TargetCoin.Metal = to;
+        Proceeds.Foreground = PixelCoin.Face(to);
         int rate = Rules.CoinExchangeRate(from, to);
         Rate.Text = $"1 {source} = {rate} {target}";
         long? amount = Count;
@@ -94,20 +93,6 @@ internal sealed partial class WalletExchange : UserControl
     }
 
     private static string Capitalize(string text) => char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
-
-    private static string CoinLetter(Currency currency) => currency switch
-    {
-        Currency.Gold => "G",
-        Currency.Silver => "S",
-        _ => "C"
-    };
-
-    private Brush CoinBrush(Currency currency) => (Brush)FindResource(currency switch
-    {
-        Currency.Gold => "CoinGold",
-        Currency.Silver => "CoinSilver",
-        _ => "CoinCopper"
-    });
 
     private void SetCount(long value) => Amount.Text = value.ToString(CultureInfo.InvariantCulture);
     private void OnRouteChanged(object sender, RoutedEventArgs args)

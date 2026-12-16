@@ -52,8 +52,22 @@
         </Setter>
     </Style>
     <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Background" Value="{StaticResource PanelAccent}" />
-        <Setter Property="Foreground" Value="{StaticResource PanelOnAccent}" />
+        <Setter Property="Background">
+            <Setter.Value>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#FFE58C" Offset="0" />
+                    <GradientStop Color="#FFD158" Offset="0.45" />
+                    <GradientStop Color="#FFBF3A" Offset="1" />
+                </LinearGradientBrush>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Foreground" Value="#2B1C05" />
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="#3A4C52" />
+                <Setter Property="Foreground" Value="#A9BBB9" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource PanelSurface}" />

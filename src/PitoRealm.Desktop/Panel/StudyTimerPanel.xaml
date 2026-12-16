@@ -6,9 +6,19 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="StreetTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Each choice carries its subject's colour, the same one the Home chart uses. -->
             <DataTemplate x:Key="CategoryLabel">
-                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                <DockPanel>
+                    <Rectangle Width="10" Height="10" Fill="{Binding Swatch}" Margin="0,0,9,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
             </DataTemplate>
+            <Style x:Key="PickerCaption" TargetType="Label">
+                <Setter Property="Foreground" Value="{StaticResource PanelMuted}" />
+                <Setter Property="FontFamily" Value="{StaticResource PixelFont}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Padding" Value="0,0,0,5" />
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid Margin="8,17,8,18">
@@ -60,17 +70,17 @@
                         <ColumnDefinition Width="1.6*" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <Label x:Name="SubjectLabel" Content="Subject" Target="{Binding ElementName=SubjectChoice}"
-                               Foreground="{StaticResource PanelText}" Padding="0,0,0,5" />
-                        <ComboBox x:Name="SubjectChoice" ItemTemplate="{StaticResource CategoryLabel}" IsEnabled="False" MinHeight="34"
+                        <Label x:Name="SubjectLabel" Content="SUBJECT" Target="{Binding ElementName=SubjectChoice}"
+                               Style="{StaticResource PickerCaption}" AutomationProperties.Name="Subject" />
+                        <ComboBox x:Name="SubjectChoice" ItemTemplate="{StaticResource CategoryLabel}" IsEnabled="False" MinHeight="40"
                                   SelectionChanged="OnSubjectChanged"
                                   ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"
                                   AutomationProperties.LabeledBy="{Binding ElementName=SubjectLabel}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <Label x:Name="TaskLabel" Content="Task / goal" Target="{Binding ElementName=TaskChoice}"
-                               Foreground="{StaticResource PanelText}" Padding="0,0,0,5" />
-                        <ComboBox x:Name="TaskChoice" ItemTemplate="{StaticResource CategoryLabel}" IsEnabled="False" MinHeight="34"
+                        <Label x:Name="TaskLabel" Content="TASK / GOAL" Target="{Binding ElementName=TaskChoice}"
+                               Style="{StaticResource PickerCaption}" AutomationProperties.Name="Task / goal" />
+                        <ComboBox x:Name="TaskChoice" ItemTemplate="{StaticResource CategoryLabel}" IsEnabled="False" MinHeight="40"
                                   ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}"
                                   AutomationProperties.LabeledBy="{Binding ElementName=TaskLabel}" />
                     </StackPanel>

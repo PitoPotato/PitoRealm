@@ -84,6 +84,8 @@ internal sealed partial class WorldPanel : UserControl
             AutomationProperties.SetName(WalletShortcut,
                 $"Open wallet. {city.Wallet.Copper:N0} copper, {city.Wallet.Silver:N0} silver, {city.Wallet.Gold:N0} gold");
         }
+        ExchangeRates.Text = $"1 gold = {Rules.CoinExchangeRate(Currency.Gold, Currency.Silver)} silver · " +
+            $"1 silver = {Rules.CoinExchangeRate(Currency.Silver, Currency.Copper)} copper";
         CopperTotal.Text = city.Wallet.Copper.ToString("N0");
         SilverTotal.Text = city.Wallet.Silver.ToString("N0");
         GoldTotal.Text = city.Wallet.Gold.ToString("N0");
