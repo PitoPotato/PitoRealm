@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PitoRealm.Portable.MainWindow"
+        Title="PitoRealm" Icon="/Assets/AppIcon.png"
+        Width="1050" Height="740" MinWidth="650" MinHeight="500"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border Background="#202D3B" Padding="24,15">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Image x:Name="HeaderFlame" Source="/Assets/Yellow.png" Width="29" Height="29"
+                 RenderOptions.BitmapInterpolationMode="None" />
+          <TextBlock Classes="heading" Text="PitoRealm" VerticalAlignment="Center" />
+          <TextBlock x:Name="ProfileText" Classes="muted" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Grid.Column="1" x:Name="WalletText" Classes="pixel" FontSize="18"
+                   Foreground="#FFC857" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Background="#202D3B" Margin="18,16,18,2" Padding="4"
+            BorderBrush="#465363" BorderThickness="1">
+      <Image x:Name="Street" Height="78" Stretch="Uniform"
+             RenderOptions.BitmapInterpolationMode="None" />
+    </Border>
+    <TabControl Grid.Row="2" x:Name="Tabs" Margin="18,10,18,4">
+      <TabItem Header="Study">
+        <ScrollViewer>
+          <Grid Margin="1,10,1,0" ColumnDefinitions="*,*">
+            <Border Classes="card" Margin="0,0,5,0">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="heading" Text="Focus timer" />
+                <TextBlock x:Name="TimerText" Classes="pixel" FontSize="49" Foreground="#FFC857" />
+                <TextBlock x:Name="PhaseText" Classes="muted" TextWrapping="Wrap" />
+                <StackPanel x:Name="TimerChoices" Spacing="8">
+                  <TextBlock Text="Subject and task" />
+                  <ComboBox x:Name="FocusSubject" HorizontalAlignment="Stretch" />
+                  <ComboBox x:Name="FocusTask" HorizontalAlignment="Stretch" />
+                  <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+                    <Button x:Name="Preset30" Content="30 min" />
+                    <Button x:Name="Preset60" Content="60 min" />
+                    <Button x:Name="Preset180" Content="180 min" />
+                    <Button x:Name="StopwatchButton" Content="Stopwatch" />
+                  </WrapPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <NumericUpDown x:Name="CustomMinutes" Minimum="1" Maximum="720" Value="45"
+                                   FormatString="0" Width="105" />
+                    <Button x:Name="StartCustom" Classes="gold" Content="Start countdown" />
+                  </StackPanel>
+                </StackPanel>
+                <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+                  <Button x:Name="BreakButton" Content="Take break" />
+                  <Button x:Name="SaveSession" Classes="gold" Content="Save &amp; end" />
+                  <Button x:Name="DiscardSession" Content="Discard" />
+                  <Button x:Name="MiniButton" Content="Mini timer" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="card" Margin="5,0,0,0">
+              <StackPanel x:Name="ProgressPanel" Spacing="10" />
+            </Border>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="City">
+        <ScrollViewer><StackPanel x:Name="CityPanel" Spacing="10" Margin="1,10,1,0" /></ScrollViewer>
+      </TabItem>
+      <TabItem Header="Plan">
+        <ScrollViewer><StackPanel x:Name="PlanPanel" Spacing="10" Margin="1,10,1,0" /></ScrollViewer>
+      </TabItem>
+      <TabItem Header="History">
+        <ScrollViewer><StackPanel x:Name="HistoryPanel" Spacing="10" Margin="1,10,1,0" /></ScrollViewer>
+      </TabItem>
+      <TabItem Header="Settings">
+        <ScrollViewer><StackPanel x:Name="SettingsPanel" Spacing="10" Margin="1,10,1,0" /></ScrollViewer>
+      </TabItem>
+    </TabControl>
+    <Border Grid.Row="3" Padding="20,9" MinHeight="38">
+      <TextBlock x:Name="StatusText" Foreground="#FFC857" TextWrapping="Wrap" />
+    </Border>
+  </Grid>
+</Window>

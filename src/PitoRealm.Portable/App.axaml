@@ -1,0 +1,44 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="PitoRealm.Portable.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <FontFamily x:Key="PixelFont">avares://PitoRealm/Assets#Pixelify Sans</FontFamily>
+    <SolidColorBrush x:Key="SystemAccentColorBrush" Color="#FFC857" />
+    <Color x:Key="SystemAccentColor">#FFC857</Color>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="Background" Value="#151D27" />
+      <Setter Property="Foreground" Value="#F6EBDD" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="TextBlock.pixel">
+      <Setter Property="FontFamily" Value="{StaticResource PixelFont}" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontFamily" Value="{StaticResource PixelFont}" />
+      <Setter Property="FontSize" Value="27" />
+      <Setter Property="Foreground" Value="#FFE3A4" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="#B8C5D3" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="#202D3B" />
+      <Setter Property="BorderBrush" Value="#465363" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="18" />
+    </Style>
+    <Style Selector="Button.gold">
+      <Setter Property="Background" Value="#FFC857" />
+      <Setter Property="Foreground" Value="#241A0D" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.gold:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#FFD981" />
+      <Setter Property="Foreground" Value="#241A0D" />
+    </Style>
+  </Application.Styles>
+</Application>

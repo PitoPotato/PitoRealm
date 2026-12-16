@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>PitoRealm</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>1.8.0-preview.1</Version>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <ProjectReference Include="../PitoRealm.Core/PitoRealm.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Windows scene uses a platform-neutral pixel buffer. Share the original art and demos. -->
+    <Compile Include="../PitoRealm.Desktop/Scene/*.cs" Exclude="../PitoRealm.Desktop/Scene/ScenePreview.cs" Link="Scene/%(Filename)%(Extension)" />
+    <Compile Include="../PitoRealm.Desktop/DemoRaid.cs;../PitoRealm.Desktop/DemoSave.cs;../PitoRealm.Desktop/Text.cs" Link="Scene/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../PitoRealm.Desktop/Assets/Fonts/PixelifySans.ttf" Link="Assets/PixelifySans.ttf" />
+    <AvaloniaResource Include="../PitoRealm.Desktop/Assets/StudyFlame/*.png" Link="Assets/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../../docs/images/logo.png" Link="Assets/AppIcon.png" />
+    <None Include="../PitoRealm.Desktop/Assets/Fonts/OFL.txt" Link="Assets/OFL.txt" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
