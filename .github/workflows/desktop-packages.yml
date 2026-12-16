@@ -11,6 +11,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      notarize_macos:
+        description: Prepare the stable release and notarize both macOS builds
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,7 +64,79 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: PitoRealm-${{ matrix.rid }}
+          name: PitoRealm-${{ matrix.rid }}${{ runner.os == 'macOS' && '-candidate' || '' }}
           path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+  notarize:
+    name: Sign and notarize (${{ matrix.rid }})
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.notarize_macos
+    needs: package
+    environment: macos-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, rid: osx-x64 }
+          - { os: macos-15, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: PitoRealm-${{ matrix.rid }}-candidate
+          path: candidate
+
+      - name: Sign, notarize and verify the stapled app
+        shell: pwsh
+        env:
+          RID: ${{ matrix.rid }}
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          $archive = @(Get-ChildItem -LiteralPath candidate -File -Filter "PitoRealm-v*-$env:RID.zip")
+          if ($archive.Count -ne 1) { throw 'Expected one macOS candidate archive.' }
+          $hash = (Get-FileHash -LiteralPath $archive[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksum = (Get-Content -LiteralPath ($archive[0].FullName + '.sha256') -Raw).Trim()
+          if ($checksum -cne "$hash  $($archive[0].Name)") { throw 'The macOS candidate archive checksum is invalid.' }
+          ./tools/release/Notarize-Mac.ps1 -Archive $archive[0].FullName -OutputDirectory notarized
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PitoRealm-${{ matrix.rid }}-notarized
+          path: notarized/
+          if-no-files-found: error
+          retention-days: 14
+
+  stable-assets:
+    name: Assemble verified stable downloads
+    needs: [package, notarize]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: PitoRealm-*
+          path: artifacts
+
+      - name: Verify release checksums
+        run: bash tools/release/Assemble-Stable.sh artifacts stable
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PitoRealm-stable-release
+          path: stable/
           if-no-files-found: error
           retention-days: 14
