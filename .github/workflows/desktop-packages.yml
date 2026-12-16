@@ -43,8 +43,10 @@ jobs:
       - name: Linux desktop dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends xvfb xauth libx11-6 libx11-xcb1 libice6 libsm6 libfontconfig1 libgbm1 libgl1-mesa-dri libegl1 libinput10 fonts-dejavu-core
+          # The desktop packages come from Ubuntu. Skip third-party runner feeds.
+          ubuntu_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${ubuntu_sources[@]}" update -q
+          sudo apt-get "${ubuntu_sources[@]}" install -y --no-install-recommends xvfb xauth libx11-6 libx11-xcb1 libice6 libsm6 libfontconfig1 libgbm1 libgl1-mesa-dri libegl1 libinput10 fonts-dejavu-core
 
       - name: Core scenarios
         run: dotnet run -c Release --project tests/PitoRealm.Scenarios
