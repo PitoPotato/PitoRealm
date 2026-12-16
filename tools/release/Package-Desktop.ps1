@@ -37,7 +37,8 @@ $package = Join-Path $workspace $stem
 $project = if ($windows) { Join-Path $repo 'src/PitoRealm.Desktop/PitoRealm.Desktop.csproj' } else { $portable }
 $bundle = Join-Path $package 'PitoRealm.app'
 $publish = if ($mac) { Join-Path $bundle 'Contents/MacOS' } else { $package }
-dotnet publish $project -c Release -r $Runtime --self-contained true "-p:Version=$version" -o $publish
+$publishOptions = if ($mac) { @('-p:PublishSingleFile=true', '-p:DebugType=None') } else { @() }
+dotnet publish $project -c Release -r $Runtime --self-contained true "-p:Version=$version" -o $publish @publishOptions
 
 $smokeSave = Join-Path $workspace 'smoke.db'
 if ($mac) {

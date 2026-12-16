@@ -39,9 +39,15 @@ $plist = @"
 plutil -lint (Join-Path $contents 'Info.plist')
 chmod +x (Join-Path $bin 'PitoRealm')
 
-# Use an ad hoc signature for the preview and seal the nested native code first.
-Get-ChildItem -LiteralPath $bin -Recurse -Filter '*.dylib' | ForEach-Object {
-    codesign --force --sign - $_.FullName
+# The single-file publish embeds managed code. Seal data as resources and sign the native helpers.
+foreach ($entry in Get-ChildItem -LiteralPath $bin) {
+    if ($entry.Name -eq 'PitoRealm') { continue }
+    if (-not $entry.PSIsContainer -and (file -b $entry.FullName) -match '^Mach-O') {
+        codesign --force --sign - $entry.FullName
+    }
+    else {
+        Move-Item -LiteralPath $entry.FullName -Destination $resources
+    }
 }
 codesign --force --sign - $Bundle
 codesign --verify --deep --strict $Bundle

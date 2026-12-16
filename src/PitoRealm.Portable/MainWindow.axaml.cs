@@ -22,6 +22,7 @@ internal sealed partial class MainWindow : Window
     private readonly Dictionary<string, Bitmap> flames = new();
     private ScheduledCitySnapshot scheduled;
     private CitySnapshot city = null!;
+    private DateTimeOffset lastTick;
     private Window? mini;
     private TextBlock? miniClock;
     private TextBlock? miniPhase;
@@ -88,6 +89,7 @@ internal sealed partial class MainWindow : Window
             };
             Opened += (_, _) =>
             {
+                lastTick = clock.UtcNow;
                 update.Start();
                 animation.Start();
                 if (launch.Mini) ShowMini();
@@ -108,16 +110,19 @@ internal sealed partial class MainWindow : Window
         if (stopping) return;
         try
         {
+            DateTimeOffset now = clock.UtcNow;
             TimeSpan awake = clock.AwakeTime;
-            if (scheduled.WakeAfter is { } delay && awake - scheduled.AwakeAt >= delay)
+            bool resumed = now - lastTick > TimeSpan.FromSeconds(3);
+            lastTick = now;
+            if (resumed || scheduled.WakeAfter is { } delay && awake - scheduled.AwakeAt >= delay)
                 Refresh();
             else
             {
-                city = scheduled.Project(clock.UtcNow, awake);
+                city = scheduled.Project(now, awake);
                 UpdateClock();
                 RefreshResources();
             }
-            if (studyDay != StudyRules.LocalDay(clock.UtcNow))
+            if (studyDay != StudyRules.LocalDay(now))
                 RefreshStudy();
         }
         catch (Exception error)

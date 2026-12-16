@@ -195,8 +195,9 @@ internal sealed partial class MainWindow
     private async Task EditHistory(StudyEntry entry)
     {
         ComboBox subject = Select("No subject", SubjectOptions(), entry.SubjectId);
-        ComboBox task = Select("No task", TaskOptions(SelectedId(subject)), entry.TaskId);
-        subject.SelectionChanged += (_, _) => SetOptions(task, "No task", TaskOptions(SelectedId(subject)));
+        ComboBox task = Select("No task", TaskOptions(SelectedId(subject), entry.TaskId), entry.TaskId);
+        subject.SelectionChanged += (_, _) =>
+            SetOptions(task, "No task", TaskOptions(SelectedId(subject), entry.TaskId));
         var note = new TextBox { Text = entry.Note, PlaceholderText = "Note" };
         var dialog = new Window
         {
@@ -260,8 +261,8 @@ internal sealed partial class MainWindow
 
     private IEnumerable<Option> SubjectOptions() => study.Subjects.Select(subject => new Option(subject.Id, subject.Name));
 
-    private IEnumerable<Option> TaskOptions(string? subjectId) => study.Tasks
-        .Where(item => item.Task.SubjectId == subjectId && item.Task.CompletedOn is null)
+    private IEnumerable<Option> TaskOptions(string? subjectId, string? existingTask = null) => study.Tasks
+        .Where(item => item.Task.SubjectId == subjectId && (item.Task.CompletedOn is null || item.Task.Id == existingTask))
         .Select(item => new Option(item.Task.Id, item.Task.Title));
 
     private string SubjectName(string? id) => study.Subjects.FirstOrDefault(subject => subject.Id == id)?.Name ?? "No subject";

@@ -37,7 +37,7 @@ Download the archive for your system from [PitoRealm 1.8.0 Preview 1](https://gi
 | Linux, Intel or AMD 64-bit | `linux-x64.tar.gz` | Extract and run `./PitoRealm` inside the extracted folder |
 | Linux, ARM64 | `linux-arm64.tar.gz` | Extract and run `./PitoRealm` inside the extracted folder |
 
-The macOS preview is ad hoc signed and pending Apple notarization. Gatekeeper may require [first-launch approval](https://support.apple.com/en-us/102445) after you verify the download against its published SHA-256 checksum. Linux packages are tested on Ubuntu 24.04 and require a glibc-based system, X11 or XWayland, and [desktop graphics libraries](https://docs.avaloniaui.net/docs/supported-platforms#desktop-linux).
+The macOS preview uses an ad hoc signature. Apple notarization requires a Developer ID. Gatekeeper may require [first-launch approval](https://support.apple.com/en-us/102445) after you verify the download against its published SHA-256 checksum. Linux packages are tested on Ubuntu 24.04 and require a glibc-based system, X11 or XWayland, and [desktop graphics libraries](https://docs.avaloniaui.net/docs/supported-platforms#desktop-linux).
 
 The macOS and Linux preview includes the animated street in the app window, city management, countdown and stopwatch, breaks, Mini Timer, planning, history, progress and manual backups. The Windows app also has the wallpaper layer, Focus Guard, idle detection, global shortcuts, startup integration, native break alerts and automatic backups.
 

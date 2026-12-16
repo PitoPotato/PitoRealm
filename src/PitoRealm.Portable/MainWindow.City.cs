@@ -35,6 +35,8 @@ internal sealed partial class MainWindow
         return previous.Wallet != current.Wallet || before.Era != after.Era || before.OwnedPlots != after.OwnedPlots ||
             before.Population != after.Population || before.ResidentCapacity != after.ResidentCapacity ||
             before.DamagedVehicles != after.DamagedVehicles || before.Food.MaxPacks != after.Food.MaxPacks ||
+            before.Advancement?.Ready != after.Advancement?.Ready ||
+            before.Food.RecruitLimit(before.Era) != after.Food.RecruitLimit(after.Era) ||
             oldDistrict.Supplies != newDistrict.Supplies || !oldDistrict.Buildings.SequenceEqual(newDistrict.Buildings) ||
             before.Event?.Stage != after.Event?.Stage || before.Event?.Tick != after.Event?.Tick ||
             before.LastEvent?.Id != after.LastEvent?.Id;
