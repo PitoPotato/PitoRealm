@@ -4,7 +4,7 @@
 
 PitoRealm is a desktop app that combines studying with building a pixel city. Record study time to earn coins, then use them to buy land, construct buildings, and grow a city along the desktop near the taskbar.
 
-The stable release is [PitoRealm 1.7.1 for Windows x64](https://github.com/PitoPotato/PitoRealm/releases/tag/v1.7.1). The [desktop preview](https://github.com/PitoPotato/PitoRealm/releases/tag/v1.8.0-preview.1) brings PitoRealm to macOS and Linux and adds a native Windows ARM64 build.
+Get the current stable build from [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest). For the first multiplatform builds, see the [1.8.0 preview](https://github.com/PitoPotato/PitoRealm/releases/tag/v1.8.0-preview.1).
 
 ## Highlights
 
@@ -16,17 +16,17 @@ The stable release is [PitoRealm 1.7.1 for Windows x64](https://github.com/PitoP
 
 ## Install
 
-1. Download the ZIP package for Windows x64 from [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
-2. Extract the entire ZIP to a permanent folder and open `PitoRealm.Desktop.exe`. The Windows x64 package includes the .NET Runtime.
+1. On Windows, download the ZIP for your processor from [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases/latest).
+2. Extract the entire ZIP to a permanent folder and open `PitoRealm.Desktop.exe`. The Windows packages include the .NET Runtime.
 3. Click **MINI** on the street strip to open the compact timer. The PitoRealm system tray icon’s context menu also offers **Mini study timer** and **Open study dashboard**.
 
 To open Mini Timer as soon as the application starts, run `PitoRealm.Desktop.exe --mini-timer`. To start PitoRealm when you sign in, enable **Settings → Daily use → Start with Windows**. Alternatively, create a shortcut to the EXE in `shell:startup` and add `--background` to its **Target**.
 
 The default database is `%LOCALAPPDATA%\PitoRealm\city.db`. Before updating, exit PitoRealm from the system tray and back up your save. Version 1.6.0 uses city data v7. On first launch, it calculates fuel and electricity consumption under the old rules up to the update, then preserves the remaining value in packs. Food consumption starts at the update; cities with residents receive one free pack. Public vehicles remain under the old system, and the personal garage starts empty. To return to an older release, restore a backup made before opening the save with the new version. Use **Switch city** to try a demo with a separate save.
 
-### Desktop preview
+### Desktop downloads
 
-Download the archive for your system from [PitoRealm 1.8.0 Preview 1](https://github.com/PitoPotato/PitoRealm/releases/tag/v1.8.0-preview.1). Each download includes the .NET runtime.
+Choose the archive for your system from [GitHub Releases](https://github.com/PitoPotato/PitoRealm/releases). The table covers the multiplatform packages. Each download includes the .NET runtime.
 
 | System | Archive suffix | Launch |
 | --- | --- | --- |
@@ -37,9 +37,9 @@ Download the archive for your system from [PitoRealm 1.8.0 Preview 1](https://gi
 | Linux, Intel or AMD 64-bit | `linux-x64.tar.gz` | Extract and run `./PitoRealm` inside the extracted folder |
 | Linux, ARM64 | `linux-arm64.tar.gz` | Extract and run `./PitoRealm` inside the extracted folder |
 
-The macOS preview uses an ad hoc signature. Apple notarization requires a Developer ID. Gatekeeper may require [first-launch approval](https://support.apple.com/en-us/102445) after you verify the download against its published SHA-256 checksum. Linux packages are tested on Ubuntu 24.04 and require a glibc-based system, X11 or XWayland, and [desktop graphics libraries](https://docs.avaloniaui.net/docs/supported-platforms#desktop-linux).
+Stable macOS packages are signed with Developer ID and carry a stapled Apple notarization ticket. The earlier 1.8.0 preview uses an ad hoc signature. Use `SHA256SUMS.txt` on the release page to check your download. Linux packages are tested on Ubuntu 24.04 and require a glibc-based system, X11 or XWayland, and [desktop graphics libraries](https://docs.avaloniaui.net/docs/supported-platforms#desktop-linux).
 
-The macOS and Linux preview includes the animated street in the app window, city management, countdown and stopwatch, breaks, Mini Timer, planning, history, progress and manual backups. The Windows app also has the wallpaper layer, Focus Guard, idle detection, global shortcuts, startup integration, native break alerts and automatic backups.
+The macOS and Linux apps include the animated street in the app window, city management, countdown and stopwatch, breaks, Mini Timer, planning, history, progress and manual backups. The Windows app also has the wallpaper layer, Focus Guard, idle detection, global shortcuts, startup integration, native break alerts and automatic backups.
 
 To move a city between systems, finish the active session, export a backup or close the old app before copying its database, then open the copy with `--db <path>`. Use **Settings → City save** on macOS or Linux to locate the current save or export a backup. From a terminal, use `--demo` or `--demo-large` to try a separate demo city.
 
@@ -98,6 +98,20 @@ dotnet run --project src/PitoRealm.Portable -- --demo
 ```
 
 The Desktop packages workflow builds, archives and smoke-tests each architecture on a native runner. To package locally on the target architecture, use PowerShell 7 and run `./tools/release/Package-Desktop.ps1 -Runtime <rid> -OutputDirectory artifacts`. Use the runtime identifier from the archive table without its extension.
+
+### Prepare a stable release
+
+Run the **Desktop packages** workflow on `main` with `notarize_macos` enabled. The `macos-release` GitHub environment uses five secrets.
+
+| Environment secret | Value |
+| --- | --- |
+| `MACOS_CERTIFICATE_BASE64` | Base64 of the Developer ID Application `.p12` containing its private key |
+| `MACOS_CERTIFICATE_PASSWORD` | Password used to export that `.p12` |
+| `MACOS_NOTARY_KEY` | Text of the App Store Connect **Team** API key `.p8` |
+| `MACOS_NOTARY_KEY_ID` | App Store Connect Key ID |
+| `MACOS_NOTARY_ISSUER_ID` | App Store Connect Issuer ID |
+
+The signing jobs notarize and staple each architecture, then run Gatekeeper and launch the extracted app. Publish the six archives and `SHA256SUMS.txt` from the successful `PitoRealm-stable-release` artifact. Create the release tag at the commit that produced that artifact.
 
 ## Windows desktop application
 
